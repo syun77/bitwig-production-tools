@@ -2,8 +2,10 @@
 
 ## 適用範囲
 
-- このリポジトリは、NeuralNote CLI で音声を MIDI に変換し、Bitwig MCP でノートをアレンジャーへ配置するためのツール集。利用方法はルートの [README.md](README.md) を参照する。
+- このリポジトリは、採譜、MIDI 配置、コントローラー操作など、Bitwig Studio での制作を支援するツール集。利用方法はルートの [README.md](README.md) を参照する。
+- X-TOUCH MINI の実装と機器固有のルールは [x-touch-mini/AGENTS.md](x-touch-mini/AGENTS.md) を参照する。進捗はルートの [PROGRESS.md](PROGRESS.md) に記録する。
 - NeuralNote CLI の進捗は [neuralnote-cli/WORK_PROGRESS.md](neuralnote-cli/WORK_PROGRESS.md) に記録する。リポジトリ全体の変更や複数ツールにまたがる変更は [PROGRESS.md](PROGRESS.md) に記録する。
+- MIDI コピーの仕様と導入手順は [midi-copy/README.md](midi-copy/README.md)、API の制約と検証手順は [midi-copy/AGENTS.md](midi-copy/AGENTS.md) を参照する。
 - 楽曲のプロジェクト、WAV、採譜結果、個人用設定、認証情報は曲側またはローカル環境に置く。共有の検証素材には、小さな合成データを使う。
 
 ## 進捗の保存と知見の更新
