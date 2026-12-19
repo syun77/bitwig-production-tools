@@ -6,6 +6,7 @@ import io.github.march7.bitwigmcp.common.data.ArrangementNoteQuery;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioMaterial;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiImport;
+import io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollQuery;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollSnapshot;
 import io.github.march7.bitwigmcp.common.data.ArrangementSnapshot;
@@ -110,6 +111,10 @@ public class BitwigArrangementReader {
     }
 
     private static final String MIDI_IMPORT_OPERATION = "arrangement_import_midi_notes";
+
+    public Map<String, Object> editMidiNotes(ArrangementMidiEdit request) {
+        return BitwigArrangementMidi.edit(this, request);
+    }
 
     public Map<String, Object> importMidiNotes(ArrangementMidiImport request) {
         MidiNoteFile midi;
@@ -592,7 +597,8 @@ public class BitwigArrangementReader {
         Integer lowestMidiNote = null;
         Integer highestMidiNote = null;
 
-        for (Object note : events) {
+        for (int noteIndex = 0; noteIndex < events.size(); noteIndex++) {
+            Object note = events.get(noteIndex);
             int midiNote = intValue(invoke(note, "getKey"));
             lowestMidiNote = lowestMidiNote == null ? midiNote : Math.min(lowestMidiNote, midiNote);
             highestMidiNote = highestMidiNote == null ? midiNote : Math.max(highestMidiNote, midiNote);
@@ -603,7 +609,11 @@ public class BitwigArrangementReader {
                     doubleValue(invoke(note, "getTime")),
                     doubleValue(invoke(note, "getDuration")),
                     midiNote,
-                    booleanValue(invoke(note, "isMuted"))
+                    booleanValue(invoke(note, "isMuted")),
+                    noteIndex,
+                    intValue(invoke(note, "getChannel")),
+                    doubleValue(invoke(note, "getOnVelocity")),
+                    doubleValue(invoke(note, "getOffVelocity"))
                 ));
             }
         }

@@ -35,6 +35,7 @@ import io.github.march7.bitwigmcp.mcp.tool.InstrumentTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementAudioTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementInventoryTool;
+import io.github.march7.bitwigmcp.mcp.tool.ArrangementMidiEditTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementImportMidiTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementNoteRangeTool;
 import io.github.march7.bitwigmcp.mcp.tool.LauncherSceneHarmonyTool;
@@ -182,6 +183,7 @@ public class McpServerManager {
                 ArrangementApplyLauncherScenesTool.specification(clipSceneController, structuredLogger),
                 ArrangementTool.specification(arrangementController, structuredLogger),
                 ArrangementImportMidiTool.specification(arrangementController, structuredLogger),
+                ArrangementMidiEditTool.specification(arrangementController, structuredLogger),
                 ArrangementAudioTool.split(arrangementController, structuredLogger),
                 ArrangementAudioTool.bounce(arrangementController, structuredLogger),
                 ArrangementNoteRangeTool.specification(arrangementController, structuredLogger),

@@ -5,6 +5,7 @@ import io.github.march7.bitwigmcp.common.Logger;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioMaterial;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiImport;
+import io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementNoteQuery;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollImage;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollQuery;
@@ -43,6 +44,10 @@ public class ArrangementController {
 
     public Map<String, Object> editArrangerAudio(ArrangementAudioEdit request) {
         return arrangementReader.editArrangerAudio(request);
+    }
+
+    public Map<String, Object> editMidiNotes(ArrangementMidiEdit request) {
+        return arrangementReader.editMidiNotes(request);
     }
 
     public Map<String, Object> importMidiNotes(ArrangementMidiImport request) {

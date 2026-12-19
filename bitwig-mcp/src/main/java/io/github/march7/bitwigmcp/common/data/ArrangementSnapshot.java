@@ -143,14 +143,22 @@ public record ArrangementSnapshot(
         double contentTimeBeats,
         double durationBeats,
         int midiNote,
-        boolean muted
+        boolean muted,
+        int noteIndex,
+        int channel,
+        double velocity,
+        double releaseVelocity
     ) {
         private Map<String, Object> toMap() {
             Map<String, Object> map = new LinkedHashMap<>();
-            map.put("content_beat", cleanBeat(contentTimeBeats));
+            map.put("content_beat", contentTimeBeats);
             map.put("duration_beats", cleanBeat(durationBeats));
             map.put("midi_note", midiNote);
             map.put("pitch", noteName(midiNote));
+            map.put("note_index", noteIndex);
+            map.put("channel", channel);
+            map.put("velocity", velocity);
+            map.put("release_velocity", releaseVelocity);
             if (muted) {
                 map.put("muted", true);
             }
