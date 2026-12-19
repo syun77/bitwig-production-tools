@@ -15,6 +15,8 @@ import io.github.march7.bitwigmcp.features.ArrangementController;
 import io.modelcontextprotocol.server.*;
 import io.modelcontextprotocol.server.transport.*;
 import org.eclipse.jetty.servlet.ServletHolder;
+import io.github.march7.bitwigmcp.mcp.tool.ProjectSaveTool;
+import io.github.march7.bitwigmcp.mcp.tool.ProjectHistoryTool;
 import io.github.march7.bitwigmcp.mcp.tool.ProjectSnapshotTool;
 import io.github.march7.bitwigmcp.mcp.tool.TransportTool;
 import io.github.march7.bitwigmcp.mcp.tool.DeviceParamTool;
@@ -32,6 +34,7 @@ import io.github.march7.bitwigmcp.mcp.tool.ArrangementApplyLauncherScenesTool;
 import io.github.march7.bitwigmcp.mcp.tool.InstrumentTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementAudioTool;
+import io.github.march7.bitwigmcp.mcp.tool.ArrangementInventoryTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementImportMidiTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementNoteRangeTool;
 import io.github.march7.bitwigmcp.mcp.tool.LauncherSceneHarmonyTool;
@@ -158,6 +161,11 @@ public class McpServerManager {
                 .build())
             .tools(
                 ProjectSnapshotTool.specification(this.extensionDefinition, bitwigApiFacade, structuredLogger),
+                ProjectSaveTool.specification(bitwigApiFacade, structuredLogger),
+                ProjectHistoryTool.specification(bitwigApiFacade, structuredLogger, true),
+                ProjectHistoryTool.specification(bitwigApiFacade, structuredLogger, false),
+                ArrangementInventoryTool.audio(arrangementController, structuredLogger),
+                ArrangementInventoryTool.markers(arrangementController, structuredLogger),
                 TransportTool.transportStartSpecification(transportController, structuredLogger),
                 TransportTool.transportStopSpecification(transportController, structuredLogger),
                 TransportTool.transportSetTempoSpecification(transportController, structuredLogger),

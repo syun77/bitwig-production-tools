@@ -18,6 +18,9 @@ import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.error.BitwigMcpErrorHandler;
 import io.github.march7.bitwigmcp.common.validation.ParameterValidator;
 
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeoutException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -106,6 +109,8 @@ public class BitwigApiFacade {
         this.host = host;
         this.transport = host.createTransport();
         this.application = host.createApplication();
+        application.canUndo().markInterested();
+        application.canRedo().markInterested();
         this.project = host.getProject();
         this.logger = logger;
 
@@ -3407,6 +3412,64 @@ public class BitwigApiFacade {
         logger.info("BitwigApiFacade: Getting project name");
         String projectName = application.projectName().get();
         return projectName != null && !projectName.trim().isEmpty() ? projectName : Constants.DEFAULT_PROJECT_NAME;
+    }
+
+    public String requestProjectSave(String expectedProjectName) {
+        return onActiveProject(expectedProjectName, "project_save", projectName -> {
+            var action = application.getAction("Save");
+            if (action == null) {
+                throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, "project_save", "Bitwig Save action unavailable");
+            }
+            action.invoke();
+            return projectName;
+        });
+    }
+
+    public boolean editProjectHistory(String expectedProjectName, boolean undo) {
+        return onActiveProject(expectedProjectName, undo ? "project_undo" : "project_redo", projectName -> {
+            if (undo) {
+                if (!application.canUndo().get()) {
+                    return false;
+                }
+                application.undo();
+            } else {
+                if (!application.canRedo().get()) {
+                    return false;
+                }
+                application.redo();
+            }
+            return true;
+        });
+    }
+
+    private <T> T onActiveProject(String expectedProjectName, String operation, Function<String, T> action) {
+        var task = new FutureTask<>(() -> {
+            String projectName = application.projectName().get();
+            if (projectName == null || projectName.isBlank()) {
+                throw new BitwigApiException(ErrorCode.PROJECT_NOT_LOADED, operation, "No active project");
+            }
+            if (!expectedProjectName.equals(projectName)) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                    "Active project does not match project_name");
+            }
+            return action.apply(projectName);
+        });
+        host.scheduleTask(task, 0);
+        try {
+            return task.get(5, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof BitwigApiException apiError) {
+                throw apiError;
+            }
+            throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, operation, "Bitwig project action failed", e.getCause());
+        } catch (TimeoutException e) {
+            task.cancel(false);
+            throw new BitwigApiException(ErrorCode.BITWIG_TIMEOUT, operation, "Timed out waiting for the project action");
+        } catch (InterruptedException e) {
+            task.cancel(false);
+            Thread.currentThread().interrupt();
+            throw new BitwigApiException(ErrorCode.OPERATION_FAILED, operation, "Interrupted while waiting for the project action");
+        }
     }
 
     /**

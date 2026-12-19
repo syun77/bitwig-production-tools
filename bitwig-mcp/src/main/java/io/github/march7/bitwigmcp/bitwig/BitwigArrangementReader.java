@@ -208,17 +208,39 @@ public class BitwigArrangementReader {
         invoke(clip, "setIsLoopEnabled", new Class<?>[]{boolean.class}, false);
 
         double start = doubleValue(invoke(clip, "getTime"));
+        List<?> existingClips = asList(invoke(timeline, "getEvents"));
+        Object replacement = null;
+        if (request.replaceClipName() != null) {
+            Class<?> noteClip = factory.getClass().getClassLoader().loadClass(NOTE_CLIP_CLASS);
+            for (Object existing : existingClips) {
+                if (noteClip.isInstance(existing) && doubleValue(invoke(existing, "getTime")) == start
+                        && request.replaceClipName().equals(invoke(existing, "getTitle"))) {
+                    if (replacement != null) {
+                        throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
+                            "More than one note clip matches the replacement");
+                    }
+                    replacement = existing;
+                }
+            }
+            if (replacement == null) {
+                throw new BitwigApiException(ErrorCode.CLIP_NOT_FOUND, MIDI_IMPORT_OPERATION,
+                    "No note clip matches replace_clip_name and start_beat");
+            }
+            double duration = Math.max(midi.durationBeats(), doubleValue(invoke(replacement, "getDuration")));
+            invoke(clip, "setDuration", new Class<?>[]{double.class}, duration);
+        }
+
         double end = start + doubleValue(invoke(clip, "getDuration"));
         if (!Double.isFinite(end) || start < 0 || end <= start) {
             throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
                 "MIDI clip is outside the supported arranger time range");
         }
-        for (Object existing : asList(invoke(timeline, "getEvents"))) {
+        for (Object existing : existingClips) {
             double existingStart = doubleValue(invoke(existing, "getTime"));
             double existingEnd = existingStart + doubleValue(invoke(existing, "getDuration"));
-            if (start < existingEnd && existingStart < end) {
+            if (existing != replacement && start < existingEnd && existingStart < end) {
                 throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
-                    "Destination overlaps an existing arranger clip");
+                    "Destination overlaps another arranger clip");
             }
         }
 
@@ -239,9 +261,27 @@ public class BitwigArrangementReader {
                 "Bitwig did not retain every imported note");
         }
 
+        // The native clip insertion replaces the covered range in the same undo transaction.
         invoke(timeline, "addEvent", eventTypes, clip);
         return Map.of("track_index", request.trackIndex(), "track_name", trackName,
-            "clip_name", name, "start_beat", start, "end_beat", end, "note_count", midi.notes().size());
+            "clip_name", name, "start_beat", start, "end_beat", end, "note_count", midi.notes().size(),
+            "replaced", replacement != null);
+    }
+
+    public Map<String, Object> listArrangerAudio(Integer trackIndex) {
+        return BitwigArrangementAudio.list(this, trackIndex);
+    }
+
+    public Map<String, Object> listCueMarkers() {
+        return readProject("arrangement_get_cue_markers", (project, noteClass, groupClass) -> {
+            List<Map<String, Object>> markers = new ArrayList<>();
+            Object timeline = invoke(project, "getCueMarkers");
+            for (Object marker : asList(invoke(timeline, "getEvents"))) {
+                markers.add(Map.of("name", java.util.Objects.toString(invoke(marker, "getTitle"), ""),
+                    "beat", doubleValue(invoke(marker, "getTime"))));
+            }
+            return Map.of("markers", markers);
+        });
     }
 
     public Map<String, Object> editArrangerAudio(ArrangementAudioEdit request) {

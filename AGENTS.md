@@ -22,6 +22,8 @@
 
 ## Bitwig MCP の変更と検証
 
+- `project_save` に `project_snapshot` のプロジェクト名を指定する。既存コピーで名前不一致の拒否と Save 実行後のファイル内容変更を確認済み。
+
 - オーディオ編集は `arrangement_split_audio_clip` と `arrangement_bounce_audio_in_place` を使用する。実機検証ではコピーのプロジェクト名とエンジン稼働を照合する。バウンスでは単一クリップの範囲を指定し、同じトラックの同じ範囲にあるクリップが新しい WAV を参照することを確認する。
 
 - 上流は March7-code Bitwig MCP **0.20.0**。完全なソースは `bitwig-mcp/` にあり、変更は `src/` に実装する。ビルド・導入は [Bitwig MCP の README](bitwig-mcp/README.md) を参照。

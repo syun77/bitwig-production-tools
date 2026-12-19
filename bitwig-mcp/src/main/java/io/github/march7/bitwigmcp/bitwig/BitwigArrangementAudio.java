@@ -30,6 +30,37 @@ final class BitwigArrangementAudio {
     private record Command(Object provider, Object context, Class<?> contextType, List<?> clips, ClassLoader loader) {}
     private record Bounce(Object documentIdentity, Set<Path> originals, CountDownLatch rendering) {}
 
+    static Map<String, Object> list(BitwigArrangementReader reader, Integer trackIndex) {
+        String operation = "arrangement_get_audio_clips";
+        return reader.readProject(operation, (project, noteClass, groupClass) -> {
+            List<Object> tracks = new ArrayList<>();
+            collectArrangerTracks(invoke(project, "getTrackGroup"), groupClass, tracks);
+            if (trackIndex != null && trackIndex >= tracks.size()) {
+                throw new BitwigApiException(ErrorCode.TRACK_NOT_FOUND, operation, "No arranger track at that index");
+            }
+            Class<?> audioType = project.getClass().getClassLoader().loadClass(AUDIO_CLIP);
+            List<Map<String, Object>> result = new ArrayList<>();
+            for (int i = 0; i < tracks.size(); i++) {
+                Object target = tracks.get(i);
+                if (groupClass.isInstance(target) || (trackIndex != null && trackIndex != i)) {
+                    continue;
+                }
+                Track track = new Track((String) invoke(target, "getTitle"),
+                    invoke(invoke(target, "asTrack"), "clipTimeline"), audioType);
+                List<Map<String, Object>> clips = new ArrayList<>();
+                for (Clip clip : audioClips(track)) {
+                    clips.add(Map.of("name", java.util.Objects.toString(invoke(clip.api(), "getTitle"), ""),
+                        "start_beat", clip.start(), "end_beat", clip.end(),
+                        "source_paths", audioFiles(clip).stream().map(Path::toString).sorted().toList()));
+                }
+                if (!clips.isEmpty() || trackIndex != null) {
+                    result.add(Map.of("track_index", i, "track_name", track.name(), "clips", clips));
+                }
+            }
+            return Map.of("tracks", result);
+        });
+    }
+
     static Map<String, Object> edit(BitwigArrangementReader reader, ArrangementAudioEdit request) {
         if (!request.bounce()) {
             return reader.readProject(request.operation(), (project, noteClass, groupClass) ->

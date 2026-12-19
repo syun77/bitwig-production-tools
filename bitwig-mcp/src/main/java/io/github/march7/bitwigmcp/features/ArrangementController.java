@@ -28,6 +28,14 @@ public class ArrangementController {
         return arrangementReader.readNoteClips(query).toMap();
     }
 
+    public Map<String, Object> listArrangerAudio(Integer trackIndex) {
+        return arrangementReader.listArrangerAudio(trackIndex);
+    }
+
+    public Map<String, Object> listCueMarkers() {
+        return arrangementReader.listCueMarkers();
+    }
+
     public Map<String, Object> editArrangerAudio(ArrangementAudioEdit request) {
         return arrangementReader.editArrangerAudio(request);
     }

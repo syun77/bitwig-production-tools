@@ -27,7 +27,8 @@ public final class ArrangementImportMidiTool {
               "properties": {
                 "midi_path": {"type":"string", "description":"Absolute path to a local Standard MIDI File"},
                 "track_index": {"type":"integer", "minimum":0, "description":"Exact zero-based arranger track index"},
-                "start_beat": {"type":"number", "minimum":0, "description":"Zero-based arranger position in quarter-note beats"}
+                "start_beat": {"type":"number", "minimum":0, "description":"Zero-based arranger position in quarter-note beats"},
+                "replace_clip_name": {"type":"string", "minLength":1, "description":"Replace one existing note clip with this name and exact start. Retains its span if the new MIDI is shorter."}
               },
               "required": ["midi_path", "track_index", "start_beat"],
               "additionalProperties": false
@@ -35,7 +36,7 @@ public final class ArrangementImportMidiTool {
             """;
         var tool = McpSchema.Tool.builder()
             .name(NAME)
-            .description("Insert a fresh note clip on an exact arranger track at a specified beat. Imports MIDI notes only; ignores tempo, meter, and other non-note events. Refuses overlapping clips.")
+            .description("Insert a fresh note clip on an exact arranger track at a specified beat. Imports MIDI notes only; ignores tempo, meter, and other non-note events. Refuses overlapping clips unless replace_clip_name explicitly matches one existing note clip.")
             .inputSchema(McpJson.MAPPER, schema)
             .build();
         return McpServerFeatures.SyncToolSpecification.builder()
@@ -69,7 +70,12 @@ public final class ArrangementImportMidiTool {
                 || !Double.isFinite(startBeat.doubleValue()) || startBeat.doubleValue() < 0) {
             throw invalid("start_beat must be a finite non-negative number");
         }
-        return new ArrangementMidiImport(file, (int) index, startBeat.doubleValue());
+        Object replacement = arguments.get("replace_clip_name");
+        if (arguments.containsKey("replace_clip_name")
+                && (!(replacement instanceof String name) || name.isBlank())) {
+            throw invalid("replace_clip_name must be a non-empty string");
+        }
+        return new ArrangementMidiImport(file, (int) index, startBeat.doubleValue(), (String) replacement);
     }
 
     private static BitwigApiException invalid(String message) {
