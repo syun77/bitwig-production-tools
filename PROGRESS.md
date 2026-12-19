@@ -38,4 +38,6 @@
 
 ## Bitwig MCP ソース統合とオーディオ編集
 
-- 状態：進行中。上流 0.20.0 のソースを bitwig-mcp/ に取り込み、既存修正と新しい分割・バウンス処理をソースに反映。拡張を差し替え、楽曲のコピーで実機検証する。
+- 状態：完了。上流 0.20.0 のソースを `bitwig-mcp/` に統合し、macOS・アレンジャー互換、MIDI ノート挿入、オーディオ分割とバウンスを反映した。
+- 現行ビルドは `bitwig-mcp/build/extensions/BitwigMCP.bwextension`。インストール済み拡張とバイト単位で一致。差し替え前の稼働版は Extensions の `BitwigMCP-before-audio-tools.bwextension.backup`。
+- 実機：Bitwig 6.2 Beta 3 の検証用コピーで、172〜204 拍のボーカルを 188 拍で分割。再分割は `changed:false`、2クリップにまたがるバウンスは拒否。172〜188 拍のバウンス・イン・プレイスは同じトラックで WAV に置換し、出力パスを読み戻した。143 BPM の16拍に対応する 6.713288 秒の非無音 WAV を確認。

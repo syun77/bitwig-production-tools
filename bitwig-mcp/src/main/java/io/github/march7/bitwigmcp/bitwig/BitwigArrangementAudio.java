@@ -8,7 +8,6 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +47,24 @@ final class BitwigArrangementAudio {
             throw failure(request, "Interrupted while waiting for Bitwig to render. Check the clip before retrying.");
         }
 
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        do {
+            Map<String, Object> result = readBounce(reader, request, bounce);
+            if (!result.isEmpty()) {
+                return result;
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw failure(request, "Interrupted while confirming the bounced clip");
+            }
+        } while (System.nanoTime() < deadline);
+        throw failure(request, "Bitwig did not replace the target clip with exactly one new WAV file");
+    }
+
+    private static Map<String, Object> readBounce(
+            BitwigArrangementReader reader, ArrangementAudioEdit request, Bounce bounce) {
         return reader.readProject(request.operation(), (project, noteClass, groupClass) -> {
             if (invoke(project, "getTarget") != bounce.documentIdentity()) {
                 throw failure(request, "The active project changed while Bitwig was rendering");
@@ -57,11 +74,11 @@ final class BitwigArrangementAudio {
             Set<Path> output = audioFiles(clip);
             output.removeAll(bounce.originals());
             if (output.size() != 1) {
-                throw failure(request, "Bitwig did not replace the target clip with exactly one new audio file");
+                return Map.of();
             }
             Path path = output.iterator().next();
             if (!Files.isRegularFile(path) || !path.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".wav")) {
-                throw failure(request, "Bitwig did not report an existing WAV file for the bounced clip");
+                return Map.of();
             }
             return Map.of("track_index", request.trackIndex(), "track_name", track.name(),
                 "start_beat", clip.start(), "end_beat", clip.end(), "wav_path", path.toString());
@@ -83,8 +100,15 @@ final class BitwigArrangementAudio {
         }
         Clip clip = containing.getFirst();
         Command command = command(project, clip);
-        invoke(command.provider(), "DkT", new Class<?>[]{List.class, double.class, command.contextType()},
-            command.clips(), at, command.context());
+        Object document = invoke(project, "getTarget");
+        String master = "com.bitwig.flt.document.core.master.";
+        var split = command.loader().loadClass(master + "oUY").getMethod("DkT",
+            command.loader().loadClass(master + "DGJ"), List.class, double[].class,
+            command.contextType(), command.loader().loadClass("fYq"));
+        // The arranger's split command takes lanes rather than clip objects.
+        Object lane = invoke(command.clips().getFirst(), "ea_");
+        Object laneProvider = command.loader().loadClass("La3").getMethod("rGm").invoke(null);
+        split.invoke(null, document, List.of(lane), new double[]{at}, command.context(), laneProvider);
         List<Clip> result = audioClips(track);
         if (result.stream().noneMatch(left -> same(left.start(), clip.start()) && same(left.end(), at))
                 || result.stream().noneMatch(right -> same(right.start(), at) && same(right.end(), clip.end()))) {
@@ -104,27 +128,23 @@ final class BitwigArrangementAudio {
 
         Class<?> pointType = command.loader().loadClass("yI");
         Object preFx = pointType.getMethod("valueOf", String.class).invoke(null, "PRE_FX");
-        Class<?> settingsType = command.loader().loadClass("hsK");
-        Object settings = settingsType.getMethod("DkT", pointType, boolean.class, boolean.class)
-            .invoke(null, preFx, false, false);
-        Object render = invoke(command.provider(), "DkT",
-            new Class<?>[]{List.class, settingsType, command.contextType()},
-            command.clips(), settings, command.context());
-        if (render == null) {
-            throw failure(request, "Bitwig could not create the bounce for this clip");
-        }
-        invoke(render, "gfE");
+        // Use the clip replacement command behind Bounce In Place, not the new-track renderer.
+        Object clipSelection = invoke(command.context(), "fsT");
+        invoke(command.provider(), "DkT",
+            new Class<?>[]{List.class, command.loader().loadClass("l2D"), pointType},
+            command.clips(), clipSelection, preFx);
         var latch = (CountDownLatch) invoke(invoke(document, "BQx"), "vrv");
         return new Bounce(document, originals, latch);
     }
 
     private static Command command(Object project, Clip clip) throws ReflectiveOperationException {
         Object document = invoke(project, "getTarget");
-        Object arranger = invoke(invoke(document, "yQw"), "gEH");
+        Object editor = invoke(invoke(document, "yQw"), "aMd");
         List<?> clips = List.of(invoke(clip.api(), "getTarget"));
-        Object provider = invoke(arranger, "EsT", new Class<?>[]{Collection.class, boolean.class}, clips, true);
+        // UPV's arranger clip provider is independent of the current UI selection.
+        Object provider = invoke(editor, "gk_");
         ClassLoader loader = project.getClass().getClassLoader();
-        return new Command(provider, invoke(arranger, "gG_"), loader.loadClass("FFQ"), clips, loader);
+        return new Command(provider, editor, loader.loadClass("FFQ"), clips, loader);
     }
 
     private static Track track(Object project, Class<?> groupClass, ArrangementAudioEdit request)
