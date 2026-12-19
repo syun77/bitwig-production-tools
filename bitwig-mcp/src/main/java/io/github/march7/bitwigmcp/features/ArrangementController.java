@@ -3,6 +3,7 @@ package io.github.march7.bitwigmcp.features;
 import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
 import io.github.march7.bitwigmcp.common.Logger;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioEdit;
+import io.github.march7.bitwigmcp.common.data.ArrangementAudioMaterial;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiImport;
 import io.github.march7.bitwigmcp.common.data.ArrangementNoteQuery;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollImage;
@@ -34,6 +35,10 @@ public class ArrangementController {
 
     public Map<String, Object> listCueMarkers() {
         return arrangementReader.listCueMarkers();
+    }
+
+    public Map<String, Object> editAudioMaterial(ArrangementAudioMaterial request) {
+        return arrangementReader.editAudioMaterial(request);
     }
 
     public Map<String, Object> editArrangerAudio(ArrangementAudioEdit request) {

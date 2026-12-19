@@ -21,7 +21,11 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 | ツール | できること |
 | --- | --- |
 | `arrangement_get_cue_markers` | キューマーカーの名前と開始拍を取得する。 |
-| `arrangement_get_audio_clips` | オーディオクリップの名前、開始・終了拍、素材ファイルのパスを取得する。トラックを指定して絞り込める。 |
+| `arrangement_get_audio_clips` | オーディオクリップの名前、開始・終了拍、フェード、素材パス、イベントのインデックスとストレッチ方式を取得する。トラックを指定して絞り込める。 |
+| `arrangement_insert_audio_file` | 絶対パスの音声ファイルを指定トラック・開始拍に配置する。現在のプロジェクトテンポで長さを換算し、RAW モードで再生する。既存クリップと重なる配置は拒否する。 |
+| `arrangement_set_audio_clip_fades` | クリップのフェードイン／アウトを四分音符単位で設定する。0 で解除する。 |
+| `arrangement_crossfade_audio_clips` | 指定した左クリップの終端と、そこに隣接する右クリップの間で、Bitwig のクロスフェード操作を実行する。結果のフェード長は素材の余裕に依存する。 |
+| `arrangement_set_audio_event` | イベント単位で固定ゲインとストレッチ方式を設定する。固定ゲインを設定すると、そのイベントのゲインエンベロープを置き換える。 |
 | `arrangement_split_audio_clip` | 指定トラックのオーディオクリップを指定拍で分割する。既存の境界を指定すると `changed: false` を返す。 |
 | `arrangement_bounce_audio_in_place` | 範囲が完全に一致する単一クリップをプリ FX でバウンスし、その位置で差し替える。結果に新しい WAV のパスを返す。 |
 | `arrangement_get_note_clips` | MIDI クリップの一覧を取得し、指定クリップの元ノートを詳しく読む。ループの繰り返しは展開しない。 |

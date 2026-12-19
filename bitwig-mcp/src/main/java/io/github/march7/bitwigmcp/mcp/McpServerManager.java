@@ -196,6 +196,7 @@ public class McpServerManager {
                 NoteTool.updateSpecification(noteController, structuredLogger),
                 NoteTool.velocitySpecification(noteController, structuredLogger)
             )
+            .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
             .build();
         logger.info("McpServerManager: MCP server built and tools registered");
 

@@ -4,6 +4,7 @@ import com.bitwig.extension.controller.api.ControllerHost;
 import io.github.march7.bitwigmcp.common.Logger;
 import io.github.march7.bitwigmcp.common.data.ArrangementNoteQuery;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioEdit;
+import io.github.march7.bitwigmcp.common.data.ArrangementAudioMaterial;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiImport;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollQuery;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollSnapshot;
@@ -145,20 +146,30 @@ public class BitwigArrangementReader {
 
         ClassLoader loader = project.getClass().getClassLoader();
         Class<?> eventClass = loader.loadClass("com.bitwig.extension.api.project.timeline.Event");
-        Class<?> modificationClass = loader.loadClass(API_PROJECT_CLASS + "$RunnableThrowsIO");
         Object timeline = invoke(track, "clipTimeline");
         Object factory = invoke(project, "getFactory");
         String filename = request.midiPath().getFileName().toString();
         int extension = filename.lastIndexOf('.');
         String name = extension > 0 ? filename.substring(0, extension) : filename;
+        return modifyProject(project, () -> buildAndInsertMidiClip(factory, timeline, eventClass,
+            request, midi, trackName, name));
+    }
+
+    @FunctionalInterface
+    interface ProjectChange<T> {
+        T run() throws ReflectiveOperationException;
+    }
+
+    static <T> T modifyProject(Object project, ProjectChange<T> change) throws ReflectiveOperationException {
+        ClassLoader loader = project.getClass().getClassLoader();
+        Class<?> modificationClass = loader.loadClass(API_PROJECT_CLASS + "$RunnableThrowsIO");
         AtomicReference<Throwable> failure = new AtomicReference<>();
-        AtomicReference<Map<String, Object>> result = new AtomicReference<>();
+        AtomicReference<T> result = new AtomicReference<>();
 
         Object modification = Proxy.newProxyInstance(loader, new Class<?>[]{modificationClass},
             (proxy, method, arguments) -> {
                 try {
-                    result.set(buildAndInsertMidiClip(factory, timeline, eventClass,
-                        request, midi, trackName, name));
+                    result.set(change.run());
                 } catch (ReflectiveOperationException | RuntimeException exception) {
                     failure.set(unwrap(exception));
                 }
@@ -183,7 +194,7 @@ public class BitwigArrangementReader {
             throw exception;
         }
         if (failure.get() != null) {
-            throw new ReflectiveOperationException("Could not insert arranger MIDI clip", failure.get());
+            throw new ReflectiveOperationException("Could not modify arranger project", failure.get());
         }
         return result.get();
     }
@@ -282,6 +293,10 @@ public class BitwigArrangementReader {
             }
             return Map.of("markers", markers);
         });
+    }
+
+    public Map<String, Object> editAudioMaterial(ArrangementAudioMaterial request) {
+        return BitwigArrangementAudio.material(this, request);
     }
 
     public Map<String, Object> editArrangerAudio(ArrangementAudioEdit request) {

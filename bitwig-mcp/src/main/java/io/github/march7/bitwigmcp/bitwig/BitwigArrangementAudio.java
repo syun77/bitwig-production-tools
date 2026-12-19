@@ -1,6 +1,7 @@
 package io.github.march7.bitwigmcp.bitwig;
 
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioEdit;
+import io.github.march7.bitwigmcp.common.data.ArrangementAudioMaterial;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 
@@ -9,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,10 +25,11 @@ import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.invoke;
 /** Bridges Bitwig 6.2 Beta 3's native clip editing and rendering commands. */
 final class BitwigArrangementAudio {
     private static final double BEAT_EPSILON = 1.0e-6;
+    private static final String PROJECT_API = "com.bitwig.extension.api.project.";
     private static final String AUDIO_CLIP = "com.bitwig.extension.api.project.timeline.AudioClip";
 
     private record Clip(Object api, double start, double end) {}
-    private record Track(String name, Object timeline, Class<?> audioClipType) {}
+    private record Track(String name, Object api, Object timeline, Class<?> audioClipType) {}
     private record Command(Object provider, Object context, Class<?> contextType, List<?> clips, ClassLoader loader) {}
     private record Bounce(Object documentIdentity, Set<Path> originals, CountDownLatch rendering) {}
 
@@ -45,12 +48,27 @@ final class BitwigArrangementAudio {
                 if (groupClass.isInstance(target) || (trackIndex != null && trackIndex != i)) {
                     continue;
                 }
-                Track track = new Track((String) invoke(target, "getTitle"),
+                Track track = new Track((String) invoke(target, "getTitle"), target,
                     invoke(invoke(target, "asTrack"), "clipTimeline"), audioType);
                 List<Map<String, Object>> clips = new ArrayList<>();
                 for (Clip clip : audioClips(track)) {
+                    List<Map<String, Object>> events = new ArrayList<>();
+                    for (Object event : audioEvents(clip.api())) {
+                        Map<String, Object> info = new LinkedHashMap<>();
+                        info.put("event_index", events.size());
+                        info.put("start_beat_in_clip", invoke(event, "getTime"));
+                        info.put("duration_beats", invoke(event, "getDuration"));
+                        info.put("warp_mode", ((Enum<?>) invoke(event, "getWarpMode")).name());
+                        if (invoke(event, "getAudioFile") instanceof File file) {
+                            info.put("source_path", file.toPath().toAbsolutePath().normalize().toString());
+                        }
+                        events.add(info);
+                    }
                     clips.add(Map.of("name", java.util.Objects.toString(invoke(clip.api(), "getTitle"), ""),
                         "start_beat", clip.start(), "end_beat", clip.end(),
+                        "fade_in_beats", invoke(clip.api(), "getFadeInTime"),
+                        "fade_out_beats", invoke(clip.api(), "getFadeOutTime"),
+                        "events", events,
                         "source_paths", audioFiles(clip).stream().map(Path::toString).sorted().toList()));
                 }
                 if (!clips.isEmpty() || trackIndex != null) {
@@ -59,6 +77,213 @@ final class BitwigArrangementAudio {
             }
             return Map.of("tracks", result);
         });
+    }
+
+    static Map<String, Object> material(BitwigArrangementReader reader, ArrangementAudioMaterial request) {
+        return reader.readProject(request.operation(), (project, noteClass, groupClass) -> {
+            Track track = track(project, groupClass, request.trackIndex(), request.operation());
+            if (request instanceof ArrangementAudioMaterial.Insert insert) {
+                return BitwigArrangementReader.modifyProject(project, () -> insert(project, track, insert));
+            }
+            List<Clip> clips = audioClips(track);
+            List<Clip> matches = clips.stream().filter(clip -> same(clip.start(), request.startBeat())).toList();
+            if (matches.size() != 1) {
+                throw new BitwigApiException(ErrorCode.CLIP_NOT_FOUND, request.operation(),
+                    "start_beat must match exactly one audio clip on the target track");
+            }
+            Clip clip = matches.getFirst();
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("track_index", request.trackIndex());
+            result.put("track_name", track.name());
+            result.put("start_beat", clip.start());
+            switch (request) {
+                case ArrangementAudioMaterial.Fades fades ->
+                    result.putAll(BitwigArrangementReader.modifyProject(project, () -> setFades(clip, clips, fades)));
+                case ArrangementAudioMaterial.Event event ->
+                    result.putAll(BitwigArrangementReader.modifyProject(project, () -> setEvent(clip, event)));
+                case ArrangementAudioMaterial.Crossfade crossfade ->
+                    result.putAll(crossfade(project, track, clip, clips, crossfade));
+                default -> throw new IllegalStateException("Unhandled audio edit");
+            }
+            return result;
+        });
+    }
+
+    private static Map<String, Object> insert(
+            Object project, Track track, ArrangementAudioMaterial.Insert request) throws ReflectiveOperationException {
+        String type = ((Enum<?>) invoke(track.api(), "getTrackType")).name();
+        if (!type.equals("AUDIO") && !type.equals("HYBRID")) {
+            throw invalid(request.operation(), "Destination must be an audio or hybrid track");
+        }
+        ClassLoader loader = project.getClass().getClassLoader();
+        Class<?> unit = loader.loadClass(PROJECT_API + "parameter.Unit");
+        Object tempo = invoke(invoke(project, "getTransport"), "getTempo");
+        double bpm = doubleValue(invoke(tempo, "getValue", new Class<?>[]{unit}, enumValue(unit, "BPM")));
+        Object factory = invoke(project, "getFactory");
+        Object sample = invoke(factory, "createSampleReferenceForLocalFile", new Class<?>[]{File.class},
+            request.audioPath().toFile());
+        double seconds = doubleValue(invoke(sample, "getDurationInSeconds"));
+        double duration = seconds * bpm / 60;
+        if (!Double.isFinite(duration) || duration <= 0) {
+            throw invalid(request.operation(), "The source file must have a positive duration and the project a valid tempo");
+        }
+
+        Object clip = invoke(factory, "createAudioClip", new Class<?>[]{boolean.class}, false);
+        String filename = request.audioPath().getFileName().toString();
+        int extension = filename.lastIndexOf('.');
+        String name = extension > 0 ? filename.substring(0, extension) : filename;
+        invoke(clip, "setTitle", new Class<?>[]{String.class}, name);
+        setDouble(clip, "setTime", request.startBeat());
+        setDouble(clip, "setDuration", duration);
+        invoke(clip, "setIsLoopEnabled", new Class<?>[]{boolean.class}, false);
+        double start = doubleValue(invoke(clip, "getTime"));
+        double end = start + doubleValue(invoke(clip, "getDuration"));
+        if (!Double.isFinite(end) || start < 0 || end <= start) {
+            throw invalid(request.operation(), "The audio clip falls outside Bitwig's supported time range");
+        }
+        for (Object existing : asList(invoke(track.timeline(), "getEvents"))) {
+            double existingStart = doubleValue(invoke(existing, "getTime"));
+            double existingEnd = existingStart + doubleValue(invoke(existing, "getDuration"));
+            if (start < existingEnd && existingStart < end) {
+                throw invalid(request.operation(), "Destination overlaps an existing arranger clip");
+            }
+        }
+
+        Class<?> sampleType = loader.loadClass(PROJECT_API + "file.SampleReference");
+        Class<?> warpType = loader.loadClass(PROJECT_API + "timeline.WarpMode");
+        Class<?>[] eventType = {loader.loadClass(PROJECT_API + "timeline.Event")};
+        Object event = invoke(factory, "createAudioNote",
+            new Class<?>[]{double.class, double.class, sampleType}, 0.0, end - start, sample);
+        invoke(event, "setWarpMode", new Class<?>[]{warpType}, enumValue(warpType, "RAW"));
+        Object content = invoke(clip, "getContent");
+        invoke(invoke(content, "getEventTimeline"), "addEvent", eventType, event);
+        if (audioEvents(clip).size() != 1) {
+            throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, request.operation(),
+                "Bitwig did not retain the audio event");
+        }
+        invoke(track.timeline(), "addEvent", eventType, clip);
+        return Map.of("track_index", request.trackIndex(), "track_name", track.name(), "clip_name", name,
+            "start_beat", start, "end_beat", end, "source_path", request.audioPath().toString(),
+            "source_duration_seconds", seconds, "placement_bpm", bpm, "warp_mode", "RAW");
+    }
+
+    private static Map<String, Object> setFades(Clip clip, List<Clip> clips, ArrangementAudioMaterial.Fades request)
+            throws ReflectiveOperationException {
+        Object api = clip.api();
+        double oldIn = doubleValue(invoke(api, "getFadeInTime"));
+        double oldOut = doubleValue(invoke(api, "getFadeOutTime"));
+        double fadeIn = request.fadeIn() == null ? oldIn : request.fadeIn();
+        double fadeOut = request.fadeOut() == null ? oldOut : request.fadeOut();
+        if (Math.max(0, fadeIn) + Math.max(0, fadeOut) > clip.end() - clip.start() + BEAT_EPSILON) {
+            throw invalid(request.operation(), "Combined fade lengths exceed the clip duration");
+        }
+        if (request.fadeIn() != null && oldIn < 0 || request.fadeOut() != null && oldOut < 0) {
+            throw invalid(request.operation(), "This edge is coupled to a crossfade");
+        }
+        for (Clip neighbor : clips) {
+            if ((request.fadeOut() != null && same(neighbor.start(), clip.end())
+                    && doubleValue(invoke(neighbor.api(), "getFadeInTime")) < 0)
+                    || (request.fadeIn() != null && same(neighbor.end(), clip.start())
+                    && doubleValue(invoke(neighbor.api(), "getFadeOutTime")) < 0)) {
+                throw invalid(request.operation(), "This edge is coupled to a crossfade");
+            }
+        }
+        if (request.fadeIn() != null) {
+            setDouble(api, "setFadeInTime", fadeIn);
+        }
+        if (request.fadeOut() != null) {
+            setDouble(api, "setFadeOutTime", fadeOut);
+        }
+        return Map.of("fade_in_beats", invoke(api, "getFadeInTime"),
+            "fade_out_beats", invoke(api, "getFadeOutTime"));
+    }
+
+    private static Map<String, Object> setEvent(Clip clip, ArrangementAudioMaterial.Event request)
+            throws ReflectiveOperationException {
+        List<?> events = audioEvents(clip.api());
+        if (request.eventIndex() >= events.size()) {
+            throw invalid(request.operation(), "event_index is outside the clip's audio event list");
+        }
+        Object event = events.get(request.eventIndex());
+        ClassLoader loader = event.getClass().getClassLoader();
+        Class<?> warpType = loader.loadClass(PROJECT_API + "timeline.WarpMode");
+        Class<?> unit = loader.loadClass(PROJECT_API + "parameter.Unit");
+        Object mode = request.warpMode() == null ? null : enumValue(warpType, request.warpMode());
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (request.gainDb() != null) {
+            Object gain = invoke(event, "getGain");
+            invoke(gain, "setValue", new Class<?>[]{double.class, unit}, request.gainDb(), enumValue(unit, "DECIBEL"));
+            result.put("gain_db_requested", request.gainDb());
+        }
+        if (mode != null) {
+            invoke(event, "setWarpMode", new Class<?>[]{warpType}, mode);
+        }
+        result.put("warp_mode", ((Enum<?>) invoke(event, "getWarpMode")).name());
+        result.put("event_index", request.eventIndex());
+        return result;
+    }
+
+    private static Map<String, Object> crossfade(Object project, Track track, Clip left, List<Clip> clips,
+                                               ArrangementAudioMaterial.Crossfade request)
+            throws ReflectiveOperationException {
+        List<Clip> neighbors = clips.stream().filter(clip -> same(left.end(), clip.start())).toList();
+        if (neighbors.size() != 1) {
+            throw invalid(request.operation(), "An audio clip must start exactly where the specified left clip ends");
+        }
+        Clip right = neighbors.getFirst();
+        double leftFadeIn = doubleValue(invoke(left.api(), "getFadeInTime"));
+        double leftFadeOut = doubleValue(invoke(left.api(), "getFadeOutTime"));
+        double rightFadeIn = doubleValue(invoke(right.api(), "getFadeInTime"));
+        double rightFadeOut = doubleValue(invoke(right.api(), "getFadeOutTime"));
+        if (request.duration() + Math.max(0, rightFadeOut) > right.end() - right.start() + BEAT_EPSILON
+                || request.duration() + Math.max(0, leftFadeIn) > left.end() - left.start() + BEAT_EPSILON) {
+            throw invalid(request.operation(), "Requested crossfade exceeds the usable length of the adjacent clips");
+        }
+
+        if (rightFadeIn < 0) {
+            if (!same(-rightFadeIn, request.duration())) {
+                // Bitwig stores the linked incoming fade as a negative offset.
+                adjustLinkedFade(project, right, "DkT", -request.duration() - rightFadeIn);
+            }
+        } else if (!same(leftFadeOut, -request.duration())) {
+            // The outgoing drag can reveal source audio past the current end of the left clip.
+            adjustLinkedFade(project, left, "pjD", leftFadeOut - request.duration());
+        }
+        List<Clip> result = audioClips(track);
+        Clip updatedRight = result.stream().filter(clip -> same(clip.start(), right.start())).findFirst().orElse(right);
+        Clip updatedLeft = result.stream().filter(clip -> same(clip.start(), left.start())).findFirst().orElse(left);
+        double actualIn = doubleValue(invoke(updatedRight.api(), "getFadeInTime"));
+        double actualOut = doubleValue(invoke(updatedLeft.api(), "getFadeOutTime"));
+        double actualDuration = Math.max(0, -Math.min(actualIn, actualOut));
+        return Map.of("right_start_beat", updatedRight.start(), "left_end_beat", updatedLeft.end(),
+            "left_fade_out_beats", actualOut, "right_fade_in_beats", actualIn,
+            "requested_crossfade_beats", request.duration(), "crossfade_beats", actualDuration,
+            "crossfade_applied", actualDuration > 0);
+    }
+
+    private static void adjustLinkedFade(Object project, Clip clip, String method, double delta)
+            throws ReflectiveOperationException {
+        Command command = command(project, clip);
+        invoke(command.provider(), method, new Class<?>[]{List.class,
+            command.loader().loadClass("com.bitwig.ramona.core.pLf"), double.class, boolean.class,
+            command.contextType()}, command.clips(), command.clips().getFirst(), delta, true, command.context());
+    }
+
+    private static Object enumValue(Class<?> type, String name) {
+        for (Object value : type.getEnumConstants()) {
+            if (((Enum<?>) value).name().equals(name)) {
+                return value;
+            }
+        }
+        throw new IllegalArgumentException("Unknown " + type.getSimpleName() + ": " + name);
+    }
+
+    private static void setDouble(Object object, String method, double value) throws ReflectiveOperationException {
+        invoke(object, method, new Class<?>[]{double.class}, value);
+    }
+
+    private static List<?> audioEvents(Object clip) throws ReflectiveOperationException {
+        return asList(invoke(invoke(invoke(clip, "getContent"), "getEventTimeline"), "getEvents"));
     }
 
     static Map<String, Object> edit(BitwigArrangementReader reader, ArrangementAudioEdit request) {
@@ -180,17 +405,23 @@ final class BitwigArrangementAudio {
 
     private static Track track(Object project, Class<?> groupClass, ArrangementAudioEdit request)
             throws ReflectiveOperationException {
+        return track(project, groupClass, request.trackIndex(), request.operation());
+    }
+
+    private static Track track(Object project, Class<?> groupClass, int index, String operation)
+            throws ReflectiveOperationException {
         List<Object> tracks = new ArrayList<>();
         collectArrangerTracks(invoke(project, "getTrackGroup"), groupClass, tracks);
-        if (request.trackIndex() >= tracks.size()) {
-            throw new BitwigApiException(ErrorCode.TRACK_NOT_FOUND, request.operation(),
-                "No arranger track exists at index " + request.trackIndex());
+        if (index < 0 || index >= tracks.size()) {
+            throw new BitwigApiException(ErrorCode.TRACK_NOT_FOUND, operation,
+                "No arranger track exists at index " + index);
         }
-        Object track = tracks.get(request.trackIndex());
-        if (groupClass.isInstance(track)) {
-            throw invalid(request, "Target an audio clip track rather than a group");
+        Object target = tracks.get(index);
+        if (groupClass.isInstance(target)) {
+            throw invalid(operation, "Target an audio clip track rather than a group");
         }
-        return new Track((String) invoke(track, "getTitle"), invoke(invoke(track, "asTrack"), "clipTimeline"),
+        Object track = invoke(target, "asTrack");
+        return new Track((String) invoke(target, "getTitle"), track, invoke(track, "clipTimeline"),
             project.getClass().getClassLoader().loadClass(AUDIO_CLIP));
     }
 
@@ -215,9 +446,8 @@ final class BitwigArrangementAudio {
     }
 
     private static Set<Path> audioFiles(Clip clip) throws ReflectiveOperationException {
-        Object timeline = invoke(invoke(clip.api(), "getContent"), "getEventTimeline");
         Set<Path> paths = new HashSet<>();
-        for (Object note : asList(invoke(timeline, "getEvents"))) {
+        for (Object note : audioEvents(clip.api())) {
             if (invoke(note, "getAudioFile") instanceof File file) {
                 paths.add(file.toPath().toAbsolutePath().normalize());
             }
@@ -230,7 +460,11 @@ final class BitwigArrangementAudio {
     }
 
     private static BitwigApiException invalid(ArrangementAudioEdit request, String message) {
-        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, request.operation(), message);
+        return invalid(request.operation(), message);
+    }
+
+    private static BitwigApiException invalid(String operation, String message) {
+        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, message);
     }
 
     private static BitwigApiException failure(ArrangementAudioEdit request, String message) {

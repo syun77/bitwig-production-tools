@@ -1,5 +1,7 @@
 # NeuralNote CLI の作業ルール
 
+ボーカルを採譜して Bitwig に配置する作業は、[ボーカルトラックの MIDI 化](vocal-to-midi.md) の手順に従う。
+
 ## 実装と検証
 
 - `neuralnote-cli/` を CMake のソースルートとする。ビルドと使い方は [NeuralNote CLI の README](../neuralnote-cli/README.md)、仕様は [設計書](../neuralnote-cli/docs/design.md) を参照する。ローカル検証用の WAV と MIDI は `neuralnote-cli/test/` に置ける。

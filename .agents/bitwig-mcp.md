@@ -1,5 +1,7 @@
 # Bitwig MCP の作業ルール
 
+ボーカルを採譜して Bitwig に配置する作業は、[ボーカルトラックの MIDI 化](vocal-to-midi.md) の手順に従う。
+
 ## 変更と検証
 
 - `project_save` に `project_snapshot` のプロジェクト名を指定する。既存コピーで名前不一致の拒否と Save 実行後のファイル内容変更を確認済み。
