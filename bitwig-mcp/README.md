@@ -1,38 +1,73 @@
 # Bitwig MCP
 
-[MCP extension by March7-code, release 0.20.0](https://github.com/March7-code/Bitwig-mcp/releases/tag/0.20.0), with local MIDI and audio arranger features. The repository contains the source and Gradle build files. Local changes are maintained in `src/`.
+Bitwig Studio で開いているプロジェクトを、MCP クライアントから読み取ったり編集したりするコントローラー拡張です。[March7-code の Bitwig MCP 0.20.0](https://github.com/March7-code/Bitwig-mcp/releases/tag/0.20.0) をベースに、アレンジャーのオーディオ編集、MIDI ファイルからのノート挿入・差し替え、プロジェクトの保存と履歴操作を組み込んでいます。拡張のソースはこのディレクトリの `src/` にあります。
 
-## Build and install
+## 現在の機能
 
-With JDK 21 and the Gradle Wrapper, run from this directory:
+### プロジェクトとトランスポート
+
+| ツール | できること |
+| --- | --- |
+| `project_snapshot` | プロジェクト名、オーディオエンジンの状態、再生位置、テンポ、拍子、プロジェクトパラメーター、選択中のトラックやデバイスを確認する。 |
+| `project_save` | 指定名とアクティブなプロジェクト名が一致する場合に、Bitwig の保存操作を呼び出す。 |
+| `project_undo`、`project_redo` | 指定名と一致するプロジェクトで、Bitwig の編集履歴を1件戻す・やり直す。 |
+| `transport_start`、`transport_stop` | 再生を開始・停止する。 |
+| `transport_set_tempo`、`transport_set_time_signature` | BPM と拍子を設定する。 |
+
+保存と履歴操作には、`project_snapshot` で取得した名前を `{"project_name":"プロジェクト名"}` の形で渡します。Undo／Redo は GUI での編集も含む共通履歴を操作し、対応する履歴が空なら `changed: false` を返します。保存の `save_requested: true` は操作の呼び出しを示します。初回保存ではダイアログが開くことがあります。ディスクへの保存は、必要に応じてプロジェクトファイルの更新や Bitwig の保存ログで確認してください。
+
+### アレンジャー
+
+| ツール | できること |
+| --- | --- |
+| `arrangement_get_cue_markers` | キューマーカーの名前と開始拍を取得する。 |
+| `arrangement_get_audio_clips` | オーディオクリップの名前、開始・終了拍、素材ファイルのパスを取得する。トラックを指定して絞り込める。 |
+| `arrangement_split_audio_clip` | 指定トラックのオーディオクリップを指定拍で分割する。既存の境界を指定すると `changed: false` を返す。 |
+| `arrangement_bounce_audio_in_place` | 範囲が完全に一致する単一クリップをプリ FX でバウンスし、その位置で差し替える。結果に新しい WAV のパスを返す。 |
+| `arrangement_get_note_clips` | MIDI クリップの一覧を取得し、指定クリップの元ノートを詳しく読む。ループの繰り返しは展開しない。 |
+| `arrangement_import_midi_notes` | 標準 MIDI ファイルからノートを読み込み、指定トラック・開始拍に新しいノートクリップを置く。条件を指定して既存クリップの差し替えもできる。 |
+| `arrangement_read_note_range` | 指定したトラックの小節範囲を読み、ノートを重ねて比較できるピアノロール画像と範囲情報を返す。 |
+
+アレンジャーの `start_beat`、`end_beat`、`split_beat` は、0起点の四分音符単位です。たとえば4/4の44小節目は172拍です。アレンジャーのトラック番号はグループ行を含む0起点の順序で、`arrangement_get_audio_clips` や `arrangement_get_note_clips` から確認できます。
+
+MIDI の挿入先はインストゥルメントまたはハイブリッドトラックです。絶対パスの `midi_path`、`track_index`、`start_beat` を指定します。PPQ の SMF 形式0・1に対応し、ノートの音程、位置、長さ、チャンネル、ベロシティを取り込みます。テンポ・拍子・CC は適用しません。既存クリップとの重複は通常拒否されます。`replace_clip_name` を指定すると、同じトラック・開始拍・名前のノートクリップ1つを差し替えられます。新しい MIDI が短い場合は元クリップの範囲を保持し、ほかのクリップと重なる場合は拒否します。
+
+### Clip Launcher
+
+| ツール | できること |
+| --- | --- |
+| `list_scenes`、`get_clips_in_scene` | シーンを一覧し、指定シーンのクリップとスロットを調べる。 |
+| `scene_manage` | シーンの作成、挿入、改名、移動、複製、削除、起動を行う。 |
+| `create_launcher_clip`、`launch_launcher_clip` | 指定スロットに空のクリップを作る、またはクリップを起動する。 |
+| `note_read`、`note_add`、`note_delete`、`note_update`、`note_set_velocities` | 選択中の Launcher クリップ、またはトラックとシーンで指定したスロットのノートを読み取り・編集する。 |
+| `arrangement_apply_launcher_scenes` | 複数の Launcher シーンにノートをまとめて書き込む。既定の `replace` は対象クリップを作り直し、`merge` は既存ノートを保持する。 |
+| `scene_analyze_harmony` | 1シーン内の複数クリップを同じ時間軸に並べたピアノロール画像と、シーン・ループ情報を返す。 |
+
+### トラック、デバイス、オートメーション
+
+| ツール | できること |
+| --- | --- |
+| `list_tracks`、`get_track_details` | トラックを一覧し、指定トラックの状態や構成を調べる。 |
+| `create_track` | インストゥルメント、オーディオ、FX トラックを作る。 |
+| `instrument_search`、`instrument_load` | Bitwig のブラウザーでデバイス・プリセットを検索し、指定トラックに読み込む。 |
+| `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
+| `automation_ramp_parameter` | リモートコントロール、トラック音量、パンを指定時間で変化させる。必要に応じてアレンジャーのオートメーション書き込みを有効にできる。 |
+
+## ボーカルを採譜して配置する
+
+1. `project_snapshot` でプロジェクト名、BPM、オーディオエンジンの状態を確認する。`arrangement_get_cue_markers` と `arrangement_get_audio_clips` で対象区間を照合する。
+2. 必要な境界を `arrangement_split_audio_clip` で分割し、`arrangement_bounce_audio_in_place` に `track_index`、`start_beat`、`end_beat` を渡す。エラーやタイムアウトが返ってもバウンスが完了している場合があるため、再試行前に同じ範囲のクリップが参照する WAV を読み戻す。
+3. バウンスした WAV を [NeuralNote CLI](../neuralnote-cli/README.md) の Voice で採譜する。一定テンポの区間ではプロジェクトの BPM を指定する。
+4. `arrangement_import_midi_notes` で MIDI を対象トラックに置き、`arrangement_get_note_clips` で開始拍とノート数を照合する。`project_save` で保存を呼び出す。
+
+## ビルドと導入
+
+JDK 21 を用意し、このディレクトリで実行します。
 
 ```sh
 ./gradlew test bwextension
 ```
 
-The extension is written to `build/extensions/BitwigMCP.bwextension`. Back up any existing `BitwigMCP.bwextension` before installing. Run `./gradlew installDevExtension` to build and install it in Bitwig's Extensions directory, then restart Bitwig. Enable **March7-code → Bitwig MCP Server** in Settings → Controllers. The default endpoint is `http://localhost:61169/mcp`.
+成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **March7-code**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。
 
-## Arranger workflow
-
-Positions are zero-based quarter-note beats. In 4/4, bar 44 starts at beat 172. Track indices use the arranger's depth-first order, including group rows.
-
-Use `arrangement_get_cue_markers` to read section names and beats. Use `arrangement_get_audio_clips` to read audio clip bounds and source paths, optionally filtered by `track_index`.
-
-1. Call `arrangement_split_audio_clip` with `track_index` and `split_beat` for each part boundary. The split must be inside one audio clip. Repeating at an existing audio boundary reports `changed: false`.
-2. Call `arrangement_bounce_audio_in_place` with `track_index`, `start_beat`, and `end_beat`. These bounds must match one entire audio clip. A successful call returns `wav_path` for Bitwig's pre-FX bounce. A render timeout can leave a render in progress. Check the clip before retrying.
-3. Transcribe the WAV with [NeuralNote CLI](../neuralnote-cli/README.md), using the project's BPM.
-4. Call `arrangement_import_midi_notes` with `midi_path`, `track_index`, and `start_beat`. The MIDI path is absolute. Format 0 or 1 with PPQ timing is supported. The tool imports notes and rejects overlap by default. Supply `replace_clip_name` to replace only the matching note clip on that track and start beat. A shorter import retains the old clip span. Overlap with any other clip is rejected. Verify the result using `arrangement_get_note_clips`.
-
-The arranger tools use internal APIs from Bitwig Studio 6.2 Beta 3. Verify them on an expendable project after upgrading Bitwig.
-
-## Save a project
-
-Call `project_snapshot` to get the active project's name, then call
-`project_save` with `{"project_name":"My Project"}`. Bitwig invokes Save
-only when the name matches the active project. The response field
-`save_requested` confirms the invocation. A project's first save can open
-Bitwig's save dialog.
-
-## Undo and redo
-
-Call `project_undo` or `project_redo` with `{"project_name":"My Project"}` to apply one history action. These operations affect Bitwig’s shared project history, including edits made in the GUI. A project with no corresponding history entry returns `changed: false`.
+アレンジャーの一部には Bitwig Studio 6.2 Beta 3 で確認した内部 API を使っています。Bitwig の更新後は検証用コピーで動作を確認してください。PNG を返す2ツールは `java.desktop` を必要とするため、同モジュールを含まない macOS 版 Bitwig の同梱 Java では利用できません。
