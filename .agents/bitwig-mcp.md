@@ -1,0 +1,19 @@
+# Bitwig MCP の作業ルール
+
+## 変更と検証
+
+- `project_save` に `project_snapshot` のプロジェクト名を指定する。既存コピーで名前不一致の拒否と Save 実行後のファイル内容変更を確認済み。
+
+- オーディオ編集は `arrangement_split_audio_clip` と `arrangement_bounce_audio_in_place` を使用する。実機検証ではコピーのプロジェクト名とエンジン稼働を照合する。バウンスでは単一クリップの範囲を指定し、同じトラックの同じ範囲にあるクリップが新しい WAV を参照することを確認する。
+
+- 上流は March7-code Bitwig MCP **0.20.0**。完全なソースは `bitwig-mcp/` にあり、変更は `src/` に実装する。ビルド・導入は [Bitwig MCP の README](../bitwig-mcp/README.md) を参照。
+- `./gradlew test bwextension` の成果物は `bitwig-mcp/build/extensions/BitwigMCP.bwextension`。差し替え前の拡張をバックアップし、Bitwig 本体の再起動後にツール一覧で反映を確認する。
+- 既存クリップの照合には `arrangement_get_note_clips` の概要と詳細を使う。トラック名が重複する場合は、概要にあるアレンジャーのトラックインデックスで対象を指定する。挿入後は別の読み取りで、対象トラック、開始拍、ノート数を確認する。テンポへの影響を検証する場合は、事前と事後の `project_snapshot` を比較する。
+- 読み込みや異常系は、可能な範囲でテスト素材を使って確認する。実プロジェクトに書き込む検証では、対象プロジェクト・トラック・開始位置を先に照合する。
+
+## 蓄積した知見
+
+- MCP のローカル接続先は `http://localhost:61169/mcp`、Codex の登録名は `bitwig_mcp`。Bitwig の「設定 → コントローラー」でメーカー `March7-code`、製品 `Bitwig MCP Server` を選んで有効にする。
+- Bitwig Studio 6.2 Beta 3 の macOS 同梱 Java には `java.desktop` がない。macOS では PNG レンダラーを必要時に生成する。MIDI 挿入は `java.base` で PPQ の標準 MIDI ファイル（形式 0・1）を読み取る。
+- Bitwig 6.2 Beta 3 のアレンジャー読み取りは、ドキュメント固有の `nis()` と `EsT(Runnable)` を使用する。書き込みは `uIz()` → `cyZ.appendChanges(Runnable)` → `finally hIy()` の編集トランザクション内で行う。これらは Bitwig の内部 API なので、Bitwig 更新時に実動作を再確認する。
+- `arrangement_import_midi_notes` の引数は絶対パスの `midi_path`、0 起点の `track_index`、四分音符単位で 0 起点の `start_beat`。ノートの音程、拍位置、長さ、チャンネル、ベロシティを取り込み、テンポ、拍子、CC は適用しない。対象はインストゥルメント／ハイブリッドトラック。既存クリップと重なる挿入は拒否する。実プロジェクトで 172 拍への挿入と 89 ノートの独立読み取りを確認済み。
