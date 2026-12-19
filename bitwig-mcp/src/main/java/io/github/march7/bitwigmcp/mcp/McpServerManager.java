@@ -1,0 +1,197 @@
+package io.github.march7.bitwigmcp.mcp;
+
+import io.github.march7.bitwigmcp.BitwigMcpExtensionDefinition;
+import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
+import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
+import io.github.march7.bitwigmcp.common.Logger;
+import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
+import io.github.march7.bitwigmcp.config.ConfigManager;
+import io.github.march7.bitwigmcp.features.TransportController;
+import io.github.march7.bitwigmcp.features.DeviceController;
+import io.github.march7.bitwigmcp.features.ClipSceneController;
+import io.github.march7.bitwigmcp.features.NoteController;
+import io.github.march7.bitwigmcp.features.AutomationController;
+import io.github.march7.bitwigmcp.features.ArrangementController;
+import io.modelcontextprotocol.server.*;
+import io.modelcontextprotocol.server.transport.*;
+import org.eclipse.jetty.servlet.ServletHolder;
+import io.github.march7.bitwigmcp.mcp.tool.ProjectSnapshotTool;
+import io.github.march7.bitwigmcp.mcp.tool.TransportTool;
+import io.github.march7.bitwigmcp.mcp.tool.DeviceParamTool;
+import io.github.march7.bitwigmcp.mcp.tool.AutomationTool;
+import io.github.march7.bitwigmcp.mcp.tool.ClipTool;
+import io.github.march7.bitwigmcp.mcp.tool.ListTracksTool;
+import io.github.march7.bitwigmcp.mcp.tool.GetTrackDetailsTool;
+import io.github.march7.bitwigmcp.mcp.tool.GetDeviceDetailsTool;
+import io.github.march7.bitwigmcp.mcp.tool.ListScenesTool;
+import io.github.march7.bitwigmcp.mcp.tool.GetClipsInSceneTool;
+import io.github.march7.bitwigmcp.mcp.tool.NoteTool;
+import io.github.march7.bitwigmcp.mcp.tool.CreationTool;
+import io.github.march7.bitwigmcp.mcp.tool.SceneManageTool;
+import io.github.march7.bitwigmcp.mcp.tool.ArrangementApplyLauncherScenesTool;
+import io.github.march7.bitwigmcp.mcp.tool.InstrumentTool;
+import io.github.march7.bitwigmcp.mcp.tool.ArrangementTool;
+import io.github.march7.bitwigmcp.mcp.tool.ArrangementAudioTool;
+import io.github.march7.bitwigmcp.mcp.tool.ArrangementImportMidiTool;
+import io.github.march7.bitwigmcp.mcp.tool.ArrangementNoteRangeTool;
+import io.github.march7.bitwigmcp.mcp.tool.LauncherSceneHarmonyTool;
+import io.modelcontextprotocol.spec.McpSchema;
+import com.bitwig.extension.controller.api.ControllerHost;
+
+/**
+ * Manages the MCP server for the Bitwig MCP extension.
+ * Responsible for configuring and managing the MCP HTTP servlet
+ * that uses the Server-Sent Events (SSE) transport with the MCP Java SDK.
+ *
+ * This implementation:
+ * - Sets up the MCP Java SDK with SSE transport
+ * - Implements standard MCP ping functionality
+ * - Registers the project, transport, arrangement, and editing tools
+ * - Configures the appropriate error handling
+ * - Provides logging for MCP requests and responses
+ * - Registers the MCP servlet with the provided ServletContextHandler
+ */
+public class McpServerManager {
+    private final Logger logger;
+    private final BitwigMcpExtensionDefinition extensionDefinition;
+    private final ControllerHost controllerHost;
+
+    private HttpServletStreamableServerTransportProvider transportProvider;
+
+    // Reusable controllers - initialized once during first start
+    private BitwigApiFacade bitwigApiFacade;
+    private TransportController transportController;
+    private DeviceController deviceController;
+    private ClipSceneController clipSceneController;
+    private NoteController noteController;
+    private AutomationController automationController;
+    private ArrangementController arrangementController;
+
+    /**
+     * Creates a new McpServerManager instance.
+     *
+     * @param logger             The logger to use for logging server events
+     * @param configManager      The configuration manager (kept for API compatibility)
+     * @param extensionDefinition The extension definition to get version information
+     */
+    public McpServerManager(Logger logger, ConfigManager configManager, BitwigMcpExtensionDefinition extensionDefinition) {
+        this(logger, configManager, extensionDefinition, null);
+    }
+
+    /**
+     * Creates a new McpServerManager instance with a controller host.
+     *
+     * @param logger             The logger to use for logging server events
+     * @param configManager      The configuration manager (kept for API compatibility)
+     * @param extensionDefinition The extension definition to get version information
+     * @param controllerHost     The Bitwig controller host, or null if not available
+     */
+    public McpServerManager(Logger logger, ConfigManager configManager, BitwigMcpExtensionDefinition extensionDefinition, ControllerHost controllerHost) {
+        this.logger = logger;
+        this.extensionDefinition = extensionDefinition;
+        this.controllerHost = controllerHost;
+    }
+
+    /**
+     * Gets the Bitwig controller host.
+     *
+     * @return The controller host
+     * @throws IllegalStateException if the controller host is not available
+     */
+    public ControllerHost getHost() {
+        if (controllerHost == null) {
+            throw new IllegalStateException("Controller host is not available");
+        }
+        return controllerHost;
+    }
+
+    /**
+     * Creates and returns the MCP servlet.
+     * Configures the server with the SSE transport and registers
+     * the standard ping functionality and available tools.
+     *
+     * @param endpointPath The endpoint path for the MCP servlet
+     * @return The configured MCP servlet
+     * @throws Exception if servlet creation fails
+     */
+    public ServletHolder createMcpServlet(String endpointPath) throws Exception {
+        logger.info("McpServerManager: Creating MCP servlet for endpoint " + endpointPath);
+        // 1. Instantiate HttpServletStreamableServerTransportProvider
+        this.transportProvider = HttpServletStreamableServerTransportProvider
+            .builder()
+            .jsonMapper(McpJson.MAPPER)
+            .mcpEndpoint(endpointPath)
+            .build();
+        logger.info("McpServerManager: Transport provider created");
+
+        // 2. Configure the MCP server with tools
+        // Note: Direct request/response logging with onRequest/onResponse methods is not
+        // supported by the MCP Java SDK. The StatusTool implementation handles its own
+        // logging. If more detailed logging is needed, we should investigate alternative
+        // approaches with the MCP SDK.
+
+        // Initialize controllers only once during first start to avoid Bitwig API restrictions
+        if (bitwigApiFacade == null) {
+            logger.info("McpServerManager: Initializing Bitwig API controllers");
+            bitwigApiFacade = new BitwigApiFacade(getHost(), logger);
+            transportController = new TransportController(bitwigApiFacade, logger);
+            deviceController = new DeviceController(bitwigApiFacade, logger);
+            clipSceneController = new ClipSceneController(bitwigApiFacade, logger);
+            noteController = new NoteController(bitwigApiFacade, logger);
+            automationController = new AutomationController(bitwigApiFacade, logger);
+            arrangementController = new ArrangementController(
+                new BitwigArrangementReader(getHost(), logger, bitwigApiFacade::getSceneName),
+                logger
+            );
+        } else {
+            logger.info("McpServerManager: Reusing existing Bitwig API controllers");
+        }
+
+        // Create StructuredLogger for tools that have been migrated to unified error handling
+        StructuredLogger structuredLogger = new StructuredLogger(logger, "MCP-Tools");
+
+        McpServer.sync(this.transportProvider)
+            .serverInfo("Bitwig MCP", extensionDefinition.getVersion())
+            .capabilities(McpSchema.ServerCapabilities.builder()
+                .tools(true)
+                .logging()
+                .build())
+            .tools(
+                ProjectSnapshotTool.specification(this.extensionDefinition, bitwigApiFacade, structuredLogger),
+                TransportTool.transportStartSpecification(transportController, structuredLogger),
+                TransportTool.transportStopSpecification(transportController, structuredLogger),
+                TransportTool.transportSetTempoSpecification(transportController, structuredLogger),
+                TransportTool.transportSetTimeSignatureSpecification(transportController, structuredLogger),
+                ClipTool.launchClipSpecification(clipSceneController, structuredLogger),
+                DeviceParamTool.specification(bitwigApiFacade, structuredLogger),
+                AutomationTool.rampParameterSpecification(automationController, structuredLogger),
+                GetDeviceDetailsTool.getDeviceDetailsSpecification(deviceController, structuredLogger),
+                ListTracksTool.specification(bitwigApiFacade, structuredLogger),
+                GetTrackDetailsTool.specification(bitwigApiFacade, structuredLogger),
+                ListScenesTool.specification(bitwigApiFacade, structuredLogger),
+                GetClipsInSceneTool.getClipsInSceneSpecification(clipSceneController, structuredLogger),
+                SceneManageTool.specification(clipSceneController, structuredLogger),
+                ArrangementApplyLauncherScenesTool.specification(clipSceneController, structuredLogger),
+                ArrangementTool.specification(arrangementController, structuredLogger),
+                ArrangementImportMidiTool.specification(arrangementController, structuredLogger),
+                ArrangementAudioTool.split(arrangementController, structuredLogger),
+                ArrangementAudioTool.bounce(arrangementController, structuredLogger),
+                ArrangementNoteRangeTool.specification(arrangementController, structuredLogger),
+                LauncherSceneHarmonyTool.specification(arrangementController, structuredLogger),
+                CreationTool.createTrackSpecification(bitwigApiFacade, structuredLogger),
+                CreationTool.createLauncherClipSpecification(bitwigApiFacade, structuredLogger),
+                InstrumentTool.searchSpecification(bitwigApiFacade, structuredLogger),
+                InstrumentTool.loadSpecification(bitwigApiFacade, structuredLogger),
+                NoteTool.readSpecification(noteController, structuredLogger),
+                NoteTool.addSpecification(noteController, structuredLogger),
+                NoteTool.deleteSpecification(noteController, structuredLogger),
+                NoteTool.updateSpecification(noteController, structuredLogger),
+                NoteTool.velocitySpecification(noteController, structuredLogger)
+            )
+            .build();
+        logger.info("McpServerManager: MCP server built and tools registered");
+
+        // 4. Return the MCP servlet
+        return new ServletHolder(this.transportProvider);
+    }
+}

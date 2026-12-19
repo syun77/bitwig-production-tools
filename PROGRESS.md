@@ -35,3 +35,7 @@
 - 変更：`midi-copy/` に Bitwig と Synthesizer V のスクリプト、Python ブリッジ、テスト、手動検証手順、MIT ライセンス、API の知見を集約した。ルートの README と AGENTS から参照できる。移行元の README に移行先の案内を置いた。
 - 最終見直しと検証：起点ディレクトリとショートカットのパスを明記した。実装、テスト、手動検証手順、ライセンスは移行元の Git HEAD と一致。Python テスト 9 件、全 3 件の JavaScript 構文チェック、Markdown 相対リンク、両リポジトリの `git diff --check` が通過。
 - 残り：Bitwig と Synthesizer V の実機操作は [手動検証手順](midi-copy/docs/manual-test.md) を参照。コミットとプッシュは未実施。移行元 README の GitHub リンクは統合先の公開後に有効になる。
+
+## Bitwig MCP ソース統合とオーディオ編集
+
+- 状態：進行中。上流 0.20.0 のソースを bitwig-mcp/ に取り込み、既存修正と新しい分割・バウンス処理をソースに反映。拡張を差し替え、楽曲のコピーで実機検証する。
