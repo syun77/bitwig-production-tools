@@ -345,3 +345,9 @@
 - 実装：`sampler_get_slices` と `sampler_edit_slices` を追加し、Java 21 で差分ビルド成功。Bitwig 内蔵 Sampler の SAMPLE コンポーネントからモデルを特定し、ネイティブの履歴付き編集操作を使用する。次に合成 WAV で検証する。
 - 検証用 Sampler を生成し、合成 WAV が等分8個、0.25秒ごとの開始位置で読めることを確認した。解析時間を参照する取得方法では素材長が0になるケースがあったため、元ファイルのメタデータ尺に切り替えた。
 - 完了：製品版のみを Extensions に導入し再起動。合成2秒 WAV の8等分、5方式への切り替え、手動マーカーの追加・移動・削除、自動と手動の混在、範囲外・重複・自動マーカー削除の拒否を確認。各書き込み後に Undo し、モード・位置と一覧の復元を読み戻した。全42ツールの登録を確認し、READMEに追記。元曲へのテスト編集なし。Gradle の全テストおよび Bitwig 6.1 実機は未確認。
+
+
+### アレンジャー MIDI の公開API制約を README に記載
+
+- 目的と完了条件：MIDI CC、ピッチベンド、ノートエクスプレッションの未実装理由を公開 Controller API と照合し、確認できた範囲だけ README に記載する。
+- 完了：6.2 Beta 3 同梱の ControllerHost、Clip、NoteStep、NoteInput と内部プロジェクトの Clip／NoteExpression を照合。生 MIDI CC／ピッチベンドとエクスプレッションカーブの直接編集は公開APIに該当操作なし、ノート単位の値は公開設定に対応するが MCP 側が未対応、と README で区別した。git diff --check 成功。
