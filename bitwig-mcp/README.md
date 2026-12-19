@@ -4,7 +4,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全40ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開する全42ツールです。
 
 ### プロジェクトとトランスポート
 
@@ -59,6 +59,22 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `instrument_search`、`instrument_load` | Bitwig のブラウザーでデバイス・プリセットを検索し、指定トラックに読み込む。 |
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
 | `automation_ramp_parameter` | リモートコントロール、トラック音量、パンを指定時間で変化させる。必要に応じてアレンジャーのオートメーション書き込みを有効にできる。 |
+
+### Sliced Sampler
+
+| ツール | できること |
+| --- | --- |
+| `sampler_get_slices` | 分割方式、サンプル長、分割範囲、各スライスの開始／終了位置と手動マーカーの位置を取得する。 |
+| `sampler_edit_slices` | 手動マーカーの追加・移動・削除と、分割方式の切り替えを行う。 |
+
+対象はトラックのメインデバイスチェーン内にある既存の Sliced Sampler です。両ツールに0起点の `track_index` と `device_index` を指定します。トラック番号はアレンジャー順で、グループ行を含みます。編集の各アクションは Bitwig の Undo 履歴を使います。
+
+| `action` | 追加の引数 |
+| --- | --- |
+| `add` | 素材ファイル先頭からの秒数を `position_seconds` に指定する。 |
+| `move` | 一覧の手動マーカーの `position_seconds` と、移動先の `new_position_seconds` を指定する。 |
+| `delete` | 一覧の手動マーカーの `position_seconds` を指定する。 |
+| `set_mode` | `mode` に `divisions`、`beats`、`onsets`、`pitch`、`manual` のいずれかを指定する。 |
 
 ## 未実装 API
 

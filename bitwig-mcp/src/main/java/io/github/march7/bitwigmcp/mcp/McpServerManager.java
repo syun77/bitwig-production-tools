@@ -29,6 +29,7 @@ import io.github.march7.bitwigmcp.mcp.tool.ListScenesTool;
 import io.github.march7.bitwigmcp.mcp.tool.GetClipsInSceneTool;
 import io.github.march7.bitwigmcp.mcp.tool.NoteTool;
 import io.github.march7.bitwigmcp.mcp.tool.CreationTool;
+import io.github.march7.bitwigmcp.mcp.tool.SamplerSliceTool;
 import io.github.march7.bitwigmcp.mcp.tool.SceneManageTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementApplyLauncherScenesTool;
 import io.github.march7.bitwigmcp.mcp.tool.InstrumentTool;
@@ -199,6 +200,7 @@ public class McpServerManager {
                 NoteTool.velocitySpecification(noteController, structuredLogger)
             )
             .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
+            .tools(SamplerSliceTool.specifications(arrangementController, structuredLogger))
             .build();
         logger.info("McpServerManager: MCP server built and tools registered");
 

@@ -2,6 +2,7 @@ package io.github.march7.bitwigmcp.features;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
 import io.github.march7.bitwigmcp.common.Logger;
+import io.github.march7.bitwigmcp.common.data.SamplerSliceRequest;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioMaterial;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiImport;
@@ -44,6 +45,10 @@ public class ArrangementController {
 
     public Map<String, Object> editArrangerAudio(ArrangementAudioEdit request) {
         return arrangementReader.editArrangerAudio(request);
+    }
+
+    public Map<String, Object> samplerSlices(SamplerSliceRequest request) {
+        return arrangementReader.samplerSlices(request);
     }
 
     public Map<String, Object> editMidiNotes(ArrangementMidiEdit request) {

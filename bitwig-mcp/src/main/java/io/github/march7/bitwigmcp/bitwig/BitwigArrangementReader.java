@@ -2,6 +2,7 @@ package io.github.march7.bitwigmcp.bitwig;
 
 import com.bitwig.extension.controller.api.ControllerHost;
 import io.github.march7.bitwigmcp.common.Logger;
+import io.github.march7.bitwigmcp.common.data.SamplerSliceRequest;
 import io.github.march7.bitwigmcp.common.data.ArrangementNoteQuery;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioMaterial;
@@ -111,6 +112,10 @@ public class BitwigArrangementReader {
     }
 
     private static final String MIDI_IMPORT_OPERATION = "arrangement_import_midi_notes";
+
+    public Map<String, Object> samplerSlices(SamplerSliceRequest request) {
+        return BitwigSamplerSlices.execute(this, request);
+    }
 
     public Map<String, Object> editMidiNotes(ArrangementMidiEdit request) {
         return BitwigArrangementMidi.edit(this, request);
