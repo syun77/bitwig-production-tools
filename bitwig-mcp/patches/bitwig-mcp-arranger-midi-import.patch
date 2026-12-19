@@ -1,0 +1,478 @@
+--- a/src/main/java/io/github/march7/bitwigmcp/bitwig/BitwigArrangementReader.java
++++ b/src/main/java/io/github/march7/bitwigmcp/bitwig/BitwigArrangementReader.java
+@@ -3,6 +3,7 @@
+ import com.bitwig.extension.controller.api.ControllerHost;
+ import io.github.march7.bitwigmcp.common.Logger;
+ import io.github.march7.bitwigmcp.common.data.ArrangementNoteQuery;
++import io.github.march7.bitwigmcp.common.data.ArrangementMidiImport;
+ import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollQuery;
+ import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollSnapshot;
+ import io.github.march7.bitwigmcp.common.data.ArrangementSnapshot;
+@@ -15,6 +16,9 @@
+ import java.lang.reflect.Field;
+ import java.lang.reflect.InvocationTargetException;
+ import java.lang.reflect.Method;
++import java.lang.reflect.Proxy;
++import java.io.IOException;
++import java.nio.file.Files;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+ import java.util.HashSet;
+@@ -101,6 +105,142 @@
+             snapshot.pianoRoll(),
+             snapshot.clips()
+         );
++    }
++
++    private static final String MIDI_IMPORT_OPERATION = "arrangement_import_midi_notes";
++
++    public Map<String, Object> importMidiNotes(ArrangementMidiImport request) {
++        MidiNoteFile midi;
++        try {
++            if (!Files.isRegularFile(request.midiPath())) {
++                throw new IOException("Path is not a regular MIDI file");
++            }
++            midi = MidiNoteFile.read(request.midiPath());
++        } catch (IOException exception) {
++            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
++                exception.getMessage());
++        }
++        return readProject(MIDI_IMPORT_OPERATION, (project, noteClipClass, groupClass) ->
++            insertMidiNotes(project, groupClass, request, midi));
++    }
++
++    private static Map<String, Object> insertMidiNotes(
++            Object project, Class<?> groupClass, ArrangementMidiImport request, MidiNoteFile midi)
++            throws ReflectiveOperationException {
++        List<Object> tracks = new ArrayList<>();
++        collectArrangerTracks(invoke(project, "getTrackGroup"), groupClass, tracks);
++        if (request.trackIndex() >= tracks.size()) {
++            throw new BitwigApiException(ErrorCode.TRACK_NOT_FOUND, MIDI_IMPORT_OPERATION,
++                "No arranger track exists at index " + request.trackIndex());
++        }
++        Object target = tracks.get(request.trackIndex());
++        Object track = invoke(target, "asTrack");
++        String trackName = stringValue(invoke(target, "getTitle"));
++        String type = ((Enum<?>) invoke(track, "getTrackType")).name();
++        if (groupClass.isInstance(target) || (!type.equals("INSTRUMENT") && !type.equals("HYBRID"))) {
++            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
++                "Destination must be an instrument or hybrid track");
++        }
++
++        ClassLoader loader = project.getClass().getClassLoader();
++        Class<?> eventClass = loader.loadClass("com.bitwig.extension.api.project.timeline.Event");
++        Class<?> modificationClass = loader.loadClass(API_PROJECT_CLASS + "$RunnableThrowsIO");
++        Object timeline = invoke(track, "clipTimeline");
++        Object factory = invoke(project, "getFactory");
++        String filename = request.midiPath().getFileName().toString();
++        int extension = filename.lastIndexOf('.');
++        String name = extension > 0 ? filename.substring(0, extension) : filename;
++        AtomicReference<Throwable> failure = new AtomicReference<>();
++        AtomicReference<Map<String, Object>> result = new AtomicReference<>();
++
++        Object modification = Proxy.newProxyInstance(loader, new Class<?>[]{modificationClass},
++            (proxy, method, arguments) -> {
++                try {
++                    result.set(buildAndInsertMidiClip(factory, timeline, eventClass,
++                        request, midi, trackName, name));
++                } catch (ReflectiveOperationException | RuntimeException exception) {
++                    failure.set(unwrap(exception));
++                }
++                return null;
++            });
++        // The live document needs an undo transaction in addition to the import API's edit scope.
++        Object document = invoke(project, "getTarget");
++        Runnable write = () -> {
++            try {
++                invoke(project, "modifyExcept", new Class<?>[]{modificationClass}, modification);
++            } catch (ReflectiveOperationException | RuntimeException exception) {
++                failure.compareAndSet(null, unwrap(exception));
++            }
++        };
++        Object transaction = invoke(document, "uIz");
++        try {
++            invoke(transaction, "appendChanges", new Class<?>[]{Runnable.class}, write);
++        } finally {
++            invoke(document, "hIy");
++        }
++        if (failure.get() instanceof RuntimeException exception) {
++            throw exception;
++        }
++        if (failure.get() != null) {
++            throw new ReflectiveOperationException("Could not insert arranger MIDI clip", failure.get());
++        }
++        return result.get();
++    }
++
++    private static void collectArrangerTracks(Object group, Class<?> groupClass, List<Object> tracks)
++            throws ReflectiveOperationException {
++        for (Object track : asList(invoke(group, "mainTracks"))) {
++            tracks.add(track);
++            if (groupClass.isInstance(track)) {
++                collectArrangerTracks(track, groupClass, tracks);
++            }
++        }
++    }
++
++    private static Map<String, Object> buildAndInsertMidiClip(
++            Object factory, Object timeline, Class<?> eventClass, ArrangementMidiImport request,
++            MidiNoteFile midi, String trackName, String name) throws ReflectiveOperationException {
++        Object clip = invoke(factory, "createNoteClip", new Class<?>[]{boolean.class}, false);
++        invoke(clip, "setTitle", new Class<?>[]{String.class}, name);
++        invoke(clip, "setTime", new Class<?>[]{double.class}, request.startBeat());
++        invoke(clip, "setDuration", new Class<?>[]{double.class}, midi.durationBeats());
++        invoke(clip, "setIsLoopEnabled", new Class<?>[]{boolean.class}, false);
++
++        double start = doubleValue(invoke(clip, "getTime"));
++        double end = start + doubleValue(invoke(clip, "getDuration"));
++        if (!Double.isFinite(end) || start < 0 || end <= start) {
++            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
++                "MIDI clip is outside the supported arranger time range");
++        }
++        for (Object existing : asList(invoke(timeline, "getEvents"))) {
++            double existingStart = doubleValue(invoke(existing, "getTime"));
++            double existingEnd = existingStart + doubleValue(invoke(existing, "getDuration"));
++            if (start < existingEnd && existingStart < end) {
++                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
++                    "Destination overlaps an existing arranger clip");
++            }
++        }
++
++        Object noteTimeline = invoke(invoke(clip, "getContent"), "getEventTimeline");
++        Class<?>[] noteTypes = {int.class, int.class, double.class, double.class, double.class, double.class};
++        Class<?>[] eventTypes = {eventClass};
++        for (MidiNoteFile.Note note : midi.notes()) {
++            Object event = invoke(factory, "createInstrumentNote", noteTypes, note.channel(), note.key(),
++                note.start(), note.duration(), note.velocity() / 127.0, note.releaseVelocity() / 127.0);
++            if (doubleValue(invoke(event, "getDuration")) <= 0) {
++                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
++                    "A MIDI note is shorter than Bitwig's supported time resolution");
++            }
++            invoke(noteTimeline, "addEvent", eventTypes, event);
++        }
++        if (asList(invoke(noteTimeline, "getEvents")).size() != midi.notes().size()) {
++            throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, MIDI_IMPORT_OPERATION,
++                "Bitwig did not retain every imported note");
++        }
++
++        invoke(timeline, "addEvent", eventTypes, clip);
++        return Map.of("track_index", request.trackIndex(), "track_name", trackName,
++            "clip_name", name, "start_beat", start, "end_beat", end, "note_count", midi.notes().size());
+     }
+ 
+     private <T> T readProject(String operation, ProjectMapper<T> mapper) {
+@@ -964,7 +1104,9 @@
+         return new BitwigApiException(
+             ErrorCode.BITWIG_API_ERROR,
+             operation,
+-            "Failed through Bitwig's internal project API: " + cause.getMessage(),
++            "Failed through Bitwig's internal project API: " + cause.getMessage()
++                + (MIDI_IMPORT_OPERATION.equals(operation) && cause.getStackTrace().length > 0
++                    ? " (" + cause.getStackTrace()[0] + ")" : ""),
+             cause
+         );
+     }
+--- /dev/null
++++ b/src/main/java/io/github/march7/bitwigmcp/bitwig/MidiNoteFile.java
+@@ -0,0 +1,164 @@
++package io.github.march7.bitwigmcp.bitwig;
++
++import java.io.IOException;
++import java.nio.ByteBuffer;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++
++/** Reads note events from beat-based Standard MIDI Files without java.desktop. */
++record MidiNoteFile(List<Note> notes, double durationBeats) {
++    private static final int MAX_FILE_BYTES = 16 * 1024 * 1024;
++
++    record Note(int channel, int key, double start, double duration, int velocity, int releaseVelocity) {}
++    private record NoteOn(long tick, int velocity) {}
++
++    static MidiNoteFile read(Path path) throws IOException {
++        byte[] bytes;
++        try (var input = Files.newInputStream(path)) {
++            bytes = input.readNBytes(MAX_FILE_BYTES + 1);
++        }
++        if (bytes.length > MAX_FILE_BYTES) {
++            throw invalid("MIDI file exceeds 16 MiB");
++        }
++
++        ByteBuffer file = ByteBuffer.wrap(bytes);
++        ByteBuffer header = chunk(file, 0x4d546864);
++        require(header, 6);
++        int format = unsignedShort(header);
++        int trackCount = unsignedShort(header);
++        int ppq = unsignedShort(header);
++        if ((format != 0 && format != 1) || trackCount == 0 || (format == 0 && trackCount != 1)) {
++            throw invalid("Expected a synchronous SMF format 0 or 1 file");
++        }
++        if (ppq == 0 || (ppq & 0x8000) != 0) {
++            throw invalid("MIDI file must use ticks per quarter note, not SMPTE time");
++        }
++
++        var notes = new ArrayList<Note>();
++        for (int index = 0; index < trackCount; index++) {
++            readTrack(chunk(file, 0x4d54726b), ppq, notes);
++        }
++        if (notes.isEmpty()) {
++            throw invalid("MIDI file contains no completed notes with positive duration");
++        }
++        notes.sort(Comparator.comparingDouble(Note::start));
++        double duration = notes.stream().mapToDouble(note -> note.start() + note.duration()).max().orElseThrow();
++        return new MidiNoteFile(List.copyOf(notes), duration);
++    }
++
++    private static void readTrack(ByteBuffer track, int ppq, List<Note> notes) throws IOException {
++        Map<Integer, ArrayDeque<NoteOn>> held = new HashMap<>();
++        int runningStatus = 0;
++        long tick = 0;
++        while (track.hasRemaining()) {
++            tick += variableLength(track);
++            int first = unsignedByte(track);
++            if (first == 0xff) {
++                int type = unsignedByte(track);
++                skip(track, variableLength(track));
++                if (type == 0x2f) {
++                    return;
++                }
++                continue;
++            }
++            if (first == 0xf0 || first == 0xf7) {
++                skip(track, variableLength(track));
++                continue;
++            }
++            if (first >= 0xf0 || (first < 0x80 && runningStatus == 0)) {
++                throw invalid("Invalid MIDI channel event");
++            }
++            int data1;
++            if (first >= 0x80) {
++                runningStatus = first;
++                data1 = dataByte(track);
++            } else {
++                data1 = first;
++            }
++            int command = runningStatus >> 4;
++            if (command == 0xc || command == 0xd) {
++                continue;
++            }
++            int data2 = dataByte(track);
++            int channel = runningStatus & 0xf;
++            int address = channel * 128 + data1;
++            if (command == 9 && data2 != 0) {
++                held.computeIfAbsent(address, ignored -> new ArrayDeque<>()).addLast(new NoteOn(tick, data2));
++            } else if (command == 8 || command == 9) {
++                ArrayDeque<NoteOn> pending = held.get(address);
++                if (pending != null && !pending.isEmpty()) {
++                    NoteOn on = pending.removeFirst();
++                    if (tick > on.tick()) {
++                        notes.add(new Note(channel, data1, (double) on.tick() / ppq,
++                            (double) (tick - on.tick()) / ppq, on.velocity(), data2));
++                    }
++                }
++            }
++        }
++        throw invalid("Missing MIDI end-of-track event");
++    }
++
++    private static ByteBuffer chunk(ByteBuffer source, int expectedTag) throws IOException {
++        require(source, 8);
++        if (source.getInt() != expectedTag) {
++            throw invalid("Unexpected MIDI chunk");
++        }
++        long length = Integer.toUnsignedLong(source.getInt());
++        if (length > source.remaining()) {
++            throw invalid("Truncated MIDI chunk");
++        }
++        ByteBuffer result = source.slice(source.position(), (int) length);
++        skip(source, (int) length);
++        return result;
++    }
++
++    private static int variableLength(ByteBuffer source) throws IOException {
++        int value = 0;
++        for (int index = 0; index < 4; index++) {
++            int next = unsignedByte(source);
++            value = (value << 7) | (next & 0x7f);
++            if (next < 0x80) {
++                return value;
++            }
++        }
++        throw invalid("Invalid MIDI variable-length quantity");
++    }
++
++    private static int dataByte(ByteBuffer source) throws IOException {
++        int value = unsignedByte(source);
++        if (value >= 0x80) {
++            throw invalid("Invalid MIDI data byte");
++        }
++        return value;
++    }
++
++    private static int unsignedByte(ByteBuffer source) throws IOException {
++        require(source, 1);
++        return Byte.toUnsignedInt(source.get());
++    }
++
++    private static int unsignedShort(ByteBuffer source) {
++        return Short.toUnsignedInt(source.getShort());
++    }
++
++    private static void skip(ByteBuffer source, int count) throws IOException {
++        require(source, count);
++        source.position(source.position() + count);
++    }
++
++    private static void require(ByteBuffer source, int count) throws IOException {
++        if (source.remaining() < count) {
++            throw invalid("Truncated MIDI file");
++        }
++    }
++
++    private static IOException invalid(String message) {
++        return new IOException(message);
++    }
++}
+--- /dev/null
++++ b/src/main/java/io/github/march7/bitwigmcp/common/data/ArrangementMidiImport.java
+@@ -0,0 +1,5 @@
++package io.github.march7.bitwigmcp.common.data;
++
++import java.nio.file.Path;
++
++public record ArrangementMidiImport(Path midiPath, int trackIndex, double startBeat) {}
+--- a/src/main/java/io/github/march7/bitwigmcp/features/ArrangementController.java
++++ b/src/main/java/io/github/march7/bitwigmcp/features/ArrangementController.java
+@@ -2,6 +2,7 @@
+ 
+ import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
+ import io.github.march7.bitwigmcp.common.Logger;
++import io.github.march7.bitwigmcp.common.data.ArrangementMidiImport;
+ import io.github.march7.bitwigmcp.common.data.ArrangementNoteQuery;
+ import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollImage;
+ import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollQuery;
+@@ -10,7 +11,7 @@
+ import java.util.Map;
+ 
+ /**
+- * Domain controller for read-only arranger analysis data.
++ * Domain controller for arranger operations.
+  */
+ public class ArrangementController {
+     private final BitwigArrangementReader arrangementReader;
+@@ -24,6 +25,10 @@
+     public Map<String, Object> getNoteClips(ArrangementNoteQuery query) {
+         logger.info("ArrangementController: Reading arranger note clips (" + query.detail() + ")");
+         return arrangementReader.readNoteClips(query).toMap();
++    }
++
++    public Map<String, Object> importMidiNotes(ArrangementMidiImport request) {
++        return arrangementReader.importMidiNotes(request);
+     }
+ 
+     public ArrangementPianoRollImage renderPianoRoll(ArrangementPianoRollQuery query) {
+--- a/src/main/java/io/github/march7/bitwigmcp/mcp/McpServerManager.java
++++ b/src/main/java/io/github/march7/bitwigmcp/mcp/McpServerManager.java
+@@ -31,6 +31,7 @@
+ import io.github.march7.bitwigmcp.mcp.tool.ArrangementApplyLauncherScenesTool;
+ import io.github.march7.bitwigmcp.mcp.tool.InstrumentTool;
+ import io.github.march7.bitwigmcp.mcp.tool.ArrangementTool;
++import io.github.march7.bitwigmcp.mcp.tool.ArrangementImportMidiTool;
+ import io.github.march7.bitwigmcp.mcp.tool.ArrangementNoteRangeTool;
+ import io.github.march7.bitwigmcp.mcp.tool.LauncherSceneHarmonyTool;
+ import io.modelcontextprotocol.spec.McpSchema;
+@@ -171,6 +172,7 @@
+                 SceneManageTool.specification(clipSceneController, structuredLogger),
+                 ArrangementApplyLauncherScenesTool.specification(clipSceneController, structuredLogger),
+                 ArrangementTool.specification(arrangementController, structuredLogger),
++                ArrangementImportMidiTool.specification(arrangementController, structuredLogger),
+                 ArrangementNoteRangeTool.specification(arrangementController, structuredLogger),
+                 LauncherSceneHarmonyTool.specification(arrangementController, structuredLogger),
+                 CreationTool.createTrackSpecification(bitwigApiFacade, structuredLogger),
+--- /dev/null
++++ b/src/main/java/io/github/march7/bitwigmcp/mcp/tool/ArrangementImportMidiTool.java
+@@ -0,0 +1,78 @@
++package io.github.march7.bitwigmcp.mcp.tool;
++
++import io.github.march7.bitwigmcp.common.data.ArrangementMidiImport;
++import io.github.march7.bitwigmcp.common.error.BitwigApiException;
++import io.github.march7.bitwigmcp.common.error.ErrorCode;
++import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
++import io.github.march7.bitwigmcp.features.ArrangementController;
++import io.github.march7.bitwigmcp.mcp.McpErrorHandler;
++import io.github.march7.bitwigmcp.mcp.McpJson;
++import io.modelcontextprotocol.server.McpServerFeatures;
++import io.modelcontextprotocol.spec.McpSchema;
++
++import java.nio.file.InvalidPathException;
++import java.nio.file.Path;
++import java.util.Map;
++
++public final class ArrangementImportMidiTool {
++    private static final String NAME = "arrangement_import_midi_notes";
++
++
++
++    public static McpServerFeatures.SyncToolSpecification specification(
++            ArrangementController controller, StructuredLogger logger) {
++        var schema = """
++            {
++              "type": "object",
++              "properties": {
++                "midi_path": {"type":"string", "description":"Absolute path to a local Standard MIDI File"},
++                "track_index": {"type":"integer", "minimum":0, "description":"Exact zero-based arranger track index"},
++                "start_beat": {"type":"number", "minimum":0, "description":"Zero-based arranger position in quarter-note beats"}
++              },
++              "required": ["midi_path", "track_index", "start_beat"],
++              "additionalProperties": false
++            }
++            """;
++        var tool = McpSchema.Tool.builder()
++            .name(NAME)
++            .description("Insert a fresh note clip on an exact arranger track at a specified beat. Imports MIDI notes only; ignores tempo, meter, and other non-note events. Refuses overlapping clips.")
++            .inputSchema(McpJson.MAPPER, schema)
++            .build();
++        return McpServerFeatures.SyncToolSpecification.builder()
++            .tool(tool)
++            .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation(
++                NAME, request.arguments(), logger, ArrangementImportMidiTool::validate, controller::importMidiNotes))
++            .build();
++    }
++
++    private static ArrangementMidiImport validate(Map<String, Object> arguments, String operation) {
++        if (!(arguments.get("midi_path") instanceof String pathString) || pathString.isBlank()) {
++            throw invalid("midi_path must be an absolute local file path");
++        }
++        Path file;
++        try {
++            file = Path.of(pathString);
++        } catch (InvalidPathException exception) {
++            throw invalid("midi_path is not a valid local file path");
++        }
++        if (!file.isAbsolute()) {
++            throw invalid("midi_path must be an absolute local file path");
++        }
++        if (!(arguments.get("track_index") instanceof Number trackIndex)) {
++            throw invalid("track_index must be a non-negative integer");
++        }
++        double index = trackIndex.doubleValue();
++        if (index < 0 || index > Integer.MAX_VALUE || index != Math.rint(index)) {
++            throw invalid("track_index must be a non-negative integer");
++        }
++        if (!(arguments.get("start_beat") instanceof Number startBeat)
++                || !Double.isFinite(startBeat.doubleValue()) || startBeat.doubleValue() < 0) {
++            throw invalid("start_beat must be a finite non-negative number");
++        }
++        return new ArrangementMidiImport(file, (int) index, startBeat.doubleValue());
++    }
++
++    private static BitwigApiException invalid(String message) {
++        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, NAME, message);
++    }
++}
