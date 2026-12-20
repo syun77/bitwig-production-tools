@@ -124,6 +124,10 @@ public class BitwigArrangementReader {
 
     private static final String MIDI_IMPORT_OPERATION = "arrangement_import_midi_notes";
 
+    public Map<String, Object> deviceModulators(int trackIndex, int deviceIndex, Integer removeIndex, String projectName) {
+        return BitwigDeviceModulators.execute(this, trackIndex, deviceIndex, removeIndex, projectName);
+    }
+
     public Map<String, Object> msegCurve(MsegCurveRequest request) {
         return BitwigMsegCurve.execute(this, request);
     }

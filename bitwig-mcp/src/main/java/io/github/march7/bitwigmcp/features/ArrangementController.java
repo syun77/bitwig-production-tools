@@ -119,6 +119,10 @@ public class ArrangementController {
         return arrangementReader.editArrangerAudio(request);
     }
 
+    public Map<String, Object> deviceModulators(int trackIndex, int deviceIndex, Integer removeIndex, String projectName) {
+        return arrangementReader.deviceModulators(trackIndex, deviceIndex, removeIndex, projectName);
+    }
+
     public Map<String, Object> msegCurve(MsegCurveRequest request) {
         return arrangementReader.msegCurve(request);
     }

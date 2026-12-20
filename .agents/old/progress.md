@@ -403,3 +403,7 @@
 ## 外部デバイス操作 API（完了）
 - `plugin_parameters` で外部プラグインのパラメーター一覧・個別取得・値設定を追加。同じネイティブのパスで `arrangement_track_automation` のポイント編集に対応。`track_send_midi` でトラックの既存経路にライブ MIDI 送信を追加。SDK 26 で差分ビルドし拡張を導入。
 - Bitwig 6.2 Beta 3 で全62ツールを確認。検証用コピーで Mix の設定と読み戻し、ポイント追加・移動・削除と各 Undo を確認。Mix の直接設定は Undo 履歴に入らなかったため値を明示復元した。MIDI の送信要求成功、プロジェクト名不一致、システムメッセージと不正なデータ長の拒否を確認。物理機器での受信は未検証。
+
+## Utility デバイスとモジュレーション API（完了）
+- `utility_device`、`device_modulators`、`arrangement_device_modulators` を追加。公開 SDK 26 の Tuner 出力・モジュレーター挿入・出力一覧を使用。モジュレーター本体の列挙と削除はネイティブモデルを使用。
+- Bitwig 6.2 Beta 3 の検証用コピーで全65ツール、Tool／Tuner・LFO／Segments の挿入、LFO のライブ出力、Segments の MSEG 一覧、個体削除・Undo・不正対象の拒否、440 Hz 合成音の検出（440.087 Hz）、無信号応答を確認。試験クリップとデバイスは Undo で取り除いた。

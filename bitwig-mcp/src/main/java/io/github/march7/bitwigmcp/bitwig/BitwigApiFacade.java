@@ -93,6 +93,10 @@ public class BitwigApiFacade {
     private final CursorTrack targetedDeviceCursorTrack;
     private final PinnableCursorDevice targetedDeviceCursor;
     private final RemoteControlsPage targetedDeviceParameterBank;
+    private final ModulationSourceBank targetedModulationSources;
+    private final TunerOutput targetedTunerOutput;
+    private static final UUID TUNER_ID = UUID.fromString("e0ec7fdd-8b04-468b-8ebe-d320495957dc");
+    private static final UUID TOOL_ID = UUID.fromString("e67b9c56-838d-4fba-8e3e-ae4e02cccbcb");
     private final CursorTrack browserCursorTrack;
     private final RemoteControlsPage projectParameterBank;
     private final List<DeviceBank> trackDeviceBanks;
@@ -177,6 +181,23 @@ public class BitwigApiFacade {
             Constants.DEVICE_PARAMETER_COUNT
         );
         ((CursorRemoteControlsPage) targetedDeviceParameterBank).pageCount().markInterested();
+
+        this.targetedModulationSources = targetedDeviceCursor.createModulationSourceBank(128);
+        targetedModulationSources.itemCount().markInterested();
+        for (int index = 0; index < targetedModulationSources.getSizeOfBank(); index++) {
+            ModulationSource source = targetedModulationSources.getItemAt(index);
+            source.exists().markInterested();
+            source.name().markInterested();
+            source.isMapped().markInterested();
+            source.outputValue().markInterested();
+        }
+        this.targetedTunerOutput = targetedDeviceCursor.createSpecificBitwigDevice(TUNER_ID).createTunerOutput();
+        targetedTunerOutput.exists().markInterested();
+        targetedTunerOutput.pitchHz().markInterested();
+        targetedTunerOutput.pitchSemitones().markInterested();
+        targetedTunerOutput.detectedNote().markInterested();
+        targetedTunerOutput.errorCents().markInterested();
+        targetedTunerOutput.confidence().markInterested();
 
         this.browserCursorTrack = host.createCursorTrack(
             "bitwig-mcp-browser-track",
@@ -560,7 +581,7 @@ public class BitwigApiFacade {
         return result.get();
     }
 
-    private <T> T runOnTargetedDevice(
+    private synchronized <T> T runOnTargetedDevice(
             Track targetTrack,
             Device targetDevice,
             String operation,
@@ -3560,6 +3581,62 @@ public class BitwigApiFacade {
         } catch (Exception e) {
             return Constants.DEFAULT_TIME_STRING;
         }
+    }
+
+    public Map<String, Object> readModulationSources(int trackIndex, int deviceIndex, String operation) {
+        ResolvedDevice target = resolveDevice(trackIndex, null, deviceIndex, null, operation);
+        return runOnTargetedDevice(target.track(), target.device(), operation, () -> {
+            List<Map<String, Object>> sources = new ArrayList<>();
+            int total = targetedModulationSources.itemCount().get();
+            for (int index = 0; index < Math.min(total, targetedModulationSources.getSizeOfBank()); index++) {
+                ModulationSource source = targetedModulationSources.getItemAt(index);
+                if (source.exists().get()) {
+                    sources.add(Map.of("source_index", index, "name", source.name().get(),
+                        "mapped", source.isMapped().get(), "output", source.outputValue().get()));
+                }
+            }
+            return Map.of("track_index", trackIndex, "device_index", deviceIndex, "sources", sources, "source_count", total);
+        });
+    }
+
+    public Map<String, Object> insertModulator(String project, int trackIndex, int deviceIndex, UUID id, String operation) {
+        return onActiveProject(project, operation, name -> {
+            Device device = resolveDevice(trackIndex, null, deviceIndex, null, operation).device();
+            device.modulatorInsertionPoint().insertBitwigDevice(id);
+            return Map.of("track_index", trackIndex, "device_index", deviceIndex, "requested", true);
+        });
+    }
+
+    public Map<String, Object> insertUtility(String project, int trackIndex, String utility, String operation) {
+        return onActiveProject(project, operation, name -> {
+            Track track = resolveTrack(trackIndex, null, null, operation).track();
+            track.endOfDeviceChainInsertionPoint().insertBitwigDevice(utility.equals("tool") ? TOOL_ID : TUNER_ID);
+            return Map.of("track_index", trackIndex, "utility", utility, "requested", true);
+        });
+    }
+
+    public Map<String, Object> readTuner(int trackIndex, int deviceIndex, String operation) {
+        ResolvedDevice target = resolveDevice(trackIndex, null, deviceIndex, null, operation);
+        return runOnTargetedDevice(target.track(), target.device(), operation, () -> {
+            if (!targetedTunerOutput.exists().get()) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Select a Tuner device with an active audio engine");
+            }
+            double pitch = targetedTunerOutput.pitchHz().get();
+            double confidence = targetedTunerOutput.confidence().get();
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("track_index", trackIndex);
+            result.put("device_index", deviceIndex);
+            result.put("confidence", Double.isFinite(confidence) ? confidence : null);
+            boolean detected = Double.isFinite(pitch) && pitch > 0 && confidence > 0;
+            result.put("detected", detected);
+            if (detected) {
+                result.put("pitch_hz", pitch);
+                result.put("pitch_semitones", targetedTunerOutput.pitchSemitones().get());
+                result.put("note", targetedTunerOutput.detectedNote().get());
+                result.put("error_cents", targetedTunerOutput.errorCents().get());
+            }
+            return result;
+        });
     }
 
     public Map<String, Object> sendTrackMidi(String projectName, int trackIndex, int status, int data1, int data2,

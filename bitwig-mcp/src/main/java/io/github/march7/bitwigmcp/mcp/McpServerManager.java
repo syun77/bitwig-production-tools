@@ -26,6 +26,7 @@ import io.github.march7.bitwigmcp.mcp.tool.TrackAutomationTool;
 import io.github.march7.bitwigmcp.mcp.tool.TransportTool;
 import io.github.march7.bitwigmcp.mcp.tool.TransportControlTool;
 import io.github.march7.bitwigmcp.mcp.tool.DeviceParamTool;
+import io.github.march7.bitwigmcp.mcp.tool.UtilityDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.ExternalDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.AutomationTool;
 import io.github.march7.bitwigmcp.mcp.tool.ClipTool;
@@ -199,6 +200,9 @@ public class McpServerManager {
                 TransportTool.transportSetTimeSignatureSpecification(transportController, structuredLogger),
                 ClipTool.launchClipSpecification(clipSceneController, structuredLogger),
                 DeviceParamTool.specification(bitwigApiFacade, structuredLogger),
+                UtilityDeviceTool.utility(bitwigApiFacade, structuredLogger),
+                UtilityDeviceTool.instances(arrangementController, structuredLogger),
+                UtilityDeviceTool.modulators(bitwigApiFacade, structuredLogger),
                 ExternalDeviceTool.parameters(arrangementController, structuredLogger),
                 ExternalDeviceTool.midi(bitwigApiFacade, structuredLogger),
                 AutomationTool.rampParameterSpecification(automationController, structuredLogger),
