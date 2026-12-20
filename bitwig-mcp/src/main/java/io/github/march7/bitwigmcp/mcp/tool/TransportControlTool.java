@@ -43,6 +43,34 @@ public final class TransportControlTool {
             .build();
     }
 
+    private record ScaleRequest(String projectName, String rootNote, String scaleType) {}
+
+    public static McpServerFeatures.SyncToolSpecification globalScale(BitwigApiFacade facade, StructuredLogger logger) {
+        String name = "transport_set_global_scale";
+        var tool = McpSchema.Tool.builder().name(name)
+            .description("Set the active project's global root note and/or scale type using Bitwig's choice labels.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "project_name":{"type":"string"},
+                  "root_note":{"type":"string","description":"Bitwig root note label, e.g. C or G"},
+                  "scale_type":{"type":"string","description":"Bitwig scale label, e.g. Major or Minor"}
+                },"required":["project_name"],"anyOf":[{"required":["root_note"]},{"required":["scale_type"]}]}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation(name, request.arguments(),
+                logger, (args, operation) -> {
+                    fields(args, operation, "project_name", "root_note", "scale_type");
+                    String project = string(args, "project_name", operation);
+                    String root = args.containsKey("root_note") ? string(args, "root_note", operation).strip() : null;
+                    String scale = args.containsKey("scale_type") ? string(args, "scale_type", operation).strip() : null;
+                    if (root == null && scale == null) {
+                        throw invalid(operation, "Specify root_note or scale_type");
+                    }
+                    return new ScaleRequest(project, root, scale);
+                }, change -> facade.setGlobalScale(change.projectName(), change.rootNote(), change.scaleType())))
+            .build();
+    }
+
     public static McpServerFeatures.SyncToolSpecification markers(ArrangementController arranger, StructuredLogger logger) {
         String name = CueMarkerChange.OPERATION;
         var tool = McpSchema.Tool.builder().name(name)

@@ -375,3 +375,15 @@
 ### project_snapshot のグローバルスケール取得
 
 - 完了：Bitwig 6.2 で追加された公開 Controller API 26 の Transport.rootKey() と scale() を使用。project_snapshot.global_scale に root_note と scale_type を追加。SDK 26 に変更して差分コンパイルし、Bitwig Studio 6.2 Beta 3 の検証用プロジェクトで C / Major を読み戻した。修正版を導入し、README に最低 API バージョンと返却形式を記載。
+
+### グローバルスケールの設定
+
+- 完了：transport_set_global_scale を追加。アクティブプロジェクトの名前を照合し、公開 Controller API 26 の離散選択肢で両項目を検証した後に指定された値を設定。Bitwig Studio 6.2 Beta 3 の検証用コピーで同時変更・個別変更、無効値の際に既存値が維持されること、および元の設定への復元を読み戻し確認。ビルド・導入し、README のツール一覧と使い方を更新。
+
+### Bitwig MCP のベンダー名変更
+
+- 完了：getHardwareVendor() を syun77 に変更し、README の設定手順を更新。既存の拡張をバックアップして修正版を配置し、インストール済みクラスの戻り値を javap で確認。コントローラー設定と再起動はユーザーが行う。
+
+### MCP サーバー起動通知
+
+- 完了：JettyServerManager の起動成功メッセージからバージョンを削除し、接続先 URL を保持。差分コンパイルして拡張を配置し、インストール済みクラスの文字列を確認。起動中の Bitwig での通知表示は未確認。

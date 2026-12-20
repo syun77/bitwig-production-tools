@@ -10,7 +10,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全55ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開する全56ツールです。
 
 ### プロジェクトとトランスポート
 
@@ -22,9 +22,12 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 | `project_undo`、`project_redo` | 指定名と一致するプロジェクトで、Bitwig の編集履歴を1件戻す・やり直す。 |
 | `transport_start`、`transport_stop` | 再生を開始・停止する。 |
 | `transport_control` | 拍・小節・キューマーカーへの移動、ループ範囲と有効化、メトロノーム、パンチイン／アウト、アレンジャー録音を操作する。 |
+| `transport_set_global_scale` | アクティブなプロジェクトのグローバルスケールのルート音、スケール種別、または両方を設定する。 |
 | `transport_set_tempo`、`transport_set_time_signature` | BPM と拍子を設定する。 |
 
 `project_snapshot` の `global_scale` には Bitwig が表示する現在の `root_note` と `scale_type` が入ります。検証用プロジェクトでの値は `{"root_note":"C","scale_type":"Major"}` でした。プロジェクトを開いていない場合や、値の取得前は `null` を返します。
+
+`transport_set_global_scale` には `project_name` と、`root_note` または `scale_type` の少なくとも一方を渡します。値は Bitwig の選択肢名で指定します。例は `{"project_name":"My Project","root_note":"G","scale_type":"Minor"}` です。応答の `requested` は設定を依頼したことを示し、結果は `project_snapshot.global_scale` で確認できます。
 
 プロジェクト操作、トランスポートの追加操作、保存と履歴操作には、`project_snapshot` で取得した名前を `{"project_name":"プロジェクト名"}` の形で渡します。Undo／Redo は GUI での編集も含む共通履歴を操作し、対応する履歴が空なら `changed: false` を返します。保存の `save_requested: true` は操作の呼び出しを示します。初回保存ではダイアログが開くことがあります。ディスクへの保存は、必要に応じてプロジェクトファイルの更新や Bitwig の保存ログで確認してください。
 
@@ -153,4 +156,4 @@ JDK 21 を用意し、このディレクトリで実行します。
 ./gradlew test bwextension
 ```
 
-成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **March7-code**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。
+成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **syun77**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。

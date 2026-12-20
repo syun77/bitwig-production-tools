@@ -160,8 +160,7 @@ public class JettyServerManager {
         String endpointPath = currentEndpointPath != null ? currentEndpointPath : "";
         String connectionUrl = String.format("http://%s:%d%s",
             configManager.getMcpHost(), configManager.getMcpPort(), endpointPath);
-        String message = String.format("Bitwig MCP Server v%s started. Connect AI agents to: %s",
-            extensionDefinition.getVersion(), connectionUrl);
+        String message = "Bitwig MCP Server started. Connect AI agents to: " + connectionUrl;
         logger.info(message);
 
         try {

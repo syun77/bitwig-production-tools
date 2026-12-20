@@ -78,8 +78,8 @@ public class BitwigApiFacade {
 
     private final ControllerHost host;
     private final Transport transport;
-    private final StringValue globalRootKey;
-    private final StringValue globalScale;
+    private final Parameter globalRootKey;
+    private final Parameter globalScale;
     private final Application application;
     private final Logger logger;
     private final CursorDevice cursorDevice;
@@ -122,8 +122,8 @@ public class BitwigApiFacade {
         application.canRedo().markInterested();
         this.project = host.getProject();
         this.logger = logger;
-        this.globalRootKey = observeTransportParameter(transport.rootKey());
-        this.globalScale = observeTransportParameter(transport.scale());
+        this.globalRootKey = observeScaleParameter(transport.rootKey());
+        this.globalScale = observeScaleParameter(transport.scale());
 
         // Mark transport properties as interested for status queries
         transport.isPlaying().markInterested();
@@ -3755,19 +3755,53 @@ public class BitwigApiFacade {
      *
      * @return A map containing transport status data
      */
-    private static StringValue observeTransportParameter(Parameter parameter) {
+    private static Parameter observeScaleParameter(Parameter parameter) {
         parameter.markInterested();
-        var display = parameter.displayedValue();
-        display.markInterested();
-        return display;
+        parameter.displayedValue().markInterested();
+        parameter.discreteValueNames().markInterested();
+        parameter.discreteValueCount().markInterested();
+        return parameter;
+    }
+
+    public Map<String, Object> setGlobalScale(String expectedProject, String root, String scale) {
+        String operation = "transport_set_global_scale";
+        return onActiveProject(expectedProject, operation, project -> {
+            int rootIndex = scaleChoice(globalRootKey, root, "root_note", operation);
+            int scaleIndex = scaleChoice(globalScale, scale, "scale_type", operation);
+            if (rootIndex >= 0) {
+                globalRootKey.value().set(rootIndex, globalRootKey.discreteValueCount().get());
+            }
+            if (scaleIndex >= 0) {
+                globalScale.value().set(scaleIndex, globalScale.discreteValueCount().get());
+            }
+            return Map.of("project_name", project, "requested", true);
+        });
+    }
+
+    private static int scaleChoice(Parameter parameter, String requested, String field, String operation) {
+        if (requested == null) {
+            return -1;
+        }
+        String[] names = parameter.discreteValueNames().get();
+        int count = parameter.discreteValueCount().get();
+        if (names == null || names.length == 0 || names.length != count) {
+            throw new BitwigApiException(ErrorCode.RESOURCE_UNAVAILABLE, operation, "Bitwig has not reported the choices for " + field);
+        }
+        for (int i = 0; i < names.length; i++) {
+            if (requested.equalsIgnoreCase(names[i])) {
+                return i;
+            }
+        }
+        throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+            field + " must be one of: " + String.join(", ", names));
     }
 
     public Map<String, String> getGlobalScale() {
         if (Constants.DEFAULT_PROJECT_NAME.equals(getProjectName())) {
             return null;
         }
-        String root = globalRootKey.get();
-        String scale = globalScale.get();
+        String root = globalRootKey.displayedValue().get();
+        String scale = globalScale.displayedValue().get();
         if (root == null || root.isBlank() || scale == null || scale.isBlank()) {
             return null;
         }

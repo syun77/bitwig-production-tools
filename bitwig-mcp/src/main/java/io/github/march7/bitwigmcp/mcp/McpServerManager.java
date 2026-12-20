@@ -173,6 +173,7 @@ public class McpServerManager {
             .tools(
                 TransportControlTool.transport(bitwigApiFacade, arrangementController, structuredLogger),
                 TransportControlTool.markers(arrangementController, structuredLogger),
+                TransportControlTool.globalScale(bitwigApiFacade, structuredLogger),
                 MidiExportTool.specification(arrangementController, structuredLogger),
                 AudioExportTool.specification(arrangementController, structuredLogger),
                 ArrangerClipTool.specification(arrangementController, structuredLogger),

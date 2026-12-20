@@ -36,7 +36,7 @@ public class BitwigMcpExtensionDefinition extends ControllerExtensionDefinition 
 
     @Override
     public String getHardwareVendor() {
-        return "March7-code";
+        return "syun77";
     }
 
     @Override
