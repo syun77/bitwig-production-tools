@@ -1,6 +1,14 @@
 package io.github.march7.bitwigmcp.common.data;
 
-public record SamplerSliceRequest(int trackIndex, int deviceIndex, Action action) {
+import java.util.List;
+
+public record SamplerSliceRequest(int trackIndex, int deviceIndex, List<NestedStep> nestedPath, Action action) {
+    public SamplerSliceRequest {
+        nestedPath = List.copyOf(nestedPath);
+    }
+
+    public record NestedStep(String component, Integer chainIndex, int deviceIndex) {}
+
     public static final String GET = "sampler_get_slices";
     public static final String EDIT = "sampler_edit_slices";
 

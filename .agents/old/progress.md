@@ -367,3 +367,7 @@
 ### Bitwig MCP の離散オートメーション
 
 - 完了：arrangement_track_automation にトラックミュートと離散デバイスパラメーターの解決経路を追加し、README を更新。Bitwig 6.2 Beta 3 の検証用コピーでミュートの追加・取得・移動・削除と Undo を確認。公開 SDK 19 と JDK 21 で差分コンパイル成功。外部プラグインと内蔵デバイスの実機確認は現在の PROGRESS.md に記録。
+
+### Bitwig MCP のグループ間トラック移動
+
+- 完了：track_control の move が別グループへの before／after と、グループ内末尾への inside を扱う。Bitwig 6.2 Beta 3 の検証用コピーで before／inside の移動、Undo、循環拒否を確認。JDK 21／SDK 19 で差分コンパイルし、修正版を導入。README を更新。

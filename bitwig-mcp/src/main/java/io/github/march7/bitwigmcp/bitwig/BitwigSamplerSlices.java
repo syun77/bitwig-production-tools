@@ -82,10 +82,36 @@ final class BitwigSamplerSlices {
             throw new BitwigApiException(ErrorCode.DEVICE_NOT_FOUND, request.operation(), "Device was not found in the track's main chain");
         }
         Object device = devices.get(request.deviceIndex());
+        ClassLoader loader = project.getClass().getClassLoader();
+        Class<?> chainType = loader.loadClass(PROJECT_API + "component.Chain");
+        Class<?> chainsType = loader.loadClass(PROJECT_API + "component.Chains");
+        Class<?> nativeType = loader.loadClass(PROJECT_API + "mixer.NativeDevice");
+        for (var step : request.nestedPath()) {
+            if (!nativeType.isInstance(device)) {
+                throw invalid(request, "A nested path step must start at a native Bitwig container");
+            }
+            Object nested;
+            try {
+                nested = invoke(device, "getComponent", new Class<?>[]{String.class, Class.class},
+                    step.component(), step.chainIndex() == null ? chainType : chainsType);
+                if (nested != null && step.chainIndex() != null) {
+                    nested = invoke(nested, "getChain", new Class<?>[]{int.class}, step.chainIndex());
+                }
+            } catch (ClassCastException | IndexOutOfBoundsException exception) {
+                throw invalid(request, "Unknown nested chain: " + step.component());
+            }
+            if (nested == null || !(Boolean) invoke(nested, "hasDeviceChain")) {
+                throw invalid(request, "Nested chain has no device chain: " + step.component());
+            }
+            List<?> children = asList(invoke(invoke(nested, "getDeviceChain"), "getDevices"));
+            if (step.deviceIndex() >= children.size()) {
+                throw new BitwigApiException(ErrorCode.DEVICE_NOT_FOUND, request.operation(), "Nested device was not found");
+            }
+            device = children.get(step.deviceIndex());
+        }
         String name = (String) invoke(device, "getDisplayName");
         Object resource = component(device);
         Object sampler = resource == null ? null : invoke(invoke(resource, "getTarget"), "jUb");
-        ClassLoader loader = project.getClass().getClassLoader();
         if (!loader.loadClass("OjM").isInstance(sampler)) {
             throw invalid(request, "The target device must contain a sample in Sliced Sampler mode");
         }

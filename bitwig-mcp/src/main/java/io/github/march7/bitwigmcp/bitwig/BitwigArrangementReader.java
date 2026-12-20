@@ -339,14 +339,40 @@ public class BitwigArrangementReader {
             Object track = invoke(tracks.get(request.trackIndex()), "getTarget");
             Object anchor = invoke(tracks.get(move.anchorIndex()), "getTarget");
             Object parent = invoke(track, "oZJ");
-            if (parent == null || parent != invoke(anchor, "oZJ")) {
-                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Move requires sibling main tracks");
+            if (move.inside() && !groupType.isInstance(tracks.get(move.anchorIndex()))) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Inside placement requires a group anchor");
+            }
+            Object newParent = move.inside() ? anchor : invoke(anchor, "oZJ");
+            if (parent == null || newParent == null) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Move requires main tracks");
             }
             List<?> before = List.copyOf(asList(invoke(parent, "Pc")));
-            int insertion = before.indexOf(anchor) + (move.before() ? 0 : 1);
+            List<?> targetTracks = parent == newParent ? before : asList(invoke(newParent, "Pc"));
+            int anchorPosition = targetTracks.indexOf(anchor);
+            int insertion = move.inside() ? targetTracks.size() : anchorPosition + (move.before() ? 0 : 1);
             int original = before.indexOf(track);
-            if (original < 0 || !before.contains(anchor)) {
+            if (original < 0 || (!move.inside() && anchorPosition < 0)) {
                 throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Move requires main tracks");
+            }
+            if (parent != newParent) {
+                for (Object ancestor = newParent; ancestor != null; ancestor = invoke(ancestor, "oZJ")) {
+                    if (ancestor == track) {
+                        throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                            "A group cannot be moved into itself or one of its descendants");
+                    }
+                }
+                var transfer = newParent.getClass().getDeclaredMethod("DkT",
+                    newParent.getClass(), List.class, int.class, int.class);
+                if (!transfer.trySetAccessible()) {
+                    throw new ReflectiveOperationException("Bitwig track transfer command is inaccessible");
+                }
+                return modifyProject(project, () -> {
+                    transfer.invoke(newParent, parent, List.of(track), insertion, 0);
+                    if (invoke(track, "oZJ") != newParent || asList(invoke(newParent, "Pc")).indexOf(track) != insertion) {
+                        throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, operation, "Bitwig did not transfer the track");
+                    }
+                    return Map.of("requested", true, "changed", true);
+                });
             }
             int destination = insertion > original ? insertion - 1 : insertion;
             if (destination == original) {

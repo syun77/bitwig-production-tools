@@ -12,7 +12,7 @@ public record ProjectObjectChange(String projectName, int trackIndex, Action act
     public record TrackSwitch(String control, boolean enabled) implements Action {}
     public record TrackLevel(String control, double value) implements Action {}
     public record TrackStructural(boolean duplicate) implements Action {}
-    public record MoveTrack(int anchorIndex, boolean before) implements Action {}
+    public record MoveTrack(int anchorIndex, boolean before, boolean inside) implements Action {}
     public record DeviceEnable(int deviceIndex, boolean enabled) implements Action {}
     public record DeviceDelete(int deviceIndex) implements Action {}
     public record DeviceMove(int deviceIndex, int anchorIndex, boolean before) implements Action {}

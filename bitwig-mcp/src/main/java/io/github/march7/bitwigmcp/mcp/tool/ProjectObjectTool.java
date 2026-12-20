@@ -27,7 +27,7 @@ public final class ProjectObjectTool {
                 "enabled":{"type":"boolean"},
                 "value":{"type":"number","minimum":0,"maximum":1,"description":"Normalized value. Pan center is 0.5."},
                 "anchor_track_index":{"type":"integer","minimum":0},
-                "placement":{"type":"string","enum":["before","after"]}
+                "placement":{"type":"string","enum":["before","after","inside"]}
                 """, request -> request.action() instanceof MoveTrack move
                     ? arranger.moveTrack(request, move) : api.changeTrack(request), logger),
             tool(ProjectObjectChange.DEVICE, "Bypass or enable a device, delete or reorder it, or select its MCP remote-control page.", """
@@ -109,7 +109,8 @@ public final class ProjectObjectTool {
                 if (anchor == track) {
                     throw args.invalid("The track and its move anchor must be different");
                 }
-                yield new MoveTrack(anchor, args.before());
+                boolean inside = "inside".equals(args.values().get("placement"));
+                yield new MoveTrack(anchor, !inside && args.before(), inside);
             }
             default -> throw args.invalid("Unknown track action");
         };
