@@ -59,6 +59,7 @@ final class BitwigArrangementAudio {
                         info.put("start_beat_in_clip", invoke(event, "getTime"));
                         info.put("duration_beats", invoke(event, "getDuration"));
                         info.put("warp_mode", ((Enum<?>) invoke(event, "getWarpMode")).name());
+                        info.put("warp_markers", warpPoints(event));
                         if (invoke(event, "getAudioFile") instanceof File file) {
                             info.put("source_path", file.toPath().toAbsolutePath().normalize().toString());
                         }
@@ -100,7 +101,7 @@ final class BitwigArrangementAudio {
                 case ArrangementAudioMaterial.Fades fades ->
                     result.putAll(BitwigArrangementReader.modifyProject(project, () -> setFades(clip, clips, fades)));
                 case ArrangementAudioMaterial.Event event ->
-                    result.putAll(BitwigArrangementReader.modifyProject(project, () -> setEvent(clip, event)));
+                    result.putAll(BitwigArrangementReader.modifyProject(project, () -> setEvent(project, clip, event)));
                 case ArrangementAudioMaterial.Crossfade crossfade ->
                     result.putAll(crossfade(project, track, clip, clips, crossfade));
                 default -> throw new IllegalStateException("Unhandled audio edit");
@@ -198,7 +199,7 @@ final class BitwigArrangementAudio {
             "fade_out_beats", invoke(api, "getFadeOutTime"));
     }
 
-    private static Map<String, Object> setEvent(Clip clip, ArrangementAudioMaterial.Event request)
+    private static Map<String, Object> setEvent(Object project, Clip clip, ArrangementAudioMaterial.Event request)
             throws ReflectiveOperationException {
         List<?> events = audioEvents(clip.api());
         if (request.eventIndex() >= events.size()) {
@@ -210,6 +211,29 @@ final class BitwigArrangementAudio {
         Class<?> unit = loader.loadClass(PROJECT_API + "parameter.Unit");
         Object mode = request.warpMode() == null ? null : enumValue(warpType, request.warpMode());
         Map<String, Object> result = new LinkedHashMap<>();
+        if (request.splitBeat() != null) {
+            return splitAudioEvent(project, clip, event, request);
+        }
+        if (request.eventStartBeat() != null || request.eventDuration() != null) {
+            validateEventRange(clip, events, event, request);
+        }
+        if (request.warpMarkers() != null) {
+            Object newMarkers = invoke(invoke(project, "getFactory"), "createWarpEvents");
+            for (var marker : request.warpMarkers()) {
+                if (marker.seconds() > doubleValue(invoke(event, "getAudioFileDurationInSeconds")) + 1e-6) {
+                    throw invalid(request.operation(), "A warp marker exceeds the source duration");
+                }
+                invoke(newMarkers, "addWarpEvent", new Class<?>[]{double.class, double.class},
+                    marker.beat(), marker.seconds());
+            }
+            if (!(Boolean) invoke(newMarkers, "areWarpMarkersValid")
+                    || ((Number) invoke(newMarkers, "getWarpMarkerCount")).intValue() != request.warpMarkers().size()) {
+                throw invalid(request.operation(), "Bitwig rejected the requested warp markers");
+            }
+            invoke(event, "setWarpEvents", new Class<?>[]{loader.loadClass(PROJECT_API + "timeline.WarpMarkers")},
+                newMarkers);
+            result.put("warp_markers", warpPoints(event));
+        }
         if (request.gainDb() != null) {
             Object gain = invoke(event, "getGain");
             invoke(gain, "setValue", new Class<?>[]{double.class, unit}, request.gainDb(), enumValue(unit, "DECIBEL"));
@@ -218,8 +242,87 @@ final class BitwigArrangementAudio {
         if (mode != null) {
             invoke(event, "setWarpMode", new Class<?>[]{warpType}, mode);
         }
+        if (request.eventDuration() != null) {
+            setDouble(event, "setDuration", request.eventDuration());
+        }
+        if (request.eventStartBeat() != null) {
+            setDouble(event, "setTime", request.eventStartBeat());
+        }
+        result.put("event_start_beat", invoke(event, "getTime"));
+        result.put("event_duration_beats", invoke(event, "getDuration"));
         result.put("warp_mode", ((Enum<?>) invoke(event, "getWarpMode")).name());
         result.put("event_index", request.eventIndex());
+        return result;
+    }
+
+    private static Map<String, Object> splitAudioEvent(Object project, Clip clip, Object event,
+                                                       ArrangementAudioMaterial.Event request)
+            throws ReflectiveOperationException {
+        double at = request.splitBeat();
+        double start = doubleValue(invoke(event, "getTime"));
+        double end = start + doubleValue(invoke(event, "getDuration"));
+        if (at <= start + BEAT_EPSILON || at >= end - BEAT_EPSILON) {
+            throw invalid(request.operation(), "The split or trim position must lie inside the event");
+        }
+        Object nativeClip = invoke(clip.api(), "getTarget");
+        Object timeline = invoke(invoke(invoke(clip.api(), "getContent"), "getEventTimeline"), "getTarget");
+        Object lane = invoke(timeline, "fab", new Class<?>[]{int.class, int.class, boolean.class}, 0, 0, false);
+        Object nativeEvent = invoke(event, "getTarget");
+        ClassLoader loader = nativeClip.getClass().getClassLoader();
+        Class<?> contextType = loader.loadClass("AB1");
+        Object document = invoke(project, "getTarget");
+        Object context = contextType.getMethod("DkT", loader.loadClass("com.bitwig.flt.document.core.iface.WsE"))
+            .invoke(null, document);
+        context = invoke(context, "DkT", new Class<?>[]{loader.loadClass("yG2"), int.class}, nativeClip, 0);
+        var split = loader.loadClass("com.bitwig.flt.document.core.master.oUY").getMethod("DkT",
+            double.class, loader.loadClass("tFf"), loader.loadClass("otK"), List.class, contextType,
+            java.util.function.Consumer.class);
+        boolean changed = (Boolean) split.invoke(null, at, null, lane, List.of(nativeEvent), context, null);
+        if (!changed) {
+            throw invalid(request.operation(), "Bitwig could not split at this event position");
+        }
+        if (request.trimLeft()) {
+            invoke(lane, "EsT", new Class<?>[]{loader.loadClass("yse")}, nativeEvent);
+            return Map.of("event_index", request.eventIndex(), "event_trim_start_beat", at, "trimmed", true);
+        }
+        return Map.of("event_index", request.eventIndex(), "event_split_beat", at, "split", true);
+    }
+
+    private static void validateEventRange(Clip clip, List<?> events, Object event, ArrangementAudioMaterial.Event request)
+            throws ReflectiveOperationException {
+        double oldDuration = doubleValue(invoke(event, "getDuration"));
+        double duration = request.eventDuration() == null ? oldDuration : request.eventDuration();
+        double start = request.eventStartBeat() == null
+            ? doubleValue(invoke(event, "getTime")) : request.eventStartBeat();
+        if (duration > oldDuration + 1e-6) {
+            throw invalid(request.operation(), "Audio event trim can only shorten its right edge");
+        }
+        if (start + duration > clip.end() - clip.start() + 1e-6) {
+            throw invalid(request.operation(), "The edited event must fit within the clip duration");
+        }
+        for (Object other : events) {
+            if (other == event) {
+                continue;
+            }
+            double otherStart = doubleValue(invoke(other, "getTime"));
+            double otherEnd = otherStart + doubleValue(invoke(other, "getDuration"));
+            if (start < otherEnd - 1e-6 && start + duration > otherStart + 1e-6) {
+                throw invalid(request.operation(), "The edited event would overlap another audio event");
+            }
+        }
+    }
+
+    private static List<Map<String, Object>> warpPoints(Object event) throws ReflectiveOperationException {
+        Object markers = invoke(event, "getWarpEvents");
+        if (markers == null) {
+            return List.of();
+        }
+        int count = ((Number) invoke(markers, "getWarpMarkerCount")).intValue();
+        List<Map<String, Object>> result = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            Object point = invoke(markers, "getWarpMarkerAt", new Class<?>[]{int.class}, index);
+            result.add(Map.of("beat", invoke(point, "getBeatTime"), "seconds", invoke(point, "getSeconds")));
+        }
         return result;
     }
 
@@ -263,7 +366,7 @@ final class BitwigArrangementAudio {
 
     private static void adjustLinkedFade(Object project, Clip clip, String method, double delta)
             throws ReflectiveOperationException {
-        Command command = command(project, clip);
+        Command command = command(project, clip.api());
         invoke(command.provider(), method, new Class<?>[]{List.class,
             command.loader().loadClass("com.bitwig.ramona.core.pLf"), double.class, boolean.class,
             command.contextType()}, command.clips(), command.clips().getFirst(), delta, true, command.context());
@@ -355,6 +458,17 @@ final class BitwigArrangementAudio {
             throw invalid(request, "split_beat must be inside exactly one audio clip on the target track");
         }
         Clip clip = containing.getFirst();
+        splitNative(project, clip.api(), at);
+        List<Clip> result = audioClips(track);
+        if (result.stream().noneMatch(left -> same(left.start(), clip.start()) && same(left.end(), at))
+                || result.stream().noneMatch(right -> same(right.start(), at) && same(right.end(), clip.end()))) {
+            throw failure(request, "Bitwig did not report both expected clip ranges after splitting");
+        }
+        return Map.of("track_index", request.trackIndex(), "track_name", track.name(), "split_beat", at,
+            "left_start_beat", clip.start(), "right_end_beat", clip.end(), "changed", true);
+    }
+
+    static void splitNative(Object project, Object clip, double at) throws ReflectiveOperationException {
         Command command = command(project, clip);
         Object document = invoke(project, "getTarget");
         String master = "com.bitwig.flt.document.core.master.";
@@ -365,13 +479,6 @@ final class BitwigArrangementAudio {
         Object lane = invoke(command.clips().getFirst(), "ea_");
         Object laneProvider = command.loader().loadClass("La3").getMethod("rGm").invoke(null);
         split.invoke(null, document, List.of(lane), new double[]{at}, command.context(), laneProvider);
-        List<Clip> result = audioClips(track);
-        if (result.stream().noneMatch(left -> same(left.start(), clip.start()) && same(left.end(), at))
-                || result.stream().noneMatch(right -> same(right.start(), at) && same(right.end(), clip.end()))) {
-            throw failure(request, "Bitwig did not report both expected clip ranges after splitting");
-        }
-        return Map.of("track_index", request.trackIndex(), "track_name", track.name(), "split_beat", at,
-            "left_start_beat", clip.start(), "right_end_beat", clip.end(), "changed", true);
     }
 
     private static Bounce beginBounce(Object project, Class<?> groupClass, ArrangementAudioEdit request)
@@ -380,7 +487,7 @@ final class BitwigArrangementAudio {
         Clip clip = exactClip(track, request);
         Set<Path> originals = audioFiles(clip);
         Object document = invoke(project, "getTarget");
-        Command command = command(project, clip);
+        Command command = command(project, clip.api());
 
         Class<?> pointType = command.loader().loadClass("yI");
         Object preFx = pointType.getMethod("valueOf", String.class).invoke(null, "PRE_FX");
@@ -393,10 +500,10 @@ final class BitwigArrangementAudio {
         return new Bounce(document, originals, latch);
     }
 
-    private static Command command(Object project, Clip clip) throws ReflectiveOperationException {
+    private static Command command(Object project, Object clip) throws ReflectiveOperationException {
         Object document = invoke(project, "getTarget");
         Object editor = invoke(invoke(document, "yQw"), "aMd");
-        List<?> clips = List.of(invoke(clip.api(), "getTarget"));
+        List<?> clips = List.of(invoke(clip, "getTarget"));
         // UPV's arranger clip provider is independent of the current UI selection.
         Object provider = invoke(editor, "gk_");
         ClassLoader loader = project.getClass().getClassLoader();

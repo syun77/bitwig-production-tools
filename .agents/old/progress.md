@@ -351,3 +351,10 @@
 
 - 目的と完了条件：MIDI CC、ピッチベンド、ノートエクスプレッションの未実装理由を公開 Controller API と照合し、確認できた範囲だけ README に記載する。
 - 完了：6.2 Beta 3 同梱の ControllerHost、Clip、NoteStep、NoteInput と内部プロジェクトの Clip／NoteExpression を照合。生 MIDI CC／ピッチベンドとエクスプレッションカーブの直接編集は公開APIに該当操作なし、ノート単位の値は公開設定に対応するが MCP 側が未対応、と README で区別した。git diff --check 成功。
+
+
+### Bitwig MCP README の対応バージョン
+
+- 目的と完了条件：このローカル版の動作確認済み Bitwig Studio バージョンと互換性の確認範囲を README 冒頭に明記する。
+- 確認：インストール済みアプリの Info.plist と既存の実機検証記録はいずれも Bitwig Studio 6.2 Beta 3 を示す。
+- 完了：README 冒頭に対応バージョン節を追加。6.2 Beta 3（macOS）で確認済みとし、6.1・他版・他OSを未検証と明記。既存の内部APIとPNGの注意を同じ節へ移動。git diff --check 成功。

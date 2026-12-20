@@ -13,6 +13,9 @@ import io.github.march7.bitwigmcp.common.data.NoteRange;
 import io.github.march7.bitwigmcp.common.data.NoteVelocityUpdate;
 import io.github.march7.bitwigmcp.common.data.ParameterInfo;
 import io.github.march7.bitwigmcp.common.data.ParameterSetting;
+import io.github.march7.bitwigmcp.common.data.TransportChange;
+import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
+import io.github.march7.bitwigmcp.common.data.ProjectObjectChange.*;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.error.BitwigMcpErrorHandler;
@@ -108,6 +111,10 @@ public class BitwigApiFacade {
     public BitwigApiFacade(ControllerHost host, Logger logger) {
         this.host = host;
         this.transport = host.createTransport();
+        transport.arrangerLoopStart().markInterested();
+        transport.arrangerLoopDuration().markInterested();
+        transport.isPunchInEnabled().markInterested();
+        transport.isPunchOutEnabled().markInterested();
         this.application = host.createApplication();
         application.canUndo().markInterested();
         application.canRedo().markInterested();
@@ -165,6 +172,7 @@ public class BitwigApiFacade {
         this.targetedDeviceParameterBank = targetedDeviceCursor.createCursorRemoteControlsPage(
             Constants.DEVICE_PARAMETER_COUNT
         );
+        ((CursorRemoteControlsPage) targetedDeviceParameterBank).pageCount().markInterested();
 
         this.browserCursorTrack = host.createCursorTrack(
             "bitwig-mcp-browser-track",
@@ -3425,6 +3433,33 @@ public class BitwigApiFacade {
         });
     }
 
+    public Map<String, Object> manageProject(String expectedProjectName, String command) {
+        String operation = "project_manage";
+        return onActiveProject(expectedProjectName, operation, name -> {
+            switch (command) {
+                case "next" -> application.nextProject();
+                case "previous" -> application.previousProject();
+                case "new" -> invokeProjectUiAction(operation, "New", "NewProject", "new_project");
+                case "open_dialog" -> invokeProjectUiAction(operation, "Open", "OpenProject", "open_project");
+                case "save_as_dialog" -> invokeProjectUiAction(operation, "Save As", "SaveAs", "save_as");
+                default -> throw unsupportedObjectAction(operation);
+            }
+            return Map.of("previous_project_name", name, "requested", true, "action", command);
+        });
+    }
+
+    private void invokeProjectUiAction(String operation, String... identifiers) {
+        for (String identifier : identifiers) {
+            var action = application.getAction(identifier);
+            if (action != null) {
+                action.invoke();
+                return;
+            }
+        }
+        throw new BitwigApiException(ErrorCode.RESOURCE_UNAVAILABLE, operation,
+            "Bitwig does not expose the requested application action");
+    }
+
     public boolean editProjectHistory(String expectedProjectName, boolean undo) {
         return onActiveProject(expectedProjectName, undo ? "project_undo" : "project_redo", projectName -> {
             if (undo) {
@@ -3442,18 +3477,20 @@ public class BitwigApiFacade {
         });
     }
 
+    private String requireActiveProject(String expectedProjectName, String operation) {
+        String projectName = application.projectName().get();
+        if (projectName == null || projectName.isBlank()) {
+            throw new BitwigApiException(ErrorCode.PROJECT_NOT_LOADED, operation, "No active project");
+        }
+        if (!expectedProjectName.equals(projectName)) {
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                "Active project does not match project_name");
+        }
+        return projectName;
+    }
+
     private <T> T onActiveProject(String expectedProjectName, String operation, Function<String, T> action) {
-        var task = new FutureTask<>(() -> {
-            String projectName = application.projectName().get();
-            if (projectName == null || projectName.isBlank()) {
-                throw new BitwigApiException(ErrorCode.PROJECT_NOT_LOADED, operation, "No active project");
-            }
-            if (!expectedProjectName.equals(projectName)) {
-                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
-                    "Active project does not match project_name");
-            }
-            return action.apply(projectName);
-        });
+        var task = new FutureTask<>(() -> action.apply(requireActiveProject(expectedProjectName, operation)));
         host.scheduleTask(task, 0);
         try {
             return task.get(5, TimeUnit.SECONDS);
@@ -3521,6 +3558,199 @@ public class BitwigApiFacade {
         }
     }
 
+    public Map<String, Object> changeTrack(ProjectObjectChange request) {
+        String operation = ProjectObjectChange.TRACK;
+        return onActiveProject(request.projectName(), operation, name -> {
+            Track track = resolveTrack(request.trackIndex(), null, null, operation).track();
+            switch (request.action()) {
+                case TrackName rename -> track.setName(rename.name());
+                case TrackSwitch change -> {
+                    switch (change.control()) {
+                        case "mute" -> track.mute().set(change.enabled());
+                        case "solo" -> track.solo().set(change.enabled());
+                        case "arm" -> track.arm().set(change.enabled());
+                        default -> throw unsupportedObjectAction(operation);
+                    }
+                }
+                case TrackLevel change -> {
+                    switch (change.control()) {
+                        case "volume" -> track.volume().set(change.value());
+                        case "pan" -> track.pan().set(change.value());
+                        default -> throw unsupportedObjectAction(operation);
+                    }
+                }
+                case TrackStructural change -> {
+                    if (change.duplicate()) {
+                        track.duplicateObject();
+                    } else {
+                        track.deleteObject();
+                    }
+                }
+                case MoveTrack move -> {
+                    Track anchor = resolveTrack(move.anchorIndex(), null, null, operation).track();
+                    InsertionPoint point = move.before() ? anchor.beforeTrackInsertionPoint() : anchor.afterTrackInsertionPoint();
+                    point.moveTracks(track);
+                }
+                default -> throw unsupportedObjectAction(operation);
+            }
+            return Map.of("project_name", name, "track_index", request.trackIndex(), "requested", true);
+        });
+    }
+
+    public Map<String, Object> manageDevice(ProjectObjectChange request) {
+        String operation = ProjectObjectChange.DEVICE;
+        if (request.action() instanceof DevicePage page) {
+            requireActiveProject(request.projectName(), operation);
+            ResolvedDevice resolved = resolveDevice(request.trackIndex(), null, page.deviceIndex(), null, operation);
+            return runOnTargetedDevice(resolved.track(), resolved.device(), operation, () -> {
+                String name = requireActiveProject(request.projectName(), operation);
+                CursorRemoteControlsPage controls = (CursorRemoteControlsPage) targetedDeviceParameterBank;
+                if (page.pageIndex() >= controls.pageCount().get()) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "page_index is out of range");
+                }
+                controls.selectedPageIndex().set(page.pageIndex());
+                return Map.of("project_name", name, "track_index", request.trackIndex(),
+                    "device_index", page.deviceIndex(), "page_index", page.pageIndex(), "requested", true);
+            });
+        }
+        return onActiveProject(request.projectName(), operation, name -> {
+            int index = switch (request.action()) {
+                case DeviceEnable enable -> enable.deviceIndex();
+                case DeviceDelete delete -> delete.deviceIndex();
+                case DeviceMove move -> move.deviceIndex();
+                default -> throw unsupportedObjectAction(operation);
+            };
+            Device device = resolveDevice(request.trackIndex(), null, index, null, operation).device();
+            switch (request.action()) {
+                case DeviceEnable enable -> device.isEnabled().set(enable.enabled());
+                case DeviceDelete ignored -> device.deleteObject();
+                case DeviceMove move -> {
+                    Device anchor = resolveDevice(request.trackIndex(), null, move.anchorIndex(), null, operation).device();
+                    InsertionPoint point = move.before() ? anchor.beforeDeviceInsertionPoint() : anchor.afterDeviceInsertionPoint();
+                    point.moveDevices(device);
+                }
+                default -> throw unsupportedObjectAction(operation);
+            }
+            return Map.of("project_name", name, "track_index", request.trackIndex(),
+                "device_index", index, "requested", true);
+        });
+    }
+
+    public Map<String, Object> manageLauncherClip(ProjectObjectChange request) {
+        String operation = ProjectObjectChange.LAUNCHER;
+        if (request.action() instanceof LauncherRename rename) {
+            return changeLauncherProperties(request, rename.sceneIndex(), clip -> clip.setName(rename.name()));
+        }
+        if (request.action() instanceof LauncherLoop loop) {
+            return changeLauncherProperties(request, loop.sceneIndex(), clip -> {
+                if (loop.start() != null) {
+                    clip.getLoopStart().setRaw(loop.start());
+                    clip.getLoopLength().setRaw(loop.duration());
+                }
+                if (loop.enabled() != null) {
+                    clip.isLoopEnabled().set(loop.enabled());
+                }
+            });
+        }
+        return onActiveProject(request.projectName(), operation, name -> {
+            if (request.action() instanceof LauncherCopy copy) {
+                ResolvedLauncherClip source = workflowSlot(request.trackIndex(), copy.sceneIndex());
+                ResolvedLauncherClip target = workflowSlot(copy.targetTrack(), copy.targetScene());
+                if (!source.slot().hasContent().get() || target.slot().hasContent().get()) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                        "The source slot must contain a clip and the destination must be empty");
+                }
+                if (copy.move()) {
+                    source.slot().moveTo(target.slot());
+                } else {
+                    target.slot().copyFrom(source.slot());
+                }
+                return Map.of("project_name", name, "requested", true);
+            }
+            if (request.action() instanceof LauncherAction change) {
+                ResolvedLauncherClip target = workflowSlot(request.trackIndex(), change.sceneIndex());
+                switch (change.command()) {
+                    case "record" -> {
+                        if (target.slot().hasContent().get()) {
+                            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                                "Recording requires an empty Launcher slot");
+                        }
+                        target.slot().record();
+                    }
+                    case "stop" -> {
+                        if (!target.slot().isPlaying().get() && !target.slot().isRecording().get()
+                                && !target.slot().isRecordingQueued().get()) {
+                            return Map.of("project_name", name, "requested", false);
+                        }
+                        target.track().stop();
+                    }
+                    case "delete" -> {
+                        if (!target.slot().hasContent().get()) {
+                            return Map.of("project_name", name, "requested", false);
+                        }
+                        target.slot().deleteObject();
+                    }
+                    default -> throw unsupportedObjectAction(operation);
+                }
+                return Map.of("project_name", name, "requested", true);
+            }
+            throw unsupportedObjectAction(operation);
+        });
+    }
+
+    private Map<String, Object> changeLauncherProperties(ProjectObjectChange request, int scene,
+                                                         java.util.function.Consumer<Clip> change) {
+        String operation = ProjectObjectChange.LAUNCHER;
+        requireActiveProject(request.projectName(), operation);
+        ResolvedLauncherClip target = workflowSlot(request.trackIndex(), scene);
+        return runOnTargetedLauncherClip(target, operation, new NoteRange(0, 1, 0, 128, 0), 0.25, clip -> {
+            String name = requireActiveProject(request.projectName(), operation);
+            change.accept(clip);
+            return Map.of("project_name", name, "track_index", request.trackIndex(), "scene_index", scene, "requested", true);
+        });
+    }
+
+    private ResolvedLauncherClip workflowSlot(int track, int scene) {
+        return resolveLauncherClipSlot(new NoteClipTarget(track, null, scene, null), ProjectObjectChange.LAUNCHER);
+    }
+
+    private static BitwigApiException unsupportedObjectAction(String operation) {
+        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Unsupported action");
+    }
+
+    public Map<String, Object> changeTransport(TransportChange change) {
+        return onActiveProject(change.projectName(), TransportChange.OPERATION, name -> {
+            switch (change.action()) {
+                case TransportChange.Seek seek -> transport.setPosition(seek.beat());
+                case TransportChange.Loop loop -> {
+                    if (loop.startBeat() != null) {
+                        transport.arrangerLoopStart().setRaw(loop.startBeat());
+                        transport.arrangerLoopDuration().setRaw(loop.lengthBeats());
+                    }
+                    if (loop.enabled() != null) {
+                        transport.isArrangerLoopEnabled().set(loop.enabled());
+                    }
+                }
+                case TransportChange.Metronome metronome -> transport.isMetronomeEnabled().set(metronome.enabled());
+                case TransportChange.Punch punch -> {
+                    if (punch.in() != null) {
+                        transport.isPunchInEnabled().set(punch.in());
+                    }
+                    if (punch.out() != null) {
+                        transport.isPunchOutEnabled().set(punch.out());
+                    }
+                }
+                case TransportChange.Record record -> {
+                    transport.isArrangerRecordEnabled().set(record.enabled());
+                    if (record.enabled() && !transport.isPlaying().get()) {
+                        transport.play();
+                    }
+                }
+            }
+            return Map.of("project_name", name, "requested", true);
+        });
+    }
+
     /**
      * Gets the current transport status information.
      *
@@ -3534,12 +3764,17 @@ public class BitwigApiFacade {
             transportMap.put("playing", transport.isPlaying().get());
             transportMap.put("recording", transport.isArrangerRecordEnabled().get());
             transportMap.put("loop_active", transport.isArrangerLoopEnabled().get());
+            transportMap.put("loop_start_beat", transport.arrangerLoopStart().get());
+            transportMap.put("loop_duration_beats", transport.arrangerLoopDuration().get());
+            transportMap.put("punch_in", transport.isPunchInEnabled().get());
+            transportMap.put("punch_out", transport.isPunchOutEnabled().get());
             transportMap.put("metronome_active", transport.isMetronomeEnabled().get());
             transportMap.put("current_tempo", transport.tempo().getRaw());
             transportMap.put("time_signature", transport.timeSignature().get());
 
             // Format position as Bitwig-style beat string
             double positionInBeats = transport.getPosition().get();
+            transportMap.put("current_beat", positionInBeats);
             String beatStr = formatBitwigBeatPosition(positionInBeats);
             transportMap.put("current_beat_str", beatStr);
 

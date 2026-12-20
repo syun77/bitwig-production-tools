@@ -16,9 +16,14 @@ import io.modelcontextprotocol.server.*;
 import io.modelcontextprotocol.server.transport.*;
 import org.eclipse.jetty.servlet.ServletHolder;
 import io.github.march7.bitwigmcp.mcp.tool.ProjectSaveTool;
+import io.github.march7.bitwigmcp.mcp.tool.ProjectLifecycleTool;
+import io.github.march7.bitwigmcp.mcp.tool.ProjectObjectTool;
 import io.github.march7.bitwigmcp.mcp.tool.ProjectHistoryTool;
 import io.github.march7.bitwigmcp.mcp.tool.ProjectSnapshotTool;
+import io.github.march7.bitwigmcp.mcp.tool.TrackRoutingTool;
+import io.github.march7.bitwigmcp.mcp.tool.TrackAutomationTool;
 import io.github.march7.bitwigmcp.mcp.tool.TransportTool;
+import io.github.march7.bitwigmcp.mcp.tool.TransportControlTool;
 import io.github.march7.bitwigmcp.mcp.tool.DeviceParamTool;
 import io.github.march7.bitwigmcp.mcp.tool.AutomationTool;
 import io.github.march7.bitwigmcp.mcp.tool.ClipTool;
@@ -27,10 +32,14 @@ import io.github.march7.bitwigmcp.mcp.tool.GetTrackDetailsTool;
 import io.github.march7.bitwigmcp.mcp.tool.GetDeviceDetailsTool;
 import io.github.march7.bitwigmcp.mcp.tool.ListScenesTool;
 import io.github.march7.bitwigmcp.mcp.tool.GetClipsInSceneTool;
+import io.github.march7.bitwigmcp.mcp.tool.MidiExportTool;
+import io.github.march7.bitwigmcp.mcp.tool.AudioExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.NoteTool;
 import io.github.march7.bitwigmcp.mcp.tool.CreationTool;
 import io.github.march7.bitwigmcp.mcp.tool.SamplerSliceTool;
 import io.github.march7.bitwigmcp.mcp.tool.SceneManageTool;
+import io.github.march7.bitwigmcp.mcp.tool.ArrangerClipTool;
+import io.github.march7.bitwigmcp.mcp.tool.ArrangerExpressionTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementApplyLauncherScenesTool;
 import io.github.march7.bitwigmcp.mcp.tool.InstrumentTool;
 import io.github.march7.bitwigmcp.mcp.tool.ArrangementTool;
@@ -162,8 +171,18 @@ public class McpServerManager {
                 .logging()
                 .build())
             .tools(
+                TransportControlTool.transport(bitwigApiFacade, arrangementController, structuredLogger),
+                TransportControlTool.markers(arrangementController, structuredLogger),
+                MidiExportTool.specification(arrangementController, structuredLogger),
+                AudioExportTool.specification(arrangementController, structuredLogger),
+                ArrangerClipTool.specification(arrangementController, structuredLogger),
+                ArrangerExpressionTool.specification(arrangementController, structuredLogger),
+                TrackRoutingTool.specification(arrangementController, structuredLogger),
+                TrackRoutingTool.grouping(arrangementController, structuredLogger),
+                TrackAutomationTool.specification(arrangementController, structuredLogger),
                 ProjectSnapshotTool.specification(this.extensionDefinition, bitwigApiFacade, structuredLogger),
                 ProjectSaveTool.specification(bitwigApiFacade, structuredLogger),
+                ProjectLifecycleTool.specification(bitwigApiFacade, arrangementController, structuredLogger),
                 ProjectHistoryTool.specification(bitwigApiFacade, structuredLogger, true),
                 ProjectHistoryTool.specification(bitwigApiFacade, structuredLogger, false),
                 ArrangementInventoryTool.audio(arrangementController, structuredLogger),
@@ -200,6 +219,7 @@ public class McpServerManager {
                 NoteTool.velocitySpecification(noteController, structuredLogger)
             )
             .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
+            .tools(ProjectObjectTool.specifications(bitwigApiFacade, structuredLogger))
             .tools(SamplerSliceTool.specifications(arrangementController, structuredLogger))
             .build();
         logger.info("McpServerManager: MCP server built and tools registered");

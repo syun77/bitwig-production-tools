@@ -2,6 +2,13 @@ package io.github.march7.bitwigmcp.bitwig;
 
 import com.bitwig.extension.controller.api.ControllerHost;
 import io.github.march7.bitwigmcp.common.Logger;
+import io.github.march7.bitwigmcp.common.data.ArrangerExpressionRequest;
+import io.github.march7.bitwigmcp.common.data.TrackRoutingChange;
+import io.github.march7.bitwigmcp.common.data.TrackAutomation;
+import io.github.march7.bitwigmcp.common.data.ArrangerClipChange;
+import io.github.march7.bitwigmcp.common.data.MidiExportRequest;
+import io.github.march7.bitwigmcp.common.data.AudioExportRequest;
+import io.github.march7.bitwigmcp.common.data.CueMarkerChange;
 import io.github.march7.bitwigmcp.common.data.SamplerSliceRequest;
 import io.github.march7.bitwigmcp.common.data.ArrangementNoteQuery;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioEdit;
@@ -23,6 +30,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -294,15 +302,233 @@ public class BitwigArrangementReader {
     }
 
     public Map<String, Object> listCueMarkers() {
-        return readProject("arrangement_get_cue_markers", (project, noteClass, groupClass) -> {
-            List<Map<String, Object>> markers = new ArrayList<>();
-            Object timeline = invoke(project, "getCueMarkers");
-            for (Object marker : asList(invoke(timeline, "getEvents"))) {
-                markers.add(Map.of("name", java.util.Objects.toString(invoke(marker, "getTitle"), ""),
-                    "beat", doubleValue(invoke(marker, "getTime"))));
+        return readProject("arrangement_get_cue_markers", (project, noteClass, groupClass) ->
+            readCueMarkers(invoke(project, "getCueMarkers")));
+    }
+
+    private static Map<String, Object> readCueMarkers(Object timeline) throws ReflectiveOperationException {
+        List<Map<String, Object>> markers = new ArrayList<>();
+        for (Object marker : asList(invoke(timeline, "getEvents"))) {
+            markers.add(Map.of("name", java.util.Objects.toString(invoke(marker, "getTitle"), ""),
+                "beat", doubleValue(invoke(marker, "getTime"))));
+        }
+        return Map.of("markers", markers);
+    }
+
+    public Map<String, Object> arrangerExpression(ArrangerExpressionRequest request) {
+        return BitwigArrangerExpression.execute(this, request);
+    }
+
+    public Map<String, Object> automation(TrackAutomation request) {
+        return BitwigTrackAutomation.execute(this, request);
+    }
+
+    public Map<String, Object> groupTracks(List<Integer> indexes) {
+        String operation = "track_group";
+        return readProject(operation, (project, noteType, groupType) -> {
+            List<Object> tracks = new ArrayList<>();
+            collectArrangerTracks(invoke(project, "getTrackGroup"), groupType, tracks);
+            List<Object> members = new ArrayList<>();
+            Object parent = null;
+            for (int index : indexes) {
+                if (index >= tracks.size()) {
+                    throw new BitwigApiException(ErrorCode.TRACK_NOT_FOUND, operation, "No track at index " + index);
+                }
+                Object member = invoke(tracks.get(index), "getTarget");
+                Object currentParent = invoke(member, "oZJ");
+                if (currentParent == null || (parent != null && currentParent != parent)
+                        || !(Boolean) invoke(member, "gVF")) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                        "All tracks must be main tracks with the same parent");
+                }
+                parent = currentParent;
+                members.add(member);
             }
-            return Map.of("markers", markers);
+            Object groupParent = parent;
+            var group = groupParent.getClass().getDeclaredMethod("HdR", List.class);
+            if (!group.trySetAccessible()) {
+                throw new ReflectiveOperationException("Bitwig track grouping command is inaccessible");
+            }
+            return modifyProject(project, () -> {
+                // This is the edit callback of Bitwig's group-tracks command.
+                group.invoke(groupParent, members);
+                Object result = invoke(members.getFirst(), "oZJ");
+                if (result == groupParent || result == null) {
+                    throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, operation, "No group was created");
+                }
+                for (Object member : members) {
+                    if (invoke(member, "oZJ") != result) {
+                        throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, operation, "A track did not enter the new group");
+                    }
+                }
+                return Map.of("track_indices_before_grouping", indexes, "grouped", true, "member_count", members.size());
+            });
         });
+    }
+
+    public Map<String, Object> changeTrackRouting(TrackRoutingChange request) {
+        return BitwigTrackRouting.change(this, request);
+    }
+
+    public Map<String, Object> manageClip(ArrangerClipChange request) {
+        return BitwigArrangerClipEditor.edit(this, request);
+    }
+
+    public Map<String, Object> exportAudio(AudioExportRequest request) {
+        return BitwigAudioExport.export(this, request);
+    }
+
+    public Map<String, Object> exportMidi(MidiExportRequest request) {
+        return BitwigMidiExport.export(this, request);
+    }
+
+    public Map<String, Object> manageProjectFile(String expected, String action, Path path) {
+        String operation = "project_manage";
+        boolean open = action.equals("open");
+        if (open ? !Files.isRegularFile(path)
+                : Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) || !Files.isDirectory(path.getParent())) {
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                open ? "The Bitwig project file does not exist" : "The save path must be new and the parent must exist");
+        }
+        return readProject(operation, (project, noteType, groupType) -> {
+            Object doc = invoke(project, "getTarget");
+            if (!expected.equals(invoke(doc, "wAo"))) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Active project name does not match");
+            }
+            ClassLoader loader = doc.getClass().getClassLoader();
+            Class<?> applicationType = loader.loadClass("com.bitwig.flt.app.HJJ");
+            Object application = applicationType.getMethod("rts").invoke(null);
+            Path expectedPath = path;
+            if (open) {
+                Class<?> flagType = loader.loadClass("com.bitwig.flt.app.qcA");
+                Object select = flagType.getMethod("valueOf", String.class).invoke(null, "SELECT");
+                Object activate = flagType.getMethod("valueOf", String.class).invoke(null, "ACTIVATE_ENGINE");
+                var flags = new java.util.HashSet<>(List.of(select, activate));
+                invoke(application, "DkT", new Class<?>[]{String.class,
+                    loader.loadClass("com.bitwig.flt.document.core.master.YWa"), java.util.Set.class,
+                    loader.loadClass("com.bitwig.base.async.yef")}, path.toString(), application, flags, null);
+            } else {
+                if ((Boolean) invoke(doc, "xxZ") || (Boolean) invoke(doc, "TdV")) {
+                    throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, operation,
+                        "Bitwig is already saving or recording");
+                }
+                Class<?> folders = loader.loadClass("com.bitwig.flt.document.file.tgJ");
+                if (folders.getMethod("pjD", java.io.File.class).invoke(null, path.getParent().toFile()) == null) {
+                    String fileName = path.getFileName().toString();
+                    String stem = fileName.substring(0, fileName.length() - ".bwproject".length());
+                    String folder = (String) loader.loadClass("TtL").getMethod("bXk", String.class).invoke(null, stem);
+                    expectedPath = path.resolveSibling(folder).resolve(fileName);
+                }
+                if (Files.exists(expectedPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "The resulting save path already exists");
+                }
+                invoke(application, "DkT", new Class<?>[]{
+                    loader.loadClass("com.bitwig.flt.document.core.master.DGJ"), String.class}, doc, path.toString());
+            }
+            return Map.of("previous_project_name", expected, "requested", true, "action", action,
+                "path", expectedPath.toString());
+        });
+    }
+
+    public double beatForBar(int bar) {
+        return readProject("transport_control", (project, noteType, groupType) -> {
+            Object transport = invoke(invoke(project, "getTransport"), "getTarget");
+            Object meter = invoke(transport, "vTC");
+            Class<?> sectionType = transport.getClass().getClassLoader().loadClass("eUq");
+            Object measure = sectionType.getMethod("valueOf", String.class).invoke(null, "MEASURE");
+            Method format = meter.getClass().getMethod("DkT", double.class, sectionType, int.class, boolean.class);
+            int target = nativeBar(format, meter, measure, 0) + bar - 1;
+            double low = 0;
+            double high = 4;
+            while (nativeBar(format, meter, measure, high) < target && high < 1e8) {
+                high *= 2;
+            }
+            if (nativeBar(format, meter, measure, high) < target) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, "transport_control", "Bar is outside the timeline");
+            }
+            for (int iteration = 0; iteration < 56; iteration++) {
+                double middle = (low + high) / 2;
+                if (nativeBar(format, meter, measure, middle) < target) {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            return Math.rint(high * 960_000) / 960_000;
+        });
+    }
+
+    private static int nativeBar(Method format, Object meter, Object measure, double beat)
+            throws ReflectiveOperationException {
+        String formatted = (String) format.invoke(meter, beat, measure, 0, false);
+        String bar = formatted.split("\\.", 2)[0].strip();
+        return Integer.parseInt(bar);
+    }
+
+    public Map<String, Object> editCueMarker(CueMarkerChange change) {
+        return readProject(CueMarkerChange.OPERATION, (project, noteClass, groupClass) -> {
+            Object timeline = invoke(project, "getCueMarkers");
+            ClassLoader loader = project.getClass().getClassLoader();
+            double start = markerBeat(loader, change.beat());
+            Double end = change.newBeat() == null ? null : markerBeat(loader, change.newBeat());
+            List<?> events = List.copyOf(asList(invoke(timeline, "getEvents")));
+            Object marker = null;
+            for (Object candidate : events) {
+                if (start == doubleValue(invoke(candidate, "getTime"))
+                        && change.name().equals(java.util.Objects.toString(invoke(candidate, "getTitle"), ""))) {
+                    if (marker != null || change.action().equals("add")) {
+                        throw cueError("A cue marker with this name and beat already exists");
+                    }
+                    marker = candidate;
+                }
+            }
+            if (marker == null && !change.action().equals("add")) {
+                throw cueError("No marker matches the specified beat and name");
+            }
+            Object target = marker;
+            if (end != null || change.newName() != null) {
+                double destination = end == null ? start : end;
+                String title = change.newName() == null ? change.name() : change.newName();
+                for (Object candidate : events) {
+                    if (candidate != target && destination == doubleValue(invoke(candidate, "getTime"))
+                            && title.equals(java.util.Objects.toString(invoke(candidate, "getTitle"), ""))) {
+                        throw cueError("An identical marker would already exist at the destination");
+                    }
+                }
+            }
+            modifyProject(project, () -> {
+                switch (change.action()) {
+                    case "add" -> {
+                        Object added = invoke(invoke(project, "getFactory"), "createCueMarker",
+                            new Class<?>[]{double.class}, start);
+                        invoke(added, "setTitle", new Class<?>[]{String.class}, change.name());
+                        invoke(timeline, "addEvent", new Class<?>[]{
+                            loader.loadClass("com.bitwig.extension.api.project.timeline.Event")}, added);
+                    }
+                    case "delete" -> invoke(invoke(timeline, "getTarget"), "EsT",
+                        new Class<?>[]{loader.loadClass("yse")}, invoke(target, "getTarget"));
+                    case "update" -> {
+                        if (end != null) {
+                            invoke(target, "setTime", new Class<?>[]{double.class}, end);
+                        }
+                        if (change.newName() != null) {
+                            invoke(target, "setTitle", new Class<?>[]{String.class}, change.newName());
+                        }
+                    }
+                    default -> throw cueError("Unknown cue marker action");
+                }
+                return null;
+            });
+            return readCueMarkers(timeline);
+        });
+    }
+
+    private static double markerBeat(ClassLoader loader, double beat) throws ReflectiveOperationException {
+        return doubleValue(loader.loadClass("YO").getMethod("DkT", double.class).invoke(null, beat));
+    }
+
+    private static BitwigApiException cueError(String message) {
+        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, CueMarkerChange.OPERATION, message);
     }
 
     public Map<String, Object> editAudioMaterial(ArrangementAudioMaterial request) {

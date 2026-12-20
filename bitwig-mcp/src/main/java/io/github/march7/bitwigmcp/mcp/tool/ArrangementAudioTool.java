@@ -64,13 +64,21 @@ public final class ArrangementAudioTool {
                 "fade_out_beats":{"type":"number","minimum":0}
                 """),
             materialTool(controller, logger, ArrangementAudioMaterial.Event.OPERATION,
-                "Set an audio event's static gain and/or stretch algorithm. Setting gain replaces its gain envelope. "
+                "Set an audio event's gain, stretch algorithm, warp markers, clip-relative position, or shorter duration. Setting gain replaces its gain envelope. "
                     + "Use arrangement_get_audio_clips to find the event_index.",
                 """
                 "event_index":{"type":"integer","minimum":0},
                 "gain_db":{"type":"number","minimum":-120,"maximum":24},
+                "event_start_beat":{"type":"number","minimum":0},
+                "event_duration_beats":{"type":"number","exclusiveMinimum":0},
+                "event_split_beat":{"type":"number","exclusiveMinimum":0,"description":"Split position in clip content beats"},
+                "event_trim_start_beat":{"type":"number","exclusiveMinimum":0,"description":"New left edge in clip content beats"},
                 "warp_mode":{"type":"string","enum":["RAW","REPITCH","STRETCH","STRETCH_HD","SLICE","CYCLIC",
-                    "ELASTIQUE","ELASTIQUE_PRO","ELASTIQUE_ECO","ELASTIQUE_SOLO"]}
+                    "ELASTIQUE","ELASTIQUE_PRO","ELASTIQUE_ECO","ELASTIQUE_SOLO"]},
+                "warp_markers":{"type":"array","minItems":2,"maxItems":4096,"items":{"type":"object",
+                    "properties":{"beat":{"type":"number","minimum":0},"seconds":{"type":"number","minimum":0}},
+                    "required":["beat","seconds"],"additionalProperties":false},
+                    "description":"Complete replacement, including anchors, in ascending beats and source seconds"}
                 """, "event_index"),
             materialTool(controller, logger, ArrangementAudioMaterial.Crossfade.OPERATION,
                 "Crossfade the audio clip starting at start_beat into its adjacent right-hand clip. "
@@ -138,10 +146,27 @@ public final class ArrangementAudioTool {
                     }
                     mode = value;
                 }
-                if (gain == null && mode == null) {
-                    throw invalid(operation, "Specify gain_db, warp_mode, or both");
+                var markers = args.containsKey("warp_markers") ? warpMarkers(args.get("warp_markers"), operation) : null;
+                Double eventStart = args.containsKey("event_start_beat") ? number(args, "event_start_beat", operation) : null;
+                Double eventDuration = args.containsKey("event_duration_beats") ? number(args, "event_duration_beats", operation) : null;
+                if (eventDuration != null && eventDuration <= 0) {
+                    throw invalid(operation, "event_duration_beats must be positive");
                 }
-                yield new ArrangementAudioMaterial.Event(index, start, event, gain, mode);
+                boolean trimLeft = args.containsKey("event_trim_start_beat");
+                if (trimLeft && args.containsKey("event_split_beat")) {
+                    throw invalid(operation, "Choose split or left trim");
+                }
+                String cutField = trimLeft ? "event_trim_start_beat" : "event_split_beat";
+                Double eventSplit = args.containsKey(cutField) ? number(args, cutField, operation) : null;
+                if (eventSplit != null && (eventSplit <= 0 || gain != null || mode != null
+                        || markers != null || eventStart != null || eventDuration != null)) {
+                    throw invalid(operation, cutField + " must be positive and specified alone");
+                }
+                if (gain == null && mode == null && markers == null && eventStart == null && eventDuration == null
+                        && eventSplit == null) {
+                    throw invalid(operation, "Specify a change to the audio event");
+                }
+                yield new ArrangementAudioMaterial.Event(index, start, event, gain, mode, markers, eventStart, eventDuration, eventSplit, trimLeft);
             }
             case ArrangementAudioMaterial.Crossfade.OPERATION -> {
                 double duration = number(args, "duration_beats", operation);
@@ -152,6 +177,32 @@ public final class ArrangementAudioTool {
             }
             default -> throw invalid(operation, "Unknown audio material operation");
         };
+    }
+
+    private static List<ArrangementAudioMaterial.WarpPoint> warpMarkers(Object value, String operation) {
+        if (!(value instanceof List<?> markers) || markers.size() < 2 || markers.size() > 4096) {
+            throw invalid(operation, "warp_markers must include 2 to 4096 points");
+        }
+        var result = new java.util.ArrayList<ArrangementAudioMaterial.WarpPoint>();
+        double previousBeat = -1;
+        double previousSeconds = -1;
+        for (Object entry : markers) {
+            if (!(entry instanceof Map<?, ?> point)
+                    || !(point.get("beat") instanceof Number beatValue)
+                    || !(point.get("seconds") instanceof Number secondsValue)) {
+                throw invalid(operation, "Each warp marker needs beat and seconds");
+            }
+            double beat = beatValue.doubleValue();
+            double seconds = secondsValue.doubleValue();
+            if (!Double.isFinite(beat) || !Double.isFinite(seconds) || beat < 0 || seconds < 0
+                    || beat <= previousBeat || seconds <= previousSeconds) {
+                throw invalid(operation, "Warp marker beats and source seconds must strictly increase");
+            }
+            result.add(new ArrangementAudioMaterial.WarpPoint(beat, seconds));
+            previousBeat = beat;
+            previousSeconds = seconds;
+        }
+        return List.copyOf(result);
     }
 
     private static double gain(Object value, String operation) {

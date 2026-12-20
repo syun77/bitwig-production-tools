@@ -1,0 +1,225 @@
+package io.github.march7.bitwigmcp.mcp.tool;
+
+import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
+import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
+import io.github.march7.bitwigmcp.common.data.ProjectObjectChange.*;
+import io.github.march7.bitwigmcp.common.error.BitwigApiException;
+import io.github.march7.bitwigmcp.common.error.ErrorCode;
+import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
+import io.github.march7.bitwigmcp.mcp.McpErrorHandler;
+import io.github.march7.bitwigmcp.mcp.McpJson;
+import io.modelcontextprotocol.server.McpServerFeatures;
+import io.modelcontextprotocol.spec.McpSchema;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+public final class ProjectObjectTool {
+    public static List<McpServerFeatures.SyncToolSpecification> specifications(BitwigApiFacade api, StructuredLogger logger) {
+        return List.of(
+            tool(ProjectObjectChange.TRACK, "Rename, duplicate, delete or move a track, or set mute, solo, arm, normalized volume or normalized pan.", """
+                "action":{"type":"string","enum":["rename","duplicate","delete","move","mute","solo","arm","volume","pan"]},
+                "name":{"type":"string"},
+                "enabled":{"type":"boolean"},
+                "value":{"type":"number","minimum":0,"maximum":1,"description":"Normalized value. Pan center is 0.5."},
+                "anchor_track_index":{"type":"integer","minimum":0},
+                "placement":{"type":"string","enum":["before","after"]}
+                """, api::changeTrack, logger),
+            tool(ProjectObjectChange.DEVICE, "Bypass or enable a device, delete or reorder it, or select its MCP remote-control page.", """
+                "action":{"type":"string","enum":["enable","delete","move","select_page"]},
+                "device_index":{"type":"integer","minimum":0},
+                "enabled":{"type":"boolean"},
+                "anchor_device_index":{"type":"integer","minimum":0},
+                "placement":{"type":"string","enum":["before","after"]},
+                "page_index":{"type":"integer","minimum":0}
+                """, api::manageDevice, logger),
+            tool(ProjectObjectChange.LAUNCHER, "Edit or record at a Launcher slot. Move and duplicate require an empty destination. Stop targets the track only if the specified slot is active.", """
+                "action":{"type":"string","enum":["record","stop","delete","move","duplicate","rename","loop"]},
+                "scene_index":{"type":"integer","minimum":0},
+                "target_track_index":{"type":"integer","minimum":0},
+                "target_scene_index":{"type":"integer","minimum":0},
+                "name":{"type":"string"},
+                "start_beat":{"type":"number","minimum":0},
+                "end_beat":{"type":"number","exclusiveMinimum":0},
+                "enabled":{"type":"boolean"}
+                """, api::manageLauncherClip, logger)
+        );
+    }
+
+    private static McpServerFeatures.SyncToolSpecification tool(String operation, String description, String fields,
+            Function<ProjectObjectChange, Map<String, Object>> handler, StructuredLogger logger) {
+        String schema = """
+            {"type":"object","additionalProperties":false,"properties":{
+              "project_name":{"type":"string"},
+              "track_index":{"type":"integer","minimum":0,"description":"Index from list_tracks"},
+              %s
+            },"required":["project_name","track_index","action"]}
+            """.formatted(fields);
+        var tool = McpSchema.Tool.builder().name(operation).description(description)
+            .inputSchema(McpJson.MAPPER, schema).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation(operation, request.arguments(),
+                logger, ProjectObjectTool::validate, handler::apply)).build();
+    }
+
+    private static ProjectObjectChange validate(Map<String, Object> input, String operation) {
+        Arguments args = new Arguments(input, operation);
+        String name = args.string("project_name");
+        int track = args.index("track_index");
+        String action = args.string("action");
+        Action change = switch (operation) {
+            case ProjectObjectChange.TRACK -> track(args, track, action);
+            case ProjectObjectChange.DEVICE -> device(args, action);
+            case ProjectObjectChange.LAUNCHER -> launcher(args, action);
+            default -> throw args.invalid("Unknown operation");
+        };
+        return new ProjectObjectChange(name, track, change);
+    }
+
+    private static Action track(Arguments args, int track, String action) {
+        return switch (action) {
+            case "rename" -> {
+                args.fields("name");
+                yield new TrackName(args.string("name"));
+            }
+            case "mute", "solo", "arm" -> {
+                args.fields("enabled");
+                yield new TrackSwitch(action, args.flag("enabled"));
+            }
+            case "volume", "pan" -> {
+                args.fields("value");
+                double value = args.number("value");
+                if (value > 1) {
+                    throw args.invalid("value must be between 0 and 1");
+                }
+                yield new TrackLevel(action, value);
+            }
+            case "duplicate", "delete" -> {
+                args.fields();
+                yield new TrackStructural(action.equals("duplicate"));
+            }
+            case "move" -> {
+                args.fields("anchor_track_index", "placement");
+                int anchor = args.index("anchor_track_index");
+                if (anchor == track) {
+                    throw args.invalid("The track and its move anchor must be different");
+                }
+                yield new MoveTrack(anchor, args.before());
+            }
+            default -> throw args.invalid("Unknown track action");
+        };
+    }
+
+    private static Action device(Arguments args, String action) {
+        int device = args.index("device_index");
+        return switch (action) {
+            case "enable" -> {
+                args.fields("device_index", "enabled");
+                yield new DeviceEnable(device, args.flag("enabled"));
+            }
+            case "delete" -> {
+                args.fields("device_index");
+                yield new DeviceDelete(device);
+            }
+            case "move" -> {
+                args.fields("device_index", "anchor_device_index", "placement");
+                int anchor = args.index("anchor_device_index");
+                if (anchor == device) {
+                    throw args.invalid("The device and its move anchor must be different");
+                }
+                yield new DeviceMove(device, anchor, args.before());
+            }
+            case "select_page" -> {
+                args.fields("device_index", "page_index");
+                yield new DevicePage(device, args.index("page_index"));
+            }
+            default -> throw args.invalid("Unknown device action");
+        };
+    }
+
+    private static Action launcher(Arguments args, String action) {
+        int scene = args.index("scene_index");
+        return switch (action) {
+            case "move", "duplicate" -> {
+                args.fields("scene_index", "target_track_index", "target_scene_index");
+                yield new LauncherCopy(scene, args.index("target_track_index"), args.index("target_scene_index"), action.equals("move"));
+            }
+            case "rename" -> {
+                args.fields("scene_index", "name");
+                yield new LauncherRename(scene, args.string("name"));
+            }
+            case "record", "stop", "delete" -> {
+                args.fields("scene_index");
+                yield new LauncherAction(scene, action);
+            }
+            case "loop" -> {
+                args.fields("scene_index", "start_beat", "end_beat", "enabled");
+                Map<String, Object> input = args.values();
+                Double start = input.containsKey("start_beat") ? args.number("start_beat") : null;
+                Double end = input.containsKey("end_beat") ? args.number("end_beat") : null;
+                Boolean enabled = input.containsKey("enabled") ? args.flag("enabled") : null;
+                if ((start == null) != (end == null) || (start != null && end <= start)
+                        || (start == null && enabled == null)) {
+                    throw args.invalid("Specify both loop bounds in ascending order, enabled, or both");
+                }
+                yield new LauncherLoop(scene, start, start == null ? null : end - start, enabled);
+            }
+            default -> throw args.invalid("Unknown Launcher clip action");
+        };
+    }
+
+    private record Arguments(Map<String, Object> values, String operation) {
+        String string(String name) {
+            if (values.get(name) instanceof String s && !s.isBlank()) {
+                return s;
+            }
+            throw invalid(name + " must be a non-blank string");
+        }
+
+        boolean flag(String name) {
+            if (values.get(name) instanceof Boolean flag) {
+                return flag;
+            }
+            throw invalid(name + " must be a boolean");
+        }
+
+        double number(String name) {
+            if (values.get(name) instanceof Number n && Double.isFinite(n.doubleValue()) && n.doubleValue() >= 0) {
+                return n.doubleValue();
+            }
+            throw invalid(name + " must be a finite non-negative number");
+        }
+
+        int index(String name) {
+            double n = number(name);
+            if (n > Integer.MAX_VALUE || n != Math.rint(n)) {
+                throw invalid(name + " must be a non-negative integer");
+            }
+            return (int) n;
+        }
+
+        boolean before() {
+            return switch (string("placement")) {
+                case "before" -> true;
+                case "after" -> false;
+                default -> throw invalid("placement must be before or after");
+            };
+        }
+
+        void fields(String... specific) {
+            Set<String> allowed = Set.of(specific);
+            Set<String> common = Set.of("project_name", "track_index", "action");
+            for (String key : values.keySet()) {
+                if (!common.contains(key) && !allowed.contains(key)) {
+                    throw invalid("Unsupported argument for this action: " + key);
+                }
+            }
+        }
+
+        BitwigApiException invalid(String message) {
+            return new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, message);
+        }
+    }
+}

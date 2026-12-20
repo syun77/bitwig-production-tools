@@ -2,42 +2,61 @@
 
 Bitwig Studio で開いているプロジェクトを、MCP クライアントから読み取ったり編集したりするコントローラー拡張です。[March7-code の Bitwig MCP 0.20.0](https://github.com/March7-code/Bitwig-mcp/releases/tag/0.20.0) をベースに、アレンジャーのオーディオ編集、MIDI ファイルからのノート挿入・差し替えとノート編集、プロジェクトの保存と履歴操作を組み込んでいます。拡張のソースはこのディレクトリの `src/` にあります。
 
+## 対応バージョン
+
+このリポジトリの Bitwig MCP は **Bitwig Studio 6.2 Beta 3（macOS）** で動作確認済みです。Bitwig Studio 6.1、その他のバージョン、Windows・Linux での互換性は未検証です。
+
+アレンジャーの一部と Sliced Sampler の編集には Bitwig の内部 API を使います。Bitwig Studio の更新後は検証用プロジェクトで動作を確認してください。PNG を返す2ツールは `java.desktop` を必要とするため、同モジュールを含まない macOS 版 Bitwig の同梱 Java では利用できません。
+
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全42ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開する全55ツールです。
 
 ### プロジェクトとトランスポート
 
 | ツール | できること |
 | --- | --- |
 | `project_snapshot` | プロジェクト名、オーディオエンジンの状態、再生位置、テンポ、拍子、プロジェクトパラメーター、選択中のトラックやデバイスを確認する。 |
+| `project_manage` | 新規作成、タブ切り替え、ファイルを指定したオープン・別名保存、Open／Save As ダイアログを呼び出す。 |
 | `project_save` | 指定名とアクティブなプロジェクト名が一致する場合に、Bitwig の保存操作を呼び出す。 |
 | `project_undo`、`project_redo` | 指定名と一致するプロジェクトで、Bitwig の編集履歴を1件戻す・やり直す。 |
 | `transport_start`、`transport_stop` | 再生を開始・停止する。 |
+| `transport_control` | 拍・小節・キューマーカーへの移動、ループ範囲と有効化、メトロノーム、パンチイン／アウト、アレンジャー録音を操作する。 |
 | `transport_set_tempo`、`transport_set_time_signature` | BPM と拍子を設定する。 |
 
-保存と履歴操作には、`project_snapshot` で取得した名前を `{"project_name":"プロジェクト名"}` の形で渡します。Undo／Redo は GUI での編集も含む共通履歴を操作し、対応する履歴が空なら `changed: false` を返します。保存の `save_requested: true` は操作の呼び出しを示します。初回保存ではダイアログが開くことがあります。ディスクへの保存は、必要に応じてプロジェクトファイルの更新や Bitwig の保存ログで確認してください。
+プロジェクト操作、トランスポートの追加操作、保存と履歴操作には、`project_snapshot` で取得した名前を `{"project_name":"プロジェクト名"}` の形で渡します。Undo／Redo は GUI での編集も含む共通履歴を操作し、対応する履歴が空なら `changed: false` を返します。保存の `save_requested: true` は操作の呼び出しを示します。初回保存ではダイアログが開くことがあります。ディスクへの保存は、必要に応じてプロジェクトファイルの更新や Bitwig の保存ログで確認してください。
+
+`project_manage` の `open` と `save_as` には絶対 `.bwproject` パスを渡します。Bitwig がプロジェクトフォルダーを作成する場合、応答の `path` はその中のファイルを指します。`requested` は Bitwig に処理を依頼したことを示します。開いたタブは `project_snapshot`、保存先はファイルの有無で確認できます。
 
 ### アレンジャー
 
 | ツール | できること |
 | --- | --- |
 | `arrangement_get_cue_markers` | キューマーカーの名前と開始拍を取得する。 |
-| `arrangement_get_audio_clips` | オーディオクリップの名前、開始・終了拍、フェード、素材パス、イベントのインデックスとストレッチ方式を取得する。トラックを指定して絞り込める。 |
+| `arrangement_edit_cue_marker` | キューマーカーを追加・移動・改名・削除する。既存マーカーは拍と名前で指定する。 |
+| `arrangement_get_audio_clips` | オーディオクリップの名前、開始・終了拍、フェード、素材パス、イベントのインデックス、ストレッチ方式、ストレッチマーカーを取得する。トラックを指定して絞り込める。 |
 | `arrangement_insert_audio_file` | 絶対パスの音声ファイルを指定トラック・開始拍に配置する。現在のプロジェクトテンポで長さを換算し、RAW モードで再生する。既存クリップと重なる配置は拒否する。 |
 | `arrangement_set_audio_clip_fades` | クリップのフェードイン／アウトを四分音符単位で設定する。0 で解除する。 |
 | `arrangement_crossfade_audio_clips` | 指定した左クリップの終端と、そこに隣接する右クリップの間で、Bitwig のクロスフェード操作を実行する。結果のフェード長は素材の余裕に依存する。 |
-| `arrangement_set_audio_event` | イベント単位で固定ゲインとストレッチ方式を設定する。固定ゲインを設定すると、そのイベントのゲインエンベロープを置き換える。 |
+| `arrangement_set_audio_event` | イベントの固定ゲイン、ストレッチ方式、ストレッチマーカー、移動、両端のトリム、分割を操作する。固定ゲインの指定はゲインエンベロープ全体を置き換える。 |
 | `arrangement_split_audio_clip` | 指定トラックのオーディオクリップを指定拍で分割する。既存の境界を指定すると `changed: false` を返す。 |
 | `arrangement_bounce_audio_in_place` | 範囲が完全に一致する単一クリップをプリ FX でバウンスし、その位置で差し替える。結果に新しい WAV のパスを返す。 |
 | `arrangement_get_note_clips` | MIDI クリップの一覧を取得し、指定クリップの元ノートを詳しく読む。ループの繰り返しは展開しない。 |
 | `arrangement_import_midi_notes` | 標準 MIDI ファイルからノートを読み込み、指定トラック・開始拍に新しいノートクリップを置く。条件を指定して既存クリップの差し替えもできる。 |
 | `arrangement_edit_midi_notes` | 指定したアレンジャー MIDI クリップで、ノートの追加・削除・変更、範囲指定のクオンタイズ・移調を行う。引数は[アレンジャーの MIDI ノート編集](#アレンジャーの-midi-ノート編集)を参照。 |
+| `arrangement_manage_clip` | 既存の MIDI／オーディオクリップを移動・複製・削除・改名・トリム・分割し、ループ範囲を設定する。 |
+| `arrangement_event_expression` | MIDI ノートのゲイン、パン、移調、ティンバー、プレッシャーと、オーディオイベントのゲインカーブのポイントを読む・置き換える。 |
+| `arrangement_export_midi` | プロジェクト全体、または指定したノートクリップを新規 MIDI ファイルに書き出す。 |
+| `arrangement_export_audio` | 指定拍範囲のマスターまたは Bitwig のステムを24ビット WAVで書き出す。 |
 | `arrangement_read_note_range` | 指定したトラックの小節範囲を読み、ノートを重ねて比較できるピアノロール画像と範囲情報を返す。 |
 
 アレンジャーの `start_beat`、`end_beat`、`split_beat` は、0起点の四分音符単位です。たとえば4/4の44小節目は172拍です。アレンジャーのトラック番号はグループ行を含む0起点の順序で、`arrangement_get_audio_clips` や `arrangement_get_note_clips` から確認できます。
 
 MIDI の挿入先はインストゥルメントまたはハイブリッドトラックです。絶対パスの `midi_path`、`track_index`、`start_beat` を指定します。PPQ の SMF 形式0・1に対応し、ノートの音程、位置、長さ、チャンネル、ベロシティを取り込みます。テンポ・拍子・CC は適用しません。既存クリップとの重複は通常拒否されます。`replace_clip_name` を指定すると、同じトラック・開始拍・名前のノートクリップ1つを差し替えられます。新しい MIDI が短い場合は元クリップの範囲を保持し、ほかのクリップと重なる場合は拒否します。
+
+ストレッチマーカーの `warp_markers` は `beat` と素材先頭からの `seconds` を含む配列です。取得した配列を編集してアンカーを含む全点を渡します。イベント移動・トリム・分割にはクリップ内容の先頭からの拍を指定します。左端のトリムは `event_trim_start_beat`、右端のトリムは短縮後の長さを `event_duration_beats` に渡します。エクスプレッションの `points` はイベント先頭からの拍と値で指定し、省略すると現在の点を返します。ゲインの単位は dB、移調は半音、その他はパーセントです。
+
+オーディオ書き出しでは `project_name`、`start_beat`、`end_beat` と絶対 `output_path` を指定します。`master` は新規 `.wav` パス、`stems` は新規ディレクトリのパスを受け付けます。MIDI 書き出しも新規 `.mid` パスを使用し、単一クリップの場合は `track_index` と `clip_index` を指定します。
 
 ### Clip Launcher
 
@@ -46,6 +65,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `list_scenes`、`get_clips_in_scene` | シーンを一覧し、指定シーンのクリップとスロットを調べる。 |
 | `scene_manage` | シーンの作成、挿入、改名、移動、複製、削除、起動を行う。 |
 | `create_launcher_clip`、`launch_launcher_clip` | 指定スロットに空のクリップを作る、またはクリップを起動する。 |
+| `launcher_clip_manage` | スロットを指定して録音・停止・移動・複製・削除・改名し、ループを設定する。移動・複製の対象先は空スロットを指定する。 |
 | `note_read`、`note_add`、`note_delete`、`note_update`、`note_set_velocities` | 選択中の Launcher クリップ、またはトラックとシーンで指定したスロットのノートを読み取り・編集する。 |
 | `arrangement_apply_launcher_scenes` | 複数の Launcher シーンにノートをまとめて書き込む。既定の `replace` は対象クリップを作り直し、`merge` は既存ノートを保持する。 |
 | `scene_analyze_harmony` | 1シーン内の複数クリップを同じ時間軸に並べたピアノロール画像と、シーン・ループ情報を返す。 |
@@ -55,10 +75,17 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | ツール | できること |
 | --- | --- |
 | `list_tracks`、`get_track_details` | トラックを一覧し、指定トラックの状態や構成を調べる。 |
+| `track_control` | 改名、移動、複製、削除、録音アーム、ミュート、ソロ、音量、パンを操作する。 |
+| `track_group` | 同じ親を持つメイントラックをグループにまとめる。 |
+| `track_routing_control` | センドを dB で指定し、アレンジャートラック同士のオーディオ入出力を設定する。 |
 | `create_track` | インストゥルメント、オーディオ、FX トラックを作る。 |
 | `instrument_search`、`instrument_load` | Bitwig のブラウザーでデバイス・プリセットを検索し、指定トラックに読み込む。 |
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
+| `device_manage` | バイパス・有効化、削除、並べ替え、MCP から参照するリモートコントロールのページ切り替えを行う。 |
+| `arrangement_track_automation` | トラックの音量・パン、またはメインチェーンの連続パラメーターを対象に、指定拍のポイント取得・追加・移動・削除とカーブ設定を行う。値は0〜1。 |
 | `automation_ramp_parameter` | リモートコントロール、トラック音量、パンを指定時間で変化させる。必要に応じてアレンジャーのオートメーション書き込みを有効にできる。 |
+
+アレンジャーオートメーションの `list_parameters` は `track_index` と `device_index` から利用できる連続パラメーターのパスを取得します。`list` は全点または `beat` に一致する点を返します。`update` には対象の `beat` と、変更する `new_beat`、`value`、`shape`（`linear`／`hold`）、`curvature` を渡します。最初のポイントを追加したとき、Bitwig が0拍に初期値を補う場合があります。
 
 ### Sliced Sampler
 
@@ -78,21 +105,11 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 
 ## 未実装 API
 
-以下の操作は、現在の Bitwig MCP では専用ツールや対応アクションがありません。対応済みの周辺操作は上の一覧を参照してください。
-
 | 工程 | 未対応の操作 |
 | --- | --- |
-| プロジェクト管理 | プロジェクトの新規作成、開く、切り替え、別名で保存 |
-| 録音 | 録音アーム、アレンジャー／Launcher への録音開始・停止、パンチイン／アウト |
-| トランスポートとキューマーカー | 指定小節・キューマーカーへ移動、アレンジャーループの範囲指定とオン／オフ、メトロノーム切り替え、キューマーカーの追加・移動・改名・削除 |
-| アレンジャーのクリップ編集 | 既存クリップの移動・複製・削除・改名・トリム、MIDI クリップの分割、クリップのループ範囲の編集 |
-| オーディオイベント編集 | ストレッチマーカーの追加・移動・削除、イベントの移動・分割・トリム、ゲインエンベロープのポイント編集 |
-| アレンジャー MIDI の詳細編集 | クリップ内の MIDI CC・ピッチベンドイベントの直接編集と、ノートエクスプレッションのカーブ編集は、公開 Controller API に該当する編集操作がないため未実装。ノートエクスプレッションの一部の値は公開 API で設定できるが、現在の MCP では未対応。詳しくは[公開 Controller API の範囲](#公開-controller-api-の範囲)を参照。 |
-| Clip Launcher | 個別クリップの停止・移動・複製・削除・改名、クリップのループ設定 |
-| トラックとミックス | トラックの改名・移動・複製・削除・グループ化、ミュート／ソロ、音量・パンの直接設定、センド量、入出力ルーティング |
-| デバイス管理 | デバイスのバイパス切り替え・削除・並べ替え、リモートコントロールのページ切り替え |
-| オートメーション | 指定拍のポイントの読み取り・追加・移動・削除、カーブ形状の編集 |
-| 書き出し | マスター／ステムのオーディオ書き出し、プロジェクトやクリップからの MIDI ファイル書き出し |
+| アレンジャー MIDI | クリップ内の生 MIDI CC・ピッチベンドイベントの直接編集。公開 Controller API に該当する操作がなく、同梱の内部 `Clip.setMidiEvents` も 6.2 Beta 3 では処理を行いません。 |
+| トラックとミックス | 物理オーディオポートや MIDI ポートを指定した入出力ルーティング。 |
+| オートメーション | 任意の外部プラグインや離散パラメーターへのポイント編集。 |
 
 ## アレンジャーの MIDI ノート編集
 
@@ -113,8 +130,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 Bitwig Studio 6.2 Beta 3 の同梱インターフェースで確認した範囲です。
 
 - **MIDI CC・ピッチベンド**は、ライブ MIDI の送信機能が公開されています。既存のアレンジャークリップ内の生 MIDI イベントを拍位置で列挙・追加・変更・削除する操作は、公開 Controller API に見当たらないため未実装です。
-- **ノートエクスプレッション**は、アレンジャーのカーソルクリップを通じて `NoteStep` のパン、ゲイン、ティンバー、プレッシャー、トランスポーズなどをノート単位の値として設定できます。これらの値の編集は MCP 側で未実装です。ノート内のエクスプレッションカーブを構成するポイントの読み書きは、公開 Controller API に該当する操作がないため未実装です。
-- Bitwig 同梱の内部プロジェクト API には `Clip.setMidiEvents` と `NoteExpression.setEvents` が存在します。これらは現在の `arrangement_edit_midi_notes` の対象外で、既存データの保持を含む編集動作は未検証です。
+- **ノートエクスプレッション**は、公開 API の `NoteStep` でノート単位のパン、ゲイン、ティンバー、プレッシャー、トランスポーズなどを設定できます。カーブのポイントの読み書きには内部プロジェクト API を使い、`arrangement_event_expression` で公開しています。
 
 Bitwig が案内する公開 API のドキュメントは、アプリ内の Dashboard → Help → Documentation から確認できます。[Bitwig ユーザーガイド](https://www.bitwig.com/userguide/latest/midi_controllers/)
 
@@ -134,5 +150,3 @@ JDK 21 を用意し、このディレクトリで実行します。
 ```
 
 成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **March7-code**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。
-
-アレンジャーの一部には Bitwig Studio 6.2 Beta 3 で確認した内部 API を使っています。Bitwig の更新後は検証用コピーで動作を確認してください。PNG を返す2ツールは `java.desktop` を必要とするため、同モジュールを含まない macOS 版 Bitwig の同梱 Java では利用できません。

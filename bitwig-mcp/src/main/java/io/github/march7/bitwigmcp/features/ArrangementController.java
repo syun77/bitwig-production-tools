@@ -2,6 +2,13 @@ package io.github.march7.bitwigmcp.features;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
 import io.github.march7.bitwigmcp.common.Logger;
+import io.github.march7.bitwigmcp.common.data.ArrangerExpressionRequest;
+import io.github.march7.bitwigmcp.common.data.TrackRoutingChange;
+import io.github.march7.bitwigmcp.common.data.TrackAutomation;
+import io.github.march7.bitwigmcp.common.data.ArrangerClipChange;
+import io.github.march7.bitwigmcp.common.data.MidiExportRequest;
+import io.github.march7.bitwigmcp.common.data.AudioExportRequest;
+import io.github.march7.bitwigmcp.common.data.CueMarkerChange;
 import io.github.march7.bitwigmcp.common.data.SamplerSliceRequest;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementAudioMaterial;
@@ -12,6 +19,8 @@ import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollImage;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollQuery;
 import io.github.march7.bitwigmcp.common.data.LauncherScenePianoRollQuery;
 
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -33,6 +42,46 @@ public class ArrangementController {
 
     public Map<String, Object> listArrangerAudio(Integer trackIndex) {
         return arrangementReader.listArrangerAudio(trackIndex);
+    }
+
+    public Map<String, Object> arrangerExpression(ArrangerExpressionRequest request) {
+        return arrangementReader.arrangerExpression(request);
+    }
+
+    public Map<String, Object> automation(TrackAutomation request) {
+        return arrangementReader.automation(request);
+    }
+
+    public Map<String, Object> groupTracks(List<Integer> indexes) {
+        return arrangementReader.groupTracks(indexes);
+    }
+
+    public Map<String, Object> changeTrackRouting(TrackRoutingChange request) {
+        return arrangementReader.changeTrackRouting(request);
+    }
+
+    public Map<String, Object> manageClip(ArrangerClipChange request) {
+        return arrangementReader.manageClip(request);
+    }
+
+    public Map<String, Object> exportAudio(AudioExportRequest request) {
+        return arrangementReader.exportAudio(request);
+    }
+
+    public Map<String, Object> exportMidi(MidiExportRequest request) {
+        return arrangementReader.exportMidi(request);
+    }
+
+    public Map<String, Object> manageProjectFile(String expected, String action, Path path) {
+        return arrangementReader.manageProjectFile(expected, action, path);
+    }
+
+    public double beatForBar(int bar) {
+        return arrangementReader.beatForBar(bar);
+    }
+
+    public Map<String, Object> editCueMarker(CueMarkerChange change) {
+        return arrangementReader.editCueMarker(change);
     }
 
     public Map<String, Object> listCueMarkers() {
