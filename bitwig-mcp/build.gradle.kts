@@ -22,8 +22,8 @@ repositories {
 
 dependencies {
     // Bitwig Extension API
-    compileOnly("com.bitwig:extension-api:19")
-    testImplementation("com.bitwig:extension-api:19")
+    compileOnly("com.bitwig:extension-api:26")
+    testImplementation("com.bitwig:extension-api:26")
 
     // MCP Java SDK
     // you can look up the documentation with tool context7

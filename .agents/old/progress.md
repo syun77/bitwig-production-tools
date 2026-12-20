@@ -371,3 +371,7 @@
 ### Bitwig MCP のグループ間トラック移動
 
 - 完了：track_control の move が別グループへの before／after と、グループ内末尾への inside を扱う。Bitwig 6.2 Beta 3 の検証用コピーで before／inside の移動、Undo、循環拒否を確認。JDK 21／SDK 19 で差分コンパイルし、修正版を導入。README を更新。
+
+### project_snapshot のグローバルスケール取得
+
+- 完了：Bitwig 6.2 で追加された公開 Controller API 26 の Transport.rootKey() と scale() を使用。project_snapshot.global_scale に root_note と scale_type を追加。SDK 26 に変更して差分コンパイルし、Bitwig Studio 6.2 Beta 3 の検証用プロジェクトで C / Major を読み戻した。修正版を導入し、README に最低 API バージョンと返却形式を記載。

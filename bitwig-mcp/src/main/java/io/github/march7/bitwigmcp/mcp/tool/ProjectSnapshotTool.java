@@ -34,7 +34,7 @@ public final class ProjectSnapshotTool {
             }""";
         var tool = McpSchema.Tool.builder()
             .name(TOOL_NAME)
-            .description("Read a project snapshot with MCP version, project and audio-engine state, transport, project parameters, and the current user-selected track/device. Does not change selection.")
+            .description("Read a project snapshot with MCP version, project and audio-engine state, transport, global scale, project parameters, and the current user-selected track/device. Does not change selection.")
             .inputSchema(io.github.march7.bitwigmcp.mcp.McpJson.MAPPER, schema)
             .build();
 
@@ -49,6 +49,8 @@ public final class ProjectSnapshotTool {
                 catch (Exception e) { response.put("audio_engine_active", false); partialFailures.add("audio_engine_active: " + e.getMessage()); }
                 try { response.put("transport", facade.getTransportStatus()); }
                 catch (Exception e) { response.put("transport", Map.of("error", "Transport snapshot unavailable")); partialFailures.add("transport: " + e.getMessage()); }
+                try { response.put("global_scale", facade.getGlobalScale()); }
+                catch (Exception e) { response.put("global_scale", null); partialFailures.add("global_scale: " + e.getMessage()); }
                 try { response.put("project_parameters", parameters(facade.getProjectParameters())); }
                 catch (Exception e) { response.put("project_parameters", List.of()); partialFailures.add("project_parameters: " + e.getMessage()); }
                 try { response.put("selected_track", facade.getSelectedTrackInfo()); }

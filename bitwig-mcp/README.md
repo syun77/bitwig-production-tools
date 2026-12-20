@@ -4,7 +4,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 ## 対応バージョン
 
-このリポジトリの Bitwig MCP は **Bitwig Studio 6.2 Beta 3（macOS）** で動作確認済みです。Bitwig Studio 6.1、その他のバージョン、Windows・Linux での互換性は未検証です。
+このリポジトリの Bitwig MCP は **Bitwig Studio 6.2 Beta 3（macOS）** で動作確認済みです。拡張には Controller API 26 以降が必要です。他のバージョンおよび Windows・Linux での互換性は未検証です。
 
 アレンジャーの一部と Sliced Sampler の編集には Bitwig の内部 API を使います。Bitwig Studio の更新後は検証用プロジェクトで動作を確認してください。PNG を返す2ツールは `java.desktop` を必要とするため、同モジュールを含まない macOS 版 Bitwig の同梱 Java では利用できません。
 
@@ -23,6 +23,8 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 | `transport_start`、`transport_stop` | 再生を開始・停止する。 |
 | `transport_control` | 拍・小節・キューマーカーへの移動、ループ範囲と有効化、メトロノーム、パンチイン／アウト、アレンジャー録音を操作する。 |
 | `transport_set_tempo`、`transport_set_time_signature` | BPM と拍子を設定する。 |
+
+`project_snapshot` の `global_scale` には Bitwig が表示する現在の `root_note` と `scale_type` が入ります。検証用プロジェクトでの値は `{"root_note":"C","scale_type":"Major"}` でした。プロジェクトを開いていない場合や、値の取得前は `null` を返します。
 
 プロジェクト操作、トランスポートの追加操作、保存と履歴操作には、`project_snapshot` で取得した名前を `{"project_name":"プロジェクト名"}` の形で渡します。Undo／Redo は GUI での編集も含む共通履歴を操作し、対応する履歴が空なら `changed: false` を返します。保存の `save_requested: true` は操作の呼び出しを示します。初回保存ではダイアログが開くことがあります。ディスクへの保存は、必要に応じてプロジェクトファイルの更新や Bitwig の保存ログで確認してください。
 

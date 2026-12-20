@@ -46,7 +46,7 @@ public class BitwigMcpExtensionDefinition extends ControllerExtensionDefinition 
 
     @Override
     public int getRequiredAPIVersion() {
-        return 19;
+        return 26;
     }
 
     @Override

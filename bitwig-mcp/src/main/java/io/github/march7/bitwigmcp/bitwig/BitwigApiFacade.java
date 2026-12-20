@@ -78,6 +78,8 @@ public class BitwigApiFacade {
 
     private final ControllerHost host;
     private final Transport transport;
+    private final StringValue globalRootKey;
+    private final StringValue globalScale;
     private final Application application;
     private final Logger logger;
     private final CursorDevice cursorDevice;
@@ -120,6 +122,8 @@ public class BitwigApiFacade {
         application.canRedo().markInterested();
         this.project = host.getProject();
         this.logger = logger;
+        this.globalRootKey = observeTransportParameter(transport.rootKey());
+        this.globalScale = observeTransportParameter(transport.scale());
 
         // Mark transport properties as interested for status queries
         transport.isPlaying().markInterested();
@@ -3751,6 +3755,25 @@ public class BitwigApiFacade {
      *
      * @return A map containing transport status data
      */
+    private static StringValue observeTransportParameter(Parameter parameter) {
+        parameter.markInterested();
+        var display = parameter.displayedValue();
+        display.markInterested();
+        return display;
+    }
+
+    public Map<String, String> getGlobalScale() {
+        if (Constants.DEFAULT_PROJECT_NAME.equals(getProjectName())) {
+            return null;
+        }
+        String root = globalRootKey.get();
+        String scale = globalScale.get();
+        if (root == null || root.isBlank() || scale == null || scale.isBlank()) {
+            return null;
+        }
+        return Map.of("root_note", root, "scale_type", scale);
+    }
+
     public java.util.Map<String, Object> getTransportStatus() {
         logger.info("BitwigApiFacade: Getting transport status");
         java.util.Map<String, Object> transportMap = new java.util.LinkedHashMap<>();
