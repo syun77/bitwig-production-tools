@@ -93,13 +93,13 @@ public final class UtilityDeviceTool {
 
     public static McpServerFeatures.SyncToolSpecification utility(BitwigApiFacade api, StructuredLogger logger) {
         String operation = "utility_device";
-        return tool(operation, "Insert Bitwig Tool or Tuner at the end of a track's device chain, or read a Tuner's live pitch.", """
+        return tool(operation, "Insert Bitwig Tool, Tuner, or Sampler at the end of a track's device chain, or read a Tuner's live pitch.", """
             {"type":"object","additionalProperties":false,"properties":{
               "action":{"type":"string","enum":["insert","read_tuner"]},
               "track_index":{"type":"integer","minimum":0},
               "device_index":{"type":"integer","minimum":0},
               "project_name":{"type":"string","minLength":1},
-              "utility":{"type":"string","enum":["tool","tuner"]}
+              "utility":{"type":"string","enum":["tool","tuner","sampler"]}
             },"required":["action","track_index"]}
             """, args -> {
                 int track = index(args, "track_index", operation);
@@ -109,7 +109,7 @@ public final class UtilityDeviceTool {
                         fields(args, operation, "action", "track_index", "project_name", "utility");
                         String name = validateRequiredString(args, "project_name", operation);
                         String utility = validateRequiredString(args, "utility", operation);
-                        if (!Set.of("tool", "tuner").contains(utility)) throw invalid(operation, "Choose tool or tuner");
+                        if (!Set.of("tool", "tuner", "sampler").contains(utility)) throw invalid(operation, "Choose tool, tuner, or sampler");
                         yield api.insertUtility(name, track, utility, operation);
                     }
                     case "read_tuner" -> {

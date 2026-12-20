@@ -6,6 +6,7 @@ import io.github.march7.bitwigmcp.common.Logger;
 import io.github.march7.bitwigmcp.common.data.AutomationRampResult;
 import io.github.march7.bitwigmcp.common.data.ClipSliceInfo;
 import io.github.march7.bitwigmcp.common.data.DrumMachineRequest;
+import io.github.march7.bitwigmcp.common.data.LauncherNoteModulation;
 import io.github.march7.bitwigmcp.common.data.NoteBatchMutationResult;
 import io.github.march7.bitwigmcp.common.data.NoteClipTarget;
 import io.github.march7.bitwigmcp.common.data.NoteInfo;
@@ -98,6 +99,7 @@ public class BitwigApiFacade {
     private final BitwigDrumPads targetedDrumPads;
     private final TunerOutput targetedTunerOutput;
     private static final UUID TUNER_ID = UUID.fromString("e0ec7fdd-8b04-468b-8ebe-d320495957dc");
+    private static final UUID SAMPLER_ID = UUID.fromString("468bc14b-b2e7-45a1-9666-e83117fe404e");
     private static final UUID TOOL_ID = UUID.fromString("e67b9c56-838d-4fba-8e3e-ae4e02cccbcb");
     private final CursorTrack browserCursorTrack;
     private final RemoteControlsPage projectParameterBank;
@@ -254,6 +256,8 @@ public class BitwigApiFacade {
             parameter.displayedValue().markInterested();
         }
 
+        targetedDeviceCursor.hasResource().markInterested();
+        targetedDeviceCursor.sampleName().markInterested();
         targetedDeviceCursor.exists().markInterested();
         targetedDeviceCursor.name().markInterested();
         targetedDeviceCursor.position().markInterested();
@@ -349,6 +353,10 @@ public class BitwigApiFacade {
                 // Some tracks may not have send banks (e.g., master track)
             }
 
+            track.isLauncherActive().markInterested();
+            track.isQueuedForReturnToArrangement().markInterested();
+            track.launcherClipProgress().markInterested();
+            track.launcherClipLoopCount().markInterested();
             ClipLauncherSlotBank trackSlots = track.clipLauncherSlotBank();
             for (int slotIndex = 0; slotIndex < trackSlots.getSizeOfBank(); slotIndex++) {
                 ClipLauncherSlot slot = trackSlots.getItemAt(slotIndex);
@@ -3605,6 +3613,77 @@ public class BitwigApiFacade {
         }
     }
 
+    public synchronized Map<String, Object> launcherNoteModulation(LauncherNoteModulation request, String operation) {
+        ResolvedLauncherClip resolved = resolveLauncherClip(request.target(), operation);
+        Parameter destination;
+        if (request.deviceIndex() == null) {
+            destination = request.parameter().equals("volume") ? resolved.track().volume() : resolved.track().pan();
+        } else {
+            ResolvedDevice target = resolveDevice(resolved.trackIndex(), null, request.deviceIndex(), null, operation);
+            destination = runOnTargetedDevice(target.track(), target.device(), operation, () -> {
+                RemoteControl remote = targetedDeviceParameterBank.getParameter(request.remoteIndex());
+                if (!remote.exists().get()) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "The device remote control does not exist");
+                }
+                return remote;
+            });
+        }
+        int step = request.step();
+        int pageStart = step / Constants.NOTE_GRID_WIDTH * Constants.NOTE_GRID_WIDTH;
+        NoteRange range = new NoteRange(pageStart, Constants.NOTE_GRID_WIDTH, 0, Constants.NOTE_GRID_HEIGHT, request.channel());
+        return runOnTargetedLauncherClip(resolved, operation, range, request.stepSize(), clip -> {
+            NoteStep note = requireNoteOn(clip.getStep(request.channel(), step - pageStart, request.pitch()),
+                operation, step, request.pitch());
+            double current = note.modulation(destination);
+            if (request.amount() != null) {
+                requireActiveProject(request.projectName(), operation);
+                note.setModulation(destination, request.amount());
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("track_index", resolved.trackIndex());
+            result.put("scene_index", resolved.sceneIndex());
+            result.put("step", step);
+            result.put("channel", request.channel());
+            result.put("midi_note", request.pitch());
+            result.put("parameter", request.parameter());
+            if (request.deviceIndex() != null) {
+                result.put("device_index", request.deviceIndex());
+                result.put("remote_index", request.remoteIndex());
+            }
+            result.put("amount", current);
+            result.put("requested", request.amount() != null);
+            return result;
+        });
+    }
+
+    public Map<String, Object> launcherPlayback(int trackIndex, String projectName, String operation) {
+        return onActiveProject(projectName == null ? getProjectName() : projectName, operation, name -> {
+            Track track = resolveTrack(trackIndex, null, null, operation).track();
+            if (projectName != null) {
+                track.returnToArrangement();
+                return Map.of("track_index", trackIndex, "requested", true);
+            }
+            ClipLauncherSlotBank slots = track.clipLauncherSlotBank();
+            List<Map<String, Object>> activeSlots = new ArrayList<>();
+            for (int index = 0; index < slots.getSizeOfBank(); index++) {
+                ClipLauncherSlot slot = slots.getItemAt(index);
+                boolean playing = slot.isPlaying().get();
+                boolean queued = slot.isPlaybackQueued().get();
+                boolean recording = slot.isRecording().get();
+                boolean recordingQueued = slot.isRecordingQueued().get();
+                boolean stopQueued = slot.isStopQueued().get();
+                if (playing || queued || recording || recordingQueued || stopQueued) {
+                    activeSlots.add(Map.of("scene_index", index, "name", slot.name().get(), "playing", playing,
+                        "playback_queued", queued, "recording", recording, "recording_queued", recordingQueued,
+                        "stop_queued", stopQueued));
+                }
+            }
+            return Map.of("track_index", trackIndex, "launcher_active", track.isLauncherActive().get(),
+                "return_to_arrangement_queued", track.isQueuedForReturnToArrangement().get(), "slots", activeSlots,
+                "clip_progress", track.launcherClipProgress().get(), "loop_count", track.launcherClipLoopCount().get());
+        });
+    }
+
     public Map<String, Object> drumMachine(DrumMachineRequest request) {
         String operation = DrumMachineRequest.OPERATION;
         if (request.action() instanceof DrumMachineRequest.Insert) {
@@ -3657,7 +3736,13 @@ public class BitwigApiFacade {
     public Map<String, Object> insertUtility(String project, int trackIndex, String utility, String operation) {
         return onActiveProject(project, operation, name -> {
             Track track = resolveTrack(trackIndex, null, null, operation).track();
-            track.endOfDeviceChainInsertionPoint().insertBitwigDevice(utility.equals("tool") ? TOOL_ID : TUNER_ID);
+            UUID id = switch (utility) {
+                case "tool" -> TOOL_ID;
+                case "tuner" -> TUNER_ID;
+                case "sampler" -> SAMPLER_ID;
+                default -> throw unsupportedObjectAction(operation);
+            };
+            track.endOfDeviceChainInsertionPoint().insertBitwigDevice(id);
             return Map.of("track_index", trackIndex, "utility", utility, "requested", true);
         });
     }
@@ -3731,6 +3816,24 @@ public class BitwigApiFacade {
 
     public Map<String, Object> manageDevice(ProjectObjectChange request) {
         String operation = ProjectObjectChange.DEVICE;
+        if (request.action() instanceof DeviceResource resource) {
+            ResolvedDevice target = resolveDevice(request.trackIndex(), null, resource.deviceIndex(), null, operation);
+            return runOnTargetedDevice(target.track(), target.device(), operation, () -> {
+                String name = requireActiveProject(request.projectName(), operation);
+                boolean supportsResource = targetedDeviceCursor.hasResource().get();
+                if (resource.path() == null) {
+                    return Map.of("project_name", name, "track_index", request.trackIndex(), "device_index",
+                        resource.deviceIndex(), "has_resource_slot", supportsResource,
+                        "sample_name", targetedDeviceCursor.sampleName().get());
+                }
+                if (!supportsResource) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "The target device has no resource slot");
+                }
+                targetedDeviceCursor.resourceInsertionPoint().insertFile(resource.path());
+                return Map.of("project_name", name, "track_index", request.trackIndex(),
+                    "device_index", resource.deviceIndex(), "requested", true);
+            });
+        }
         if (request.action() instanceof DevicePage page) {
             requireActiveProject(request.projectName(), operation);
             ResolvedDevice resolved = resolveDevice(request.trackIndex(), null, page.deviceIndex(), null, operation);
@@ -3770,6 +3873,10 @@ public class BitwigApiFacade {
 
     public Map<String, Object> manageLauncherClip(ProjectObjectChange request) {
         String operation = ProjectObjectChange.LAUNCHER;
+        if (request.action() instanceof LauncherQuantize quantize) {
+            return changeLauncherProperties(request, quantize.sceneIndex(),
+                clip -> clip.quantize(quantize.amount(), quantize.gridBeats()));
+        }
         if (request.action() instanceof LauncherRename rename) {
             return changeLauncherProperties(request, rename.sceneIndex(), clip -> clip.setName(rename.name()));
         }
@@ -3802,6 +3909,13 @@ public class BitwigApiFacade {
             if (request.action() instanceof LauncherAction change) {
                 ResolvedLauncherClip target = workflowSlot(request.trackIndex(), change.sceneIndex());
                 switch (change.command()) {
+                    case "duplicate_content", "clear_steps" -> {
+                        if (!target.slot().hasContent().get()) {
+                            throw new BitwigApiException(ErrorCode.CLIP_NOT_FOUND, operation, "Launcher slot is empty");
+                        }
+                        if (change.command().equals("duplicate_content")) target.slot().duplicateContent();
+                        else target.slot().clearSteps();
+                    }
                     case "record" -> {
                         if (target.slot().hasContent().get()) {
                             throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,

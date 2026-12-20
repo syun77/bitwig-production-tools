@@ -38,6 +38,7 @@ import io.github.march7.bitwigmcp.mcp.tool.ListScenesTool;
 import io.github.march7.bitwigmcp.mcp.tool.GetClipsInSceneTool;
 import io.github.march7.bitwigmcp.mcp.tool.MidiExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.AudioExportTool;
+import io.github.march7.bitwigmcp.mcp.tool.NoteEventModulationTool;
 import io.github.march7.bitwigmcp.mcp.tool.NoteTool;
 import io.github.march7.bitwigmcp.mcp.tool.CreationTool;
 import io.github.march7.bitwigmcp.mcp.tool.SamplerSliceTool;
@@ -175,6 +176,8 @@ public class McpServerManager {
                 .logging()
                 .build())
             .tools(
+                NoteEventModulationTool.specification(bitwigApiFacade, structuredLogger),
+                TransportControlTool.launcherPlayback(bitwigApiFacade, structuredLogger),
                 TransportControlTool.transport(bitwigApiFacade, arrangementController, structuredLogger),
                 TransportControlTool.markers(arrangementController, structuredLogger),
                 TransportControlTool.globalScale(bitwigApiFacade, structuredLogger),

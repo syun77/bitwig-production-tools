@@ -5,6 +5,7 @@ import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,8 +33,11 @@ final class BitwigAutomationClips {
                 });
             }
             List<Map<String, Object>> clips = new ArrayList<>();
+            Map<Object, Integer> contentRefs = new IdentityHashMap<>();
             for (Object clip : lane.clips()) {
-                clips.add(lane.snapshot(clip));
+                Object content = invoke(clip, "xcC");
+                int ref = contentRefs.computeIfAbsent(content, ignored -> contentRefs.size());
+                clips.add(lane.snapshot(clip, content, ref));
             }
             return Map.of("track_index", request.trackIndex(), "parameter", request.parameter(), "clips", clips);
         });
@@ -53,8 +57,7 @@ final class BitwigAutomationClips {
             return doubleValue(loader.loadClass("YO").getMethod("gfE", double.class).invoke(null, input));
         }
 
-        private Map<String, Object> snapshot(Object clip) throws ReflectiveOperationException {
-            Object content = invoke(clip, "xcC");
+        private Map<String, Object> snapshot(Object clip, Object content, int ref) throws ReflectiveOperationException {
             Object curve = invoke(content, "SoY");
             Object lane = invoke(atom, "xgN");
             List<Map<String, Object>> points = new ArrayList<>();
@@ -65,7 +68,7 @@ final class BitwigAutomationClips {
                     "curvature", invoke(point, "ep_")));
             }
             return Map.of("start_beat", invoke(clip, "jRZ"), "duration_beats", invoke(clip, "zXc"),
-                "name", java.util.Objects.toString(invoke(wrap(clip), "getTitle"), ""), "points", points);
+                "content_ref", ref, "name", java.util.Objects.toString(invoke(wrap(clip), "getTitle"), ""), "points", points);
         }
 
         private Object wrap(Object clip) throws ReflectiveOperationException {
@@ -87,11 +90,7 @@ final class BitwigAutomationClips {
             if (request.action().equals("create")) {
                 double duration = beat(start + request.duration()) - start;
                 if (duration <= 0) throw invalid("Clip duration is below Bitwig's time resolution");
-                for (Object clip : all) {
-                    if (start < doubleValue(invoke(clip, "ACo")) && start + duration > doubleValue(invoke(clip, "jRZ"))) {
-                        throw invalid("The destination overlaps an automation clip");
-                    }
-                }
+                requireNoClipOverlap(all, start, duration);
                 validatePoints(request, duration);
                 boolean newLane = lane == null;
                 if (newLane) {
@@ -117,6 +116,30 @@ final class BitwigAutomationClips {
             if (found == null) {
                 throw new BitwigApiException(ErrorCode.CLIP_NOT_FOUND, OPERATION, "No automation clip starts at start_beat");
             }
+            if (request.action().equals("alias")) {
+                double target = beat(request.targetBeat());
+                double duration = doubleValue(invoke(found, "zXc"));
+                if (target + duration > 1e7) throw invalid("The destination is beyond the supported beat range");
+                requireNoClipOverlap(all, target, duration);
+                Object model = invoke(lane, "eGv");
+                for (Object point : asList(invoke(model, "MFM"))) {
+                    double position = doubleValue(invoke(point, "jRZ"));
+                    if (position >= target && position < target + duration) {
+                        throw invalid("The destination contains loose automation points");
+                    }
+                }
+                Object copy = invoke(found, "clone");
+                invoke(wrap(copy), "setTime", new Class<?>[]{double.class}, target);
+                if (invoke(found, "xcC") != invoke(copy, "xcC")) {
+                    throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, OPERATION, "Bitwig did not share the source pattern");
+                }
+                invoke(model, "gDu", new Class<?>[]{loader.loadClass("yse")}, copy);
+                return;
+            }
+            if (request.action().equals("make_unique")) {
+                invoke(found, "FRo");
+                return;
+            }
             if (request.action().equals("delete")) {
                 invoke(invoke(lane, "eGv"), "EsT", new Class<?>[]{loader.loadClass("yse")}, found);
                 return;
@@ -125,6 +148,15 @@ final class BitwigAutomationClips {
             // Replacement is expressed in pattern-relative time and may span that whole pattern.
             validatePoints(request, Double.POSITIVE_INFINITY);
             writePoints(found, lane, request);
+        }
+
+        private void requireNoClipOverlap(List<?> clips, double start, double duration)
+                throws ReflectiveOperationException {
+            for (Object clip : clips) {
+                if (start < doubleValue(invoke(clip, "ACo")) && start + duration > doubleValue(invoke(clip, "jRZ"))) {
+                    throw invalid("The destination overlaps an automation clip");
+                }
+            }
         }
 
         private void validatePoints(AutomationClipRequest request, double limit) throws ReflectiveOperationException {

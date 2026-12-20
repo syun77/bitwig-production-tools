@@ -411,3 +411,14 @@
 ## Drum Machine API（完了）
 - Bitwig 標準 Drum Machine の `drum_machine` を追加。トラック末尾への挿入、MIDIノート単位の一覧、空パッドへのサンプル／内蔵デバイスの挿入、名前・ミュート・ソロ・有効化・音量・パンに対応。SDK 26 で差分ビルドし最終拡張を導入。
 - Bitwig 6.2 Beta 3 の MCP-Drum-Verify で全66ツール、ノート36のSampler、ノート0・127のPolymer、全設定の読み戻し、空パッド・既存パッドの上書き・プロジェクト名不一致の拒否、各挿入・パッド名変更の Undo を確認。公開パッド削除が反映されなかったため内部経路を試したが、試験時にオーディオエンジンが異常終了した。削除は最終実装から除外し、再起動後に残りの操作を再検証した。
+
+## Bitwig 6.0／6.1／6.2 の追加機能（完了）
+- 6.0のアレンジャーオートメーションクリップに同じレーンの alias と make_unique、レスポンス内の content_ref を追加。共有点の編集、独立化、Undoを確認。
+- 6.1のSamplerワークフロー向けに utility_device からのSampler挿入を追加。既存のSliced Sampler編集とTunerは対応済み。
+- 6.2のController API 26 を使い、device_manage の素材ステータス・読み込み、launcher_clip_manage のグリッド指定クオンタイズ・内容倍化・ノート消去、launcher_playback の状態確認・アレンジャーへの復帰を追加。
+- Bitwig Studio 6.2 Beta 3 の検証用コピーで合成WAV読み込みと素材名、0.25拍のノートを1拍グリッドの0拍へ移動、倍化後の0拍／4拍、ノート消去、各Undo、Launcherからアレンジャーへの復帰を確認。SDK 26で差分ビルドし最終拡張を導入。対応範囲と残る機能はREADMEを参照。
+
+## Bitwig 6.2 ステム分離・ARA・Event Modulators・Launcher進捗（完了）
+- `launcher_playback.status` にトラック単位の `clip_progress` と `loop_count` を追加。Controller API 26 のベータ機能を拡張定義で有効化した。
+- `launcher_note_event_modulation` を追加。公開 `NoteStep` を用いて同じトラックの音量・パン・デバイスリモートへの変調量を読み書きする。ステム分離と ARA 編集用の公開メソッドは確認できず、既存の関連APIとの差をREADMEに記載した。
+- Bitwig Studio 6.2 Beta 3 の MCP-Discrete-Fixture で68ツール、クリップの進捗変化・2周目での周回数1・アレンジャー復帰でのリセットを確認。パン−0.42、音量0.30、Tool の Pan リモート0.45の読み戻し、音量・デバイスリモート編集のUndoを確認。検証用のノート・クリップ・デバイスはUndoで取り除いた。SDK 26 の差分ビルドを導入済み。

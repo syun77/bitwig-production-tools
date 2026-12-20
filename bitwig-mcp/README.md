@@ -10,7 +10,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全66ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開する全68ツールです。
 
 ### プロジェクトとトランスポート
 
@@ -76,12 +76,22 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `scene_manage` | シーンの作成、挿入、改名、移動、複製、削除、起動を行う。 |
 | `create_launcher_clip`、`launch_launcher_clip` | 指定スロットに空のクリップを作る、またはクリップを起動する。 |
 | `launcher_clip_alias` | 同じトラックの既存の空スロットへエイリアスを作成し、または選択したクリップを独立化する。 |
+| `launcher_playback` | トラックのLauncher再生・キュー状態、クリップ進捗率、ループ周回数を取得し、アレンジャーへ再生を戻す。 |
+| `launcher_note_event_modulation` | Launcher の1ノートから同一トラックの音量・パンまたはデバイスリモートへの Event Modulation 量を取得・設定する。 |
 | `launcher_clip_manage` | スロットを指定して録音・停止・移動・複製・削除・改名し、ループを設定する。移動・複製の対象先は空スロットを指定する。 |
 | `note_read`、`note_add`、`note_delete`、`note_update`、`note_set_velocities` | 選択中の Launcher クリップ、またはトラックとシーンで指定したスロットのノートを読み取り・編集する。 |
 | `arrangement_apply_launcher_scenes` | 複数の Launcher シーンにノートをまとめて書き込む。既定の `replace` は対象クリップを作り直し、`merge` は既存ノートを保持する。 |
 | `scene_analyze_harmony` | 1シーン内の複数クリップを同じ時間軸に並べたピアノロール画像と、シーン・ループ情報を返す。 |
 
-`launcher_clip_alias` は0起点のアレンジャー `track_index` と元の `scene_index` を受け付けます。作成時は `action: "alias"` と `target_scene_index` を、独立化には `action: "make_unique"` を指定します。Arranger と Launcher をまたぐエイリアス作成、Launcher の別トラックへの作成、オートメーションクリップ、既存の重複パターンの統合は未対応です。
+`launcher_clip_alias` は0起点のアレンジャー `track_index` と元の `scene_index` を受け付けます。作成時は `action: "alias"` と `target_scene_index` を、独立化には `action: "make_unique"` を指定します。Arranger と Launcher をまたぐエイリアス作成、Launcher の別トラックへの作成、Launcher のオートメーションクリップ、既存の重複パターンの統合は未対応です。
+
+`launcher_playback` の `status` は `list_tracks` の `track_index` を指定します。Launcher が再生を担当しているか、復帰がキューに入っているか、どのスロットが再生中・録音中・キュー中かを返します。`return_to_arrangement` を実行する場合は `project_name` も指定します。
+
+`status` の `clip_progress` は Bitwig が返す0〜1の再生位置（1/64刻み）、`loop_count` は完了した周回数です。最初の周回は0、次は1で、アレンジャーへ戻ると両方が0になります。トラック単位の値です。Bitwig 6.2 Beta 3 では、この2項目は Controller API 26 のベータ機能の有効化が必要です。
+
+`launcher_note_event_modulation` は `track_index`、`scene_index`、`step`、`midi_note`、`parameter` で指定します。`step` は0起点で、`step_size_beats` の既定は0.25拍、`channel` の既定は0です。`parameter` は `volume`、`pan`、`device_remote` のいずれかです。リモートの場合は対象トラック内の `device_index` と現在のMCPページの `remote_index`（0〜7）も指定します。書き込み時は `project_name` と `amount`（−1〜1）を渡します。書き込み応答の `amount` は変更前の値で、変更後は `amount` を省いた呼び出しで確認できます。
+
+`launcher_clip_manage` の `duplicate_content` は同じクリップ内で内容を倍化し、`clear_steps` はクリップを保持してノートを消去します。`quantize` は `grid_beats` と任意の `amount`（0より大きく1以下、既定1）でノートをクオンタイズします。いずれも既存の `scene_index` を指定します。
 
 ### トラック、デバイス、オートメーション
 
@@ -95,14 +105,14 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `instrument_search`、`instrument_load` | Bitwig のブラウザーでデバイス・プリセットを検索し、指定トラックに読み込む。 |
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
 | `drum_machine` | Bitwig 標準 Drum Machine の挿入、パッドの一覧・設定、空パッドへのサンプル／内蔵デバイスの読み込み。 |
-| `utility_device` | トラックのチェーン末尾へ Tool／Tuner を挿入し、Tuner の検出音名・周波数・セント偏差・信頼度を読み取る。 |
+| `utility_device` | トラックのチェーン末尾へ Tool／Tuner／Sampler を挿入し、Tuner の検出音名・周波数・セント偏差・信頼度を読み取る。 |
 | `device_modulators` | デバイスにモジュレーターを挿入し、モジュレーション出力の名前・値・マッピング有無を一覧取得する。 |
 | `arrangement_device_modulators` | アレンジャーのメインチェーンにあるデバイスのモジュレーター本体を一覧取得・削除する。 |
 | `plugin_parameters` | 外部プラグインの公開パラメーターを一覧取得し、パスで個別の取得と設定を行う。リモートコントロールへの割り当ては不要。 |
 | `track_send_midi` | 指定トラックの既存経路へライブ MIDI 1.0 チャンネルメッセージを1件送る。 |
 | `device_manage` | バイパス・有効化、削除、並べ替え、MCP から参照するリモートコントロールのページ切り替えを行う。 |
 | `arrangement_track_automation` | トラックの音量・パン・ミュート、またはメインチェーンで列挙できるパラメーターを対象に、指定拍のポイント取得・追加・移動・削除とカーブ設定を行う。値は0〜1。 |
-| `arrangement_automation_clip` | アレンジャーのトラック音量・パンのオートメーションクリップを一覧取得・作成・削除し、クリップ内のポイントを一括で差し替える。 |
+| `arrangement_automation_clip` | アレンジャーのトラック音量・パンのオートメーションクリップを一覧取得・作成・削除し、クリップ内のポイントを一括で差し替え、同じレーンでエイリアス作成・独立化を行う。 |
 | `automation_ramp_parameter` | リモートコントロール、トラック音量、パンを指定時間で変化させる。必要に応じてアレンジャーのオートメーション書き込みを有効にできる。 |
 
 `track_control` の `move` では `anchor_track_index` に基準トラックを指定します。`before`／`after` は基準トラックと同じ親の直前／直後、`inside` は基準グループ内の末尾へ移動します。移動後はアレンジャーのトラック番号を取得し直してください。
@@ -113,7 +123,9 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 
 `track_send_midi` は `project_name` と `list_tracks` の `track_index` を指定し、`status` にチャンネル込みのステータスバイト（128〜239）、`data1` と `data2` に0〜127を渡します。プログラムチェンジとチャンネルプレッシャーでは `data2` を省略します。外部機器へ送る場合は、あらかじめ Bitwig 側で HW Instrument などの経路を設定します。応答の `requested` は Bitwig への送信要求を示します。
 
-`utility_device` の `insert` には `project_name`、`track_index`、`utility`（`tool`／`tuner`）を渡します。Tool の Gain、Pan、Width などは既存の `get_device_details` と `device_set_remote_controls` で扱えます。`read_tuner` には `track_index` と Tuner の `device_index` を渡します。検出時は `pitch_hz`、`pitch_semitones`、`note`、`error_cents`、`confidence` を返します。無信号時は `detected: false` です。
+`utility_device` の `insert` には `project_name`、`track_index`、`utility`（`tool`／`tuner`／`sampler`）を渡します。Tool の Gain、Pan、Width などは既存の `get_device_details` と `device_set_remote_controls` で扱えます。`read_tuner` には `track_index` と Tuner の `device_index` を渡します。検出時は `pitch_hz`、`pitch_semitones`、`note`、`error_cents`、`confidence` を返します。無信号時は `detected: false` です。
+
+`device_manage` の `resource_status` は素材スロットの有無と、Bitwig が公開する `sample_name` を返します。`load_resource` は `resource_path` に対象デバイスが対応する素材ファイルの絶対パスを渡します。Sampler は `utility_device` で挿入してからファイルを読み込めます。素材の種類と置換動作は対象デバイスに従います。
 
 `drum_machine` は `list_tracks` の `track_index` を使います。`insert` でトラックのチェーン末尾に Bitwig 標準 Drum Machine を追加します。以降は `get_device_details` で取得したメインチェーンの `device_index` を指定します。編集時は `project_name` が必要です。
 
@@ -126,6 +138,8 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 `arrangement_device_modulators` の `list` は `mseg_curve` と同じアレンジャーの `track_index` と `device_index` を使用します。グループを含む場合は `list_tracks` と番号が異なることがあります。`delete` には `project_name` と一覧から取得した `modulator_index` を渡します。`source_index` は出力の番号、`modulator_index` はモジュレーター本体の番号です。
 
 `arrangement_automation_clip` は `track_index` と `parameter`（`volume`／`pan`）でレーンを指定します。`list` は名前・開始拍・長さ・パターン内の全ポイントを返します。`create` に `start_beat`、`duration_beats`、`points` と任意の `name` を渡します。`replace_points` と `delete` は `start_beat` で既存クリップを指定し、差し替え時は新しい全 `points` を渡します。開始拍はアレンジャー上の0起点、ポイントの `beat` はクリップパターン内の0起点です。ポイントは昇順で、`value` は0〜1、`shape` は `linear`／`hold`、`curvature` は−1〜1です。作成先にクリップや独立ポイントがある場合はエラーになります。Bitwig がクリップの端に独立ポイントを補う場合があります。共有パターンのポイントを差し替えると、そのパターンを共有するクリップに反映されます。
+
+エイリアス作成は `action: "alias"` に元の `start_beat` と配置先の `target_start_beat` を指定します。`make_unique` は対象クリップを `start_beat` で指定して独立化します。同じ一覧で `content_ref` が一致するクリップは同じパターンを共有します。
 
 ### Sliced Sampler
 
@@ -163,7 +177,10 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | アレンジャー MIDI | クリップ内の生 MIDI CC・ピッチベンドイベントの直接編集。公開 Controller API に該当する操作がなく、同梱の内部 `Clip.setMidiEvents` も 6.2 Beta 3 では処理を行いません。 |
 | トラックとミックス | 物理オーディオ／MIDIポートを指定するルーティング。公開 Controller API の `SourceSelector` は選択状態の読み取りに対応します。物理ポートの列挙・設定と、HW Instrument／HW FX の端子割り当ては未対応です。 |
 | Drum Machine | パッドの削除・移動、チョーク設定、パッド内のチェーン全体の編集。 |
-| モジュレーション | 任意のパラメーターへのマッピングの作成・深さ変更・個別解除、ノートやオーディオイベントの Event Modulators。公開 Controller API 26 で確認した範囲はモジュレーターの挿入と出力プロキシの操作です。 |
+| Bitwig 6.1／6.2 | Sampler の全再生モード・解析パラメーターの専用編集、トラックプリセット、β APIのブラウザー／オートメーションレーン制御は未対応です。 |
+| ステム分離 | Controller API 26 の `StemBank`／`Stem` はステムミキサーを扱います。選択したクリップから音源を分離する公開メソッドは確認できなかったため、分離処理は実装対象外としました。 |
+| ARA編集 | Bitwig 6.2 の ARA 機能はプラグインとアレンジャーの連携です。Controller API 26 に ARA の有効化、解析、編集、確定を操作する公開メソッドは確認できなかったため、実装対象外としました。 |
+| モジュレーション | 任意のパラメーターへのデバイスモジュレーターのマッピング、アレンジャーの Event Modulators、オーディオイベントの Event Modulators、ノートの変調カーブ点・Spread編集は未対応です。公開 `NoteStep` で確認できる変調操作はノートからパラメーターへの量の読み書きです。 |
 | オートメーションクリップ | Launcher 上のクリップ、音量・パン以外のレーン、クリップの移動・トリム・ループ、エイリアスの作成・独立化。公開 Controller API にはクリップ単位のポイント編集用メソッドが見当たらず、対応済み操作は Bitwig 6.2 Beta 3 の内部モデルを使用します。 |
 | オートメーション | `list_parameters` に現れない外部プラグインパラメーターの個別ポイント編集。内部 `getParameterWithID` は複数点の書き込みを提供しますが、単一点の書き込みや既存ポイントの列挙は提供しません。ロード済みプラグインが公開したパスでは個別ポイントを編集できます。 |
 

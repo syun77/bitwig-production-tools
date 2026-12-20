@@ -44,14 +44,15 @@ public final class TrackAutomationTool {
     public static McpServerFeatures.SyncToolSpecification clips(ArrangementController arranger, StructuredLogger logger) {
         String operation = AutomationClipRequest.OPERATION;
         var tool = McpSchema.Tool.builder().name(operation)
-            .description("List, create, replace the pattern points of, or delete arranger volume or pan automation clips.")
+            .description("List, create, alias, make unique, replace pattern points, or delete arranger volume or pan automation clips.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "track_index":{"type":"integer","minimum":0},
                   "parameter":{"type":"string","enum":["volume","pan"]},
-                  "action":{"type":"string","enum":["list","create","replace_points","delete"]},
+                  "action":{"type":"string","enum":["list","create","replace_points","delete","alias","make_unique"]},
                   "start_beat":{"type":"number","minimum":0},
                   "duration_beats":{"type":"number","exclusiveMinimum":0},
+                  "target_start_beat":{"type":"number","minimum":0,"description":"Destination beat for alias"},
                   "name":{"type":"string","minLength":1},
                   "points":{"type":"array","maxItems":4096,"items":{"type":"object","additionalProperties":false,
                     "properties":{"beat":{"type":"number","minimum":0},"value":{"type":"number","minimum":0,"maximum":1},
@@ -70,19 +71,21 @@ public final class TrackAutomationTool {
         double track = clipNumber(args.get("track_index"), "track_index", 0, Integer.MAX_VALUE);
         Double start = args.containsKey("start_beat") ? clipNumber(args.get("start_beat"), "start_beat", 0, 1e7) : null;
         Double duration = args.containsKey("duration_beats") ? clipNumber(args.get("duration_beats"), "duration_beats", 0, 1e7) : null;
+        Double target = args.containsKey("target_start_beat") ? clipNumber(args.get("target_start_beat"), "target_start_beat", 0, 1e7) : null;
         boolean list = action.equals("list");
         boolean create = action.equals("create");
         boolean replace = action.equals("replace_points");
         String name = args.get("name") instanceof String text && !text.isBlank() ? text : null;
         if (!Set.of("volume", "pan").contains(parameter)
-                || !Set.of("list", "create", "replace_points", "delete").contains(action)
-                || !Set.of("track_index", "parameter", "action", "start_beat", "duration_beats", "name", "points").containsAll(args.keySet())
+                || !Set.of("list", "create", "replace_points", "delete", "alias", "make_unique").contains(action)
+                || !Set.of("track_index", "parameter", "action", "start_beat", "duration_beats", "target_start_beat", "name", "points").containsAll(args.keySet())
                 || track != Math.rint(track) || list == (start != null)
+                || action.equals("alias") != (target != null)
                 || create != (duration != null) || (duration != null && duration <= 0)
                 || (start != null && duration != null && start + duration > 1e7)
                 || (args.containsKey("name") && (!create || name == null))
                 || (create || replace) != args.containsKey("points")) {
-            throw clipInvalid("Use start_beat for edits, duration_beats for create, and points for create or replace_points");
+            throw clipInvalid("Supply start_beat for edits, target_start_beat for alias, duration_beats for create, and points for create or replace_points");
         }
         List<AutomationClipRequest.Point> points = new ArrayList<>();
         if (args.containsKey("points")) {
@@ -101,7 +104,7 @@ public final class TrackAutomationTool {
                 points.add(new AutomationClipRequest.Point(beat, value, shape, curvature));
             }
         }
-        return new AutomationClipRequest((int) track, parameter, action, start, duration, name, List.copyOf(points));
+        return new AutomationClipRequest((int) track, parameter, action, start, duration, target, name, List.copyOf(points));
     }
 
     private static double clipNumber(Object value, String name, double min, double max) {

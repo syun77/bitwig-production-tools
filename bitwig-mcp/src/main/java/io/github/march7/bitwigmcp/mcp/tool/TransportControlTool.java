@@ -17,6 +17,37 @@ import java.util.Map;
 import java.util.Set;
 
 public final class TransportControlTool {
+    public static McpServerFeatures.SyncToolSpecification launcherPlayback(BitwigApiFacade facade, StructuredLogger logger) {
+        String operation = "launcher_playback";
+        var tool = McpSchema.Tool.builder().name(operation)
+            .description("Read the Launcher playback state, clip progress and loop count of a track or return its playback to the Arranger.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "action":{"type":"string","enum":["status","return_to_arrangement"]},
+                  "track_index":{"type":"integer","minimum":0,"description":"Index from list_tracks"},
+                  "project_name":{"type":"string","minLength":1,"description":"Required for return_to_arrangement"}
+                },"required":["action","track_index"]}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(operation, logger, () -> {
+                Map<String, Object> args = request.arguments() == null ? Map.of() : request.arguments();
+                Object index = args.get("track_index");
+                if (!(index instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())
+                        || number.doubleValue() < 0 || number.doubleValue() > Integer.MAX_VALUE) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "track_index must be a non-negative integer");
+                }
+                if ("status".equals(args.get("action")) && args.keySet().equals(Set.of("action", "track_index"))) {
+                    return facade.launcherPlayback(number.intValue(), null, operation);
+                }
+                if ("return_to_arrangement".equals(args.get("action"))
+                        && args.keySet().equals(Set.of("action", "track_index", "project_name"))
+                        && args.get("project_name") instanceof String project && !project.isBlank()) {
+                    return facade.launcherPlayback(number.intValue(), project, operation);
+                }
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Use status or supply project_name to return to the Arranger");
+            })).build();
+    }
+
     public static McpServerFeatures.SyncToolSpecification transport(
             BitwigApiFacade facade, ArrangementController arranger, StructuredLogger logger) {
         String name = TransportChange.OPERATION;

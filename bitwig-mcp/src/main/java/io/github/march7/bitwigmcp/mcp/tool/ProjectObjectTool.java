@@ -13,6 +13,9 @@ import io.modelcontextprotocol.spec.McpSchema;
 
 import io.github.march7.bitwigmcp.features.ArrangementController;
 
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,22 +33,25 @@ public final class ProjectObjectTool {
                 "placement":{"type":"string","enum":["before","after","inside"]}
                 """, request -> request.action() instanceof MoveTrack move
                     ? arranger.moveTrack(request, move) : api.changeTrack(request), logger),
-            tool(ProjectObjectChange.DEVICE, "Bypass or enable a device, delete or reorder it, or select its MCP remote-control page.", """
-                "action":{"type":"string","enum":["enable","delete","move","select_page"]},
+            tool(ProjectObjectChange.DEVICE, "Bypass or enable a device, delete or reorder it, or select its MCP remote-control page, or inspect or load its resource.", """
+                "action":{"type":"string","enum":["enable","delete","move","select_page","resource_status","load_resource"]},
                 "device_index":{"type":"integer","minimum":0},
                 "enabled":{"type":"boolean"},
                 "anchor_device_index":{"type":"integer","minimum":0},
                 "placement":{"type":"string","enum":["before","after"]},
-                "page_index":{"type":"integer","minimum":0}
+                "page_index":{"type":"integer","minimum":0},
+                "resource_path":{"type":"string","minLength":1,"description":"Absolute path to a sample, multisample, wavetable, or impulse response supported by the target device"}
                 """, api::manageDevice, logger),
             tool(ProjectObjectChange.LAUNCHER, "Edit or record at a Launcher slot. Move and duplicate require an empty destination. Stop targets the track only if the specified slot is active.", """
-                "action":{"type":"string","enum":["record","stop","delete","move","duplicate","rename","loop"]},
+                "action":{"type":"string","enum":["record","stop","delete","move","duplicate","rename","loop","duplicate_content","clear_steps","quantize"]},
                 "scene_index":{"type":"integer","minimum":0},
                 "target_track_index":{"type":"integer","minimum":0},
                 "target_scene_index":{"type":"integer","minimum":0},
                 "name":{"type":"string"},
                 "start_beat":{"type":"number","minimum":0},
                 "end_beat":{"type":"number","exclusiveMinimum":0},
+                "grid_beats":{"type":"number","exclusiveMinimum":0,"maximum":64},
+                "amount":{"type":"number","exclusiveMinimum":0,"maximum":1},
                 "enabled":{"type":"boolean"}
                 """, api::manageLauncherClip, logger)
         );
@@ -135,6 +141,22 @@ public final class ProjectObjectTool {
                 }
                 yield new DeviceMove(device, anchor, args.before());
             }
+            case "resource_status" -> {
+                args.fields("device_index");
+                yield new DeviceResource(device, null);
+            }
+            case "load_resource" -> {
+                args.fields("device_index", "resource_path");
+                try {
+                    Path path = Path.of(args.string("resource_path"));
+                    if (!path.isAbsolute() || !Files.isRegularFile(path) || !Files.isReadable(path)) {
+                        throw args.invalid("resource_path must be an absolute path to a readable file");
+                    }
+                    yield new DeviceResource(device, path.toString());
+                } catch (InvalidPathException error) {
+                    throw args.invalid("Invalid resource_path");
+                }
+            }
             case "select_page" -> {
                 args.fields("device_index", "page_index");
                 yield new DevicePage(device, args.index("page_index"));
@@ -154,9 +176,18 @@ public final class ProjectObjectTool {
                 args.fields("scene_index", "name");
                 yield new LauncherRename(scene, args.string("name"));
             }
-            case "record", "stop", "delete" -> {
+            case "record", "stop", "delete", "duplicate_content", "clear_steps" -> {
                 args.fields("scene_index");
                 yield new LauncherAction(scene, action);
+            }
+            case "quantize" -> {
+                args.fields("scene_index", "grid_beats", "amount");
+                double grid = args.number("grid_beats");
+                double amount = args.values().containsKey("amount") ? args.number("amount") : 1;
+                if (grid < 1.0 / 960 || grid > 64 || amount <= 0 || amount > 1) {
+                    throw args.invalid("grid_beats must be between 1/960 and 64 and amount must be in (0, 1]");
+                }
+                yield new LauncherQuantize(scene, amount, grid);
             }
             case "loop" -> {
                 args.fields("scene_index", "start_beat", "end_beat", "enabled");
