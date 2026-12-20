@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.features;
 
+import io.github.march7.bitwigmcp.common.data.MsegCurveRequest;
 import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
 import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
 import io.github.march7.bitwigmcp.common.Logger;
@@ -99,6 +100,10 @@ public class ArrangementController {
 
     public Map<String, Object> editArrangerAudio(ArrangementAudioEdit request) {
         return arrangementReader.editArrangerAudio(request);
+    }
+
+    public Map<String, Object> msegCurve(MsegCurveRequest request) {
+        return arrangementReader.msegCurve(request);
     }
 
     public Map<String, Object> samplerSlices(SamplerSliceRequest request) {

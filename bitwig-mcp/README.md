@@ -10,7 +10,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全56ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開する全57ツールです。
 
 ### プロジェクトとトランスポート
 
@@ -109,6 +109,19 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `move` | 一覧の手動マーカーの `position_seconds` と、移動先の `new_position_seconds` を指定する。 |
 | `delete` | 一覧の手動マーカーの `position_seconds` を指定する。 |
 | `set_mode` | `mode` に `divisions`、`beats`、`onsets`、`pitch`、`manual` のいずれかを指定する。 |
+
+### MSEG
+
+`mseg_curve` はメインチェーン上のデバイスまたはそのモジュレーターにあるネイティブの MSEG カーブを対象とします。0 起点のアレンジャー `track_index` と `device_index` を指定し、モジュレーターが対象の場合はデバイス内の `modulator_index` も渡します。
+
+| `action` | 追加の引数 |
+| --- | --- |
+| `list` | カーブ種別と、ポイント番号・位相・値・曲率を取得する。 |
+| `add` | `phase` と `value`。 |
+| `update` | `point_index` と、変更する `phase`、`value`、`curvature` のいずれか。 |
+| `delete` | `point_index`。先頭の固定ポイントは削除できない。 |
+
+`phase` は Bitwig のカーブ内の位相、`value` は0〜1、`curvature` は −1〜1 です。編集後はポイント番号を取り直してください。内部の `CONTENTS/CURVE` が対象で、ネストされたデバイスと Grid 内部、保持点・ループ範囲、カーブプリセットの入出力は未対応です。実機でのポイント編集と Undo は未検証です。
 
 ## 未実装 API
 

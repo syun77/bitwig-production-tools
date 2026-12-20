@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.bitwig;
 
+import io.github.march7.bitwigmcp.common.data.MsegCurveRequest;
 import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
 import com.bitwig.extension.controller.api.ControllerHost;
 import io.github.march7.bitwigmcp.common.Logger;
@@ -121,6 +122,10 @@ public class BitwigArrangementReader {
     }
 
     private static final String MIDI_IMPORT_OPERATION = "arrangement_import_midi_notes";
+
+    public Map<String, Object> msegCurve(MsegCurveRequest request) {
+        return BitwigMsegCurve.execute(this, request);
+    }
 
     public Map<String, Object> samplerSlices(SamplerSliceRequest request) {
         return BitwigSamplerSlices.execute(this, request);

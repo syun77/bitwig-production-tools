@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.mcp;
 
+import io.github.march7.bitwigmcp.mcp.tool.MsegCurveTool;
 import io.github.march7.bitwigmcp.BitwigMcpExtensionDefinition;
 import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
 import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
@@ -222,6 +223,7 @@ public class McpServerManager {
             .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
             .tools(ProjectObjectTool.specifications(bitwigApiFacade, arrangementController, structuredLogger))
             .tools(SamplerSliceTool.specifications(arrangementController, structuredLogger))
+            .tools(MsegCurveTool.specification(arrangementController, structuredLogger))
             .build();
         logger.info("McpServerManager: MCP server built and tools registered");
 
