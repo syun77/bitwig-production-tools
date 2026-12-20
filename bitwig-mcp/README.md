@@ -10,7 +10,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全65ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開する全66ツールです。
 
 ### プロジェクトとトランスポート
 
@@ -94,6 +94,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `create_track` | インストゥルメント、オーディオ、FX トラックを作る。 |
 | `instrument_search`、`instrument_load` | Bitwig のブラウザーでデバイス・プリセットを検索し、指定トラックに読み込む。 |
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
+| `drum_machine` | Bitwig 標準 Drum Machine の挿入、パッドの一覧・設定、空パッドへのサンプル／内蔵デバイスの読み込み。 |
 | `utility_device` | トラックのチェーン末尾へ Tool／Tuner を挿入し、Tuner の検出音名・周波数・セント偏差・信頼度を読み取る。 |
 | `device_modulators` | デバイスにモジュレーターを挿入し、モジュレーション出力の名前・値・マッピング有無を一覧取得する。 |
 | `arrangement_device_modulators` | アレンジャーのメインチェーンにあるデバイスのモジュレーター本体を一覧取得・削除する。 |
@@ -113,6 +114,12 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 `track_send_midi` は `project_name` と `list_tracks` の `track_index` を指定し、`status` にチャンネル込みのステータスバイト（128〜239）、`data1` と `data2` に0〜127を渡します。プログラムチェンジとチャンネルプレッシャーでは `data2` を省略します。外部機器へ送る場合は、あらかじめ Bitwig 側で HW Instrument などの経路を設定します。応答の `requested` は Bitwig への送信要求を示します。
 
 `utility_device` の `insert` には `project_name`、`track_index`、`utility`（`tool`／`tuner`）を渡します。Tool の Gain、Pan、Width などは既存の `get_device_details` と `device_set_remote_controls` で扱えます。`read_tuner` には `track_index` と Tuner の `device_index` を渡します。検出時は `pitch_hz`、`pitch_semitones`、`note`、`error_cents`、`confidence` を返します。無信号時は `detected: false` です。
+
+`drum_machine` は `list_tracks` の `track_index` を使います。`insert` でトラックのチェーン末尾に Bitwig 標準 Drum Machine を追加します。以降は `get_device_details` で取得したメインチェーンの `device_index` を指定します。編集時は `project_name` が必要です。
+
+- `list` は使用中の全パッドを返します。`note` に MIDI ノート番号（0〜127）を指定すると、空き状態を含めてそのパッドだけを返します。使用中のパッドは名称・先頭デバイス・デバイス数・各設定を取得できます。
+- `load_sample` は `note` と絶対パスの `sample_path`、`insert_device` は `note` と内蔵デバイスの `device_uuid` を渡します。いずれも空パッドが対象です。
+- `set_pad` は `note` と `control`、`value` を渡します。`name` は文字列、`mute`／`solo`／`active` は真偽値、`volume`／`pan` は0〜1です。編集応答の `requested` は Bitwig への要求を示します。反映は `list` で確認できます。
 
 `device_modulators` は `list_tracks` の `track_index` と `get_device_details` のデバイス番号を使います。`insert` には追加で `project_name` と `modulator`（`lfo`、`segments`、または内蔵モジュレーターの UUID）を渡し、結果は `list_sources` で確認できます。Tool／Tuner とモジュレーターの挿入時に返る `requested` は Bitwig への要求を示します。モジュレーション出力値はオーディオエンジンの状態に従い、一覧は先頭128出力までです。
 
@@ -155,6 +162,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | --- | --- |
 | アレンジャー MIDI | クリップ内の生 MIDI CC・ピッチベンドイベントの直接編集。公開 Controller API に該当する操作がなく、同梱の内部 `Clip.setMidiEvents` も 6.2 Beta 3 では処理を行いません。 |
 | トラックとミックス | 物理オーディオ／MIDIポートを指定するルーティング。公開 Controller API の `SourceSelector` は選択状態の読み取りに対応します。物理ポートの列挙・設定と、HW Instrument／HW FX の端子割り当ては未対応です。 |
+| Drum Machine | パッドの削除・移動、チョーク設定、パッド内のチェーン全体の編集。 |
 | モジュレーション | 任意のパラメーターへのマッピングの作成・深さ変更・個別解除、ノートやオーディオイベントの Event Modulators。公開 Controller API 26 で確認した範囲はモジュレーターの挿入と出力プロキシの操作です。 |
 | オートメーションクリップ | Launcher 上のクリップ、音量・パン以外のレーン、クリップの移動・トリム・ループ、エイリアスの作成・独立化。公開 Controller API にはクリップ単位のポイント編集用メソッドが見当たらず、対応済み操作は Bitwig 6.2 Beta 3 の内部モデルを使用します。 |
 | オートメーション | `list_parameters` に現れない外部プラグインパラメーターの個別ポイント編集。内部 `getParameterWithID` は複数点の書き込みを提供しますが、単一点の書き込みや既存ポイントの列挙は提供しません。ロード済みプラグインが公開したパスでは個別ポイントを編集できます。 |

@@ -407,3 +407,7 @@
 ## Utility デバイスとモジュレーション API（完了）
 - `utility_device`、`device_modulators`、`arrangement_device_modulators` を追加。公開 SDK 26 の Tuner 出力・モジュレーター挿入・出力一覧を使用。モジュレーター本体の列挙と削除はネイティブモデルを使用。
 - Bitwig 6.2 Beta 3 の検証用コピーで全65ツール、Tool／Tuner・LFO／Segments の挿入、LFO のライブ出力、Segments の MSEG 一覧、個体削除・Undo・不正対象の拒否、440 Hz 合成音の検出（440.087 Hz）、無信号応答を確認。試験クリップとデバイスは Undo で取り除いた。
+
+## Drum Machine API（完了）
+- Bitwig 標準 Drum Machine の `drum_machine` を追加。トラック末尾への挿入、MIDIノート単位の一覧、空パッドへのサンプル／内蔵デバイスの挿入、名前・ミュート・ソロ・有効化・音量・パンに対応。SDK 26 で差分ビルドし最終拡張を導入。
+- Bitwig 6.2 Beta 3 の MCP-Drum-Verify で全66ツール、ノート36のSampler、ノート0・127のPolymer、全設定の読み戻し、空パッド・既存パッドの上書き・プロジェクト名不一致の拒否、各挿入・パッド名変更の Undo を確認。公開パッド削除が反映されなかったため内部経路を試したが、試験時にオーディオエンジンが異常終了した。削除は最終実装から除外し、再起動後に残りの操作を再検証した。

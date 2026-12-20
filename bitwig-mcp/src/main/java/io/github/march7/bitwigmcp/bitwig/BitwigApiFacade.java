@@ -5,6 +5,7 @@ import com.bitwig.extension.controller.api.*;
 import io.github.march7.bitwigmcp.common.Logger;
 import io.github.march7.bitwigmcp.common.data.AutomationRampResult;
 import io.github.march7.bitwigmcp.common.data.ClipSliceInfo;
+import io.github.march7.bitwigmcp.common.data.DrumMachineRequest;
 import io.github.march7.bitwigmcp.common.data.NoteBatchMutationResult;
 import io.github.march7.bitwigmcp.common.data.NoteClipTarget;
 import io.github.march7.bitwigmcp.common.data.NoteInfo;
@@ -94,6 +95,7 @@ public class BitwigApiFacade {
     private final PinnableCursorDevice targetedDeviceCursor;
     private final RemoteControlsPage targetedDeviceParameterBank;
     private final ModulationSourceBank targetedModulationSources;
+    private final BitwigDrumPads targetedDrumPads;
     private final TunerOutput targetedTunerOutput;
     private static final UUID TUNER_ID = UUID.fromString("e0ec7fdd-8b04-468b-8ebe-d320495957dc");
     private static final UUID TOOL_ID = UUID.fromString("e67b9c56-838d-4fba-8e3e-ae4e02cccbcb");
@@ -182,6 +184,7 @@ public class BitwigApiFacade {
         );
         ((CursorRemoteControlsPage) targetedDeviceParameterBank).pageCount().markInterested();
 
+        this.targetedDrumPads = new BitwigDrumPads(targetedDeviceCursor);
         this.targetedModulationSources = targetedDeviceCursor.createModulationSourceBank(128);
         targetedModulationSources.itemCount().markInterested();
         for (int index = 0; index < targetedModulationSources.getSizeOfBank(); index++) {
@@ -581,14 +584,29 @@ public class BitwigApiFacade {
         return result.get();
     }
 
-    private synchronized <T> T runOnTargetedDevice(
+    private <T> T runOnTargetedDevice(
             Track targetTrack,
             Device targetDevice,
             String operation,
             Supplier<T> action) {
+        return runOnTargetedDevice(targetTrack, targetDevice, operation, null, action);
+    }
+
+    private synchronized <T> T runOnTargetedDevice(Track targetTrack, Device targetDevice, String operation,
+            Runnable prepare, Supplier<T> action) {
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<T> result = new AtomicReference<>();
         AtomicReference<RuntimeException> failure = new AtomicReference<>();
+
+        Runnable complete = () -> {
+            try {
+                result.set(action.get());
+            } catch (RuntimeException e) {
+                failure.set(e);
+            } finally {
+                latch.countDown();
+            }
+        };
 
         host.scheduleTask(() -> {
             try {
@@ -605,10 +623,14 @@ public class BitwigApiFacade {
                                         "Unable to target the requested device"
                                     );
                                 }
-                                result.set(action.get());
+                                if (prepare == null) {
+                                    complete.run();
+                                } else {
+                                    prepare.run();
+                                    host.scheduleTask(complete, Constants.LAUNCHER_CURSOR_SETTLE_DELAY_MS);
+                                }
                             } catch (RuntimeException e) {
                                 failure.set(e);
-                            } finally {
                                 latch.countDown();
                             }
                         }, Constants.LAUNCHER_CURSOR_SETTLE_DELAY_MS);
@@ -3581,6 +3603,31 @@ public class BitwigApiFacade {
         } catch (Exception e) {
             return Constants.DEFAULT_TIME_STRING;
         }
+    }
+
+    public Map<String, Object> drumMachine(DrumMachineRequest request) {
+        String operation = DrumMachineRequest.OPERATION;
+        if (request.action() instanceof DrumMachineRequest.Insert) {
+            return onActiveProject(request.projectName(), operation, name -> {
+                Track track = resolveTrack(request.trackIndex(), null, null, operation).track();
+                track.endOfDeviceChainInsertionPoint().insertBitwigDevice(BitwigDrumPads.DEVICE_ID);
+                return Map.of("track_index", request.trackIndex(), "requested", true);
+            });
+        }
+        ResolvedDevice target = resolveDevice(request.trackIndex(), null, request.deviceIndex(), null, operation);
+        Runnable prepare = () -> {
+            if (!targetedDeviceCursor.hasDrumPads().get()) {
+                throw BitwigDrumPads.invalid("The target device has no Drum Machine pads");
+            }
+            targetedDrumPads.alignToNoteZero();
+        };
+        return runOnTargetedDevice(target.track(), target.device(), operation, prepare, () -> {
+            if (request.projectName() != null) requireActiveProject(request.projectName(), operation);
+            if (!targetedDeviceCursor.hasDrumPads().get()) {
+                throw BitwigDrumPads.invalid("The target device has no Drum Machine pads");
+            }
+            return targetedDrumPads.execute(request);
+        });
     }
 
     public Map<String, Object> readModulationSources(int trackIndex, int deviceIndex, String operation) {
