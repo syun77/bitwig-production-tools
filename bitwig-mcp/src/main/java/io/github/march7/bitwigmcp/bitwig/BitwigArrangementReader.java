@@ -446,6 +446,10 @@ public class BitwigArrangementReader {
         });
     }
 
+    public Map<String, Object> pluginParameters(int trackIndex, int deviceIndex, String parameter, Double value) {
+        return BitwigPluginParameters.execute(this, trackIndex, deviceIndex, parameter, value);
+    }
+
     public Map<String, Object> changeTrackRouting(TrackRoutingChange request) {
         return BitwigTrackRouting.change(this, request);
     }

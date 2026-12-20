@@ -3562,6 +3562,15 @@ public class BitwigApiFacade {
         }
     }
 
+    public Map<String, Object> sendTrackMidi(String projectName, int trackIndex, int status, int data1, int data2,
+            String operation) {
+        return onActiveProject(projectName, operation, name -> {
+            Track track = resolveTrack(trackIndex, null, null, operation).track();
+            track.sendMidi(status, data1, data2);
+            return Map.of("project_name", name, "track_index", trackIndex, "requested", true);
+        });
+    }
+
     public Map<String, Object> changeTrack(ProjectObjectChange request) {
         String operation = ProjectObjectChange.TRACK;
         return onActiveProject(request.projectName(), operation, name -> {

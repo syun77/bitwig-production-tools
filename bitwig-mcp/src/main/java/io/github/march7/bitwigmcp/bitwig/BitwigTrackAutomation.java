@@ -42,6 +42,7 @@ final class BitwigTrackAutomation {
                 Class<?> pluginParameter = loader.loadClass("com.bitwig.flt.document.core.master.device.VLT");
                 Class<?> toggle = loader.loadClass("uRE");
                 Class<?> indexed = loader.loadClass("FSb");
+                boolean isPlugin = BitwigPluginParameters.isPlugin(loader, device);
                 if (request.action().equals("list_parameters")) {
                     List<String> parameters = new ArrayList<>();
                     for (String path : (String[]) invoke(device, "Yy1")) {
@@ -51,10 +52,20 @@ final class BitwigTrackAutomation {
                             parameters.add(path);
                         }
                     }
+                    if (isPlugin) {
+                        for (String path : BitwigPluginParameters.paths(device)) {
+                            if (!parameters.contains(path) && pluginParameter.isInstance(BitwigPluginParameters.parameter(device, path))) {
+                                parameters.add(path);
+                            }
+                        }
+                    }
                     return Map.of("track_index", request.track(), "device_index", request.deviceIndex(),
                         "parameters", parameters);
                 }
                 atom = invoke(device, "lmR", new Class<?>[]{String.class}, request.parameter());
+                if (atom == null && isPlugin) {
+                    atom = BitwigPluginParameters.parameter(device, request.parameter());
+                }
                 discrete = toggle.isInstance(atom) || indexed.isInstance(atom);
                 if (!decimal.isInstance(atom) && !pluginParameter.isInstance(atom) && !discrete) {
                     throw invalid("Unknown automatable device parameter path");

@@ -10,7 +10,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全60ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開する全62ツールです。
 
 ### プロジェクトとトランスポート
 
@@ -94,6 +94,8 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `create_track` | インストゥルメント、オーディオ、FX トラックを作る。 |
 | `instrument_search`、`instrument_load` | Bitwig のブラウザーでデバイス・プリセットを検索し、指定トラックに読み込む。 |
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
+| `plugin_parameters` | 外部プラグインの公開パラメーターを一覧取得し、パスで個別の取得と設定を行う。リモートコントロールへの割り当ては不要。 |
+| `track_send_midi` | 指定トラックの既存経路へライブ MIDI 1.0 チャンネルメッセージを1件送る。 |
 | `device_manage` | バイパス・有効化、削除、並べ替え、MCP から参照するリモートコントロールのページ切り替えを行う。 |
 | `arrangement_track_automation` | トラックの音量・パン・ミュート、またはメインチェーンで列挙できるパラメーターを対象に、指定拍のポイント取得・追加・移動・削除とカーブ設定を行う。値は0〜1。 |
 | `arrangement_automation_clip` | アレンジャーのトラック音量・パンのオートメーションクリップを一覧取得・作成・削除し、クリップ内のポイントを一括で差し替える。 |
@@ -102,6 +104,10 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 `track_control` の `move` では `anchor_track_index` に基準トラックを指定します。`before`／`after` は基準トラックと同じ親の直前／直後、`inside` は基準グループ内の末尾へ移動します。移動後はアレンジャーのトラック番号を取得し直してください。
 
 アレンジャーオートメーションの `list_parameters` は `track_index` と `device_index` から利用できるパラメーターのパスを取得します。`list` は全点または `beat` に一致する点を返します。`update` には対象の `beat` と、変更する `new_beat`、`value`、`shape`（`linear`／`hold`）、`curvature` を渡します。内蔵デバイスの真偽値・選択式パラメーターは `hold` で編集します。ミュートは0が解除、1が有効です。最初のポイントを追加したとき、Bitwig が0拍に初期値を補う場合があります。
+
+`plugin_parameters` はアレンジャー上の `track_index` とメインチェーンの `device_index` を指定します。一覧の `parameter` を追加すると個別に読み取り、さらに `value`（0〜1）を渡すと設定後の値を返します。プラグインがロード済みである必要があり、公開パラメーターがなければ空の一覧を返します。同じパスが `arrangement_track_automation` の `list_parameters` に現れる場合は、アレンジャーオートメーションの編集にも使えます。直接設定は、検証したプラグインで Bitwig の Undo 履歴に入りませんでした。
+
+`track_send_midi` は `project_name` と `list_tracks` の `track_index` を指定し、`status` にチャンネル込みのステータスバイト（128〜239）、`data1` と `data2` に0〜127を渡します。プログラムチェンジとチャンネルプレッシャーでは `data2` を省略します。外部機器へ送る場合は、あらかじめ Bitwig 側で HW Instrument などの経路を設定します。応答の `requested` は Bitwig への送信要求を示します。
 
 `arrangement_automation_clip` は `track_index` と `parameter`（`volume`／`pan`）でレーンを指定します。`list` は名前・開始拍・長さ・パターン内の全ポイントを返します。`create` に `start_beat`、`duration_beats`、`points` と任意の `name` を渡します。`replace_points` と `delete` は `start_beat` で既存クリップを指定し、差し替え時は新しい全 `points` を渡します。開始拍はアレンジャー上の0起点、ポイントの `beat` はクリップパターン内の0起点です。ポイントは昇順で、`value` は0〜1、`shape` は `linear`／`hold`、`curvature` は−1〜1です。作成先にクリップや独立ポイントがある場合はエラーになります。Bitwig がクリップの端に独立ポイントを補う場合があります。共有パターンのポイントを差し替えると、そのパターンを共有するクリップに反映されます。
 
@@ -139,9 +145,9 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | 工程 | 未対応の操作 |
 | --- | --- |
 | アレンジャー MIDI | クリップ内の生 MIDI CC・ピッチベンドイベントの直接編集。公開 Controller API に該当する操作がなく、同梱の内部 `Clip.setMidiEvents` も 6.2 Beta 3 では処理を行いません。 |
-| トラックとミックス | 物理オーディオ／MIDIポートを指定するルーティング。公開 Controller API の `SourceSelector` は選択状態の読み取りに対応します。ポートを指定して設定・照合できる経路は未確認です。 |
+| トラックとミックス | 物理オーディオ／MIDIポートを指定するルーティング。公開 Controller API の `SourceSelector` は選択状態の読み取りに対応します。物理ポートの列挙・設定と、HW Instrument／HW FX の端子割り当ては未対応です。 |
 | オートメーションクリップ | Launcher 上のクリップ、音量・パン以外のレーン、クリップの移動・トリム・ループ、エイリアスの作成・独立化。公開 Controller API にはクリップ単位のポイント編集用メソッドが見当たらず、対応済み操作は Bitwig 6.2 Beta 3 の内部モデルを使用します。 |
-| オートメーション | `list_parameters` に現れない外部プラグインパラメーターの個別ポイント編集。内部 `getParameterWithID` は複数点の書き込みを提供しますが、単一点の書き込みや既存ポイントの列挙は提供しません。外部プラグインの実機確認は未完了です。 |
+| オートメーション | `list_parameters` に現れない外部プラグインパラメーターの個別ポイント編集。内部 `getParameterWithID` は複数点の書き込みを提供しますが、単一点の書き込みや既存ポイントの列挙は提供しません。ロード済みプラグインが公開したパスでは個別ポイントを編集できます。 |
 
 ## アレンジャーの MIDI ノート編集
 

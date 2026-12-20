@@ -67,6 +67,10 @@ public class ArrangementController {
         return arrangementReader.groupTracks(indexes);
     }
 
+    public Map<String, Object> pluginParameters(int trackIndex, int deviceIndex, String parameter, Double value) {
+        return arrangementReader.pluginParameters(trackIndex, deviceIndex, parameter, value);
+    }
+
     public Map<String, Object> changeTrackRouting(TrackRoutingChange request) {
         return arrangementReader.changeTrackRouting(request);
     }
