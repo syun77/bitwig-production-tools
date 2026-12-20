@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.features;
 
+import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
 import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
 import io.github.march7.bitwigmcp.common.Logger;
 import io.github.march7.bitwigmcp.common.data.ArrangerExpressionRequest;
@@ -50,6 +51,10 @@ public class ArrangementController {
 
     public Map<String, Object> automation(TrackAutomation request) {
         return arrangementReader.automation(request);
+    }
+
+    public Map<String, Object> moveTrack(ProjectObjectChange request, ProjectObjectChange.MoveTrack move) {
+        return arrangementReader.moveTrack(request, move);
     }
 
     public Map<String, Object> groupTracks(List<Integer> indexes) {

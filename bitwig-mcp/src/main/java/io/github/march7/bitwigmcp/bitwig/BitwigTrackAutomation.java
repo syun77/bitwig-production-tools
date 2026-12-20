@@ -22,9 +22,16 @@ final class BitwigTrackAutomation {
             Object track = tracks.get(request.track());
             ClassLoader loader = project.getClass().getClassLoader();
             Object atom;
+            boolean discrete;
             if (request.deviceIndex() == null) {
                 Object mixer = invoke(track, "mixer");
-                atom = invoke(invoke(mixer, request.parameter().equals("volume") ? "getVolume" : "getPan"), "getTarget");
+                String getter = switch (request.parameter()) {
+                    case "volume" -> "getVolume";
+                    case "mute" -> "getMute";
+                    default -> "getPan";
+                };
+                atom = invoke(invoke(mixer, getter), "getTarget");
+                discrete = getter.equals("getMute");
             } else {
                 List<?> devices = asList(invoke(invoke(track, "deviceChain"), "getDevices"));
                 if (request.deviceIndex() >= devices.size()) {
@@ -32,10 +39,15 @@ final class BitwigTrackAutomation {
                 }
                 Object device = invoke(devices.get(request.deviceIndex()), "getTarget");
                 Class<?> decimal = loader.loadClass("lZW");
+                Class<?> pluginParameter = loader.loadClass("com.bitwig.flt.document.core.master.device.VLT");
+                Class<?> toggle = loader.loadClass("uRE");
+                Class<?> indexed = loader.loadClass("FSb");
                 if (request.action().equals("list_parameters")) {
                     List<String> parameters = new ArrayList<>();
                     for (String path : (String[]) invoke(device, "Yy1")) {
-                        if (decimal.isInstance(invoke(device, "lmR", new Class<?>[]{String.class}, path))) {
+                        Object parameter = invoke(device, "lmR", new Class<?>[]{String.class}, path);
+                        if (decimal.isInstance(parameter) || pluginParameter.isInstance(parameter)
+                                || toggle.isInstance(parameter) || indexed.isInstance(parameter)) {
                             parameters.add(path);
                         }
                     }
@@ -43,11 +55,12 @@ final class BitwigTrackAutomation {
                         "parameters", parameters);
                 }
                 atom = invoke(device, "lmR", new Class<?>[]{String.class}, request.parameter());
-                if (!decimal.isInstance(atom)) {
-                    throw invalid("Unknown continuous device parameter path");
+                discrete = toggle.isInstance(atom) || indexed.isInstance(atom);
+                if (!decimal.isInstance(atom) && !pluginParameter.isInstance(atom) && !discrete) {
+                    throw invalid("Unknown automatable device parameter path");
                 }
             }
-            var lane = new Lane(atom, loader);
+            var lane = new Lane(atom, loader, discrete);
             if (!request.action().equals("list")) {
                 modifyProject(project, () -> {
                     lane.edit(request, invoke(track, "getTarget"));
@@ -58,7 +71,7 @@ final class BitwigTrackAutomation {
         });
     }
 
-    private record Lane(Object atom, ClassLoader loader) {
+    private record Lane(Object atom, ClassLoader loader, boolean discrete) {
         private Object lane() throws ReflectiveOperationException {
             return invoke(atom, "xgN");
         }
@@ -97,8 +110,8 @@ final class BitwigTrackAutomation {
                 double position = doubleValue(invoke(point, "jRZ"));
                 if (beat == null || Math.abs(position - beat) <= 1e-7) {
                     result.add(Map.of("beat", position, "value", normalizedValue(policy, point),
-                        "shape", ((Enum<?>) invoke(point, "gDu")).name().toLowerCase(java.util.Locale.ROOT),
-                        "curvature", invoke(point, "ep_")));
+                        "shape", discrete ? "hold" : ((Enum<?>) invoke(point, "gDu")).name().toLowerCase(java.util.Locale.ROOT),
+                        "curvature", discrete ? 0.0 : doubleValue(invoke(point, "ep_"))));
                 }
             }
             return result;
@@ -113,6 +126,9 @@ final class BitwigTrackAutomation {
         }
 
         void edit(TrackAutomation request, Object track) throws ReflectiveOperationException {
+            if (discrete && ("linear".equals(request.shape()) || (request.curvature() != null && request.curvature() != 0))) {
+                throw invalid("Discrete parameters support hold points without curvature");
+            }
             Object lane = lane();
             Object points = lane == null ? null : points(lane);
             double source = canonicalBeat(request.beat());
@@ -136,9 +152,9 @@ final class BitwigTrackAutomation {
                 return;
             }
             Class<?> shapeType = loader.loadClass("xkV");
-            Object shape = request.shape() == null && current != null ? invoke(current, "gDu")
-                : shapeType.getMethod("valueOf", String.class).invoke(null, "hold".equals(request.shape()) ? "HOLD" : "LINEAR");
-            double curvature = request.curvature() == null
+            Object shape = !discrete && request.shape() == null && current != null ? invoke(current, "gDu")
+                : shapeType.getMethod("valueOf", String.class).invoke(null, (discrete || "hold".equals(request.shape())) ? "HOLD" : "LINEAR");
+            double curvature = discrete ? 0 : request.curvature() == null
                 ? current == null ? 0 : doubleValue(invoke(current, "ep_")) : request.curvature();
             Object policy = policy(lane);
             double value = request.value() == null ? normalizedValue(policy, current) : request.value();

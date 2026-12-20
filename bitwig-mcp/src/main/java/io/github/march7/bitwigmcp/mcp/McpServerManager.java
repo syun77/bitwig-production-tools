@@ -219,7 +219,7 @@ public class McpServerManager {
                 NoteTool.velocitySpecification(noteController, structuredLogger)
             )
             .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
-            .tools(ProjectObjectTool.specifications(bitwigApiFacade, structuredLogger))
+            .tools(ProjectObjectTool.specifications(bitwigApiFacade, arrangementController, structuredLogger))
             .tools(SamplerSliceTool.specifications(arrangementController, structuredLogger))
             .build();
         logger.info("McpServerManager: MCP server built and tools registered");

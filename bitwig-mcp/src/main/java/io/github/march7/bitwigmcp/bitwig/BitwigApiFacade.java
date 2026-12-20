@@ -3586,11 +3586,6 @@ public class BitwigApiFacade {
                         track.deleteObject();
                     }
                 }
-                case MoveTrack move -> {
-                    Track anchor = resolveTrack(move.anchorIndex(), null, null, operation).track();
-                    InsertionPoint point = move.before() ? anchor.beforeTrackInsertionPoint() : anchor.afterTrackInsertionPoint();
-                    point.moveTracks(track);
-                }
                 default -> throw unsupportedObjectAction(operation);
             }
             return Map.of("project_name", name, "track_index", request.trackIndex(), "requested", true);

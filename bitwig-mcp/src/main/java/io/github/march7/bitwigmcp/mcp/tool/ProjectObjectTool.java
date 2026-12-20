@@ -11,13 +11,15 @@ import io.github.march7.bitwigmcp.mcp.McpJson;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 
+import io.github.march7.bitwigmcp.features.ArrangementController;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
 public final class ProjectObjectTool {
-    public static List<McpServerFeatures.SyncToolSpecification> specifications(BitwigApiFacade api, StructuredLogger logger) {
+    public static List<McpServerFeatures.SyncToolSpecification> specifications(BitwigApiFacade api, ArrangementController arranger, StructuredLogger logger) {
         return List.of(
             tool(ProjectObjectChange.TRACK, "Rename, duplicate, delete or move a track, or set mute, solo, arm, normalized volume or normalized pan.", """
                 "action":{"type":"string","enum":["rename","duplicate","delete","move","mute","solo","arm","volume","pan"]},
@@ -26,7 +28,8 @@ public final class ProjectObjectTool {
                 "value":{"type":"number","minimum":0,"maximum":1,"description":"Normalized value. Pan center is 0.5."},
                 "anchor_track_index":{"type":"integer","minimum":0},
                 "placement":{"type":"string","enum":["before","after"]}
-                """, api::changeTrack, logger),
+                """, request -> request.action() instanceof MoveTrack move
+                    ? arranger.moveTrack(request, move) : api.changeTrack(request), logger),
             tool(ProjectObjectChange.DEVICE, "Bypass or enable a device, delete or reorder it, or select its MCP remote-control page.", """
                 "action":{"type":"string","enum":["enable","delete","move","select_page"]},
                 "device_index":{"type":"integer","minimum":0},

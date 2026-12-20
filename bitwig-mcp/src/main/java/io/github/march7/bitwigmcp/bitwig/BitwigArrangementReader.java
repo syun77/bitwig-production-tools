@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.bitwig;
 
+import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
 import com.bitwig.extension.controller.api.ControllerHost;
 import io.github.march7.bitwigmcp.common.Logger;
 import io.github.march7.bitwigmcp.common.data.ArrangerExpressionRequest;
@@ -321,6 +322,49 @@ public class BitwigArrangementReader {
 
     public Map<String, Object> automation(TrackAutomation request) {
         return BitwigTrackAutomation.execute(this, request);
+    }
+
+    public Map<String, Object> moveTrack(ProjectObjectChange request, ProjectObjectChange.MoveTrack move) {
+        String operation = ProjectObjectChange.TRACK;
+        return readProject(operation, (project, noteType, groupType) -> {
+            Object document = invoke(project, "getTarget");
+            if (!request.projectName().equals(invoke(document, "wAo"))) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Active project name does not match");
+            }
+            List<Object> tracks = new ArrayList<>();
+            collectArrangerTracks(invoke(project, "getTrackGroup"), groupType, tracks);
+            if (request.trackIndex() >= tracks.size() || move.anchorIndex() >= tracks.size()) {
+                throw new BitwigApiException(ErrorCode.TRACK_NOT_FOUND, operation, "No arranger track at that index");
+            }
+            Object track = invoke(tracks.get(request.trackIndex()), "getTarget");
+            Object anchor = invoke(tracks.get(move.anchorIndex()), "getTarget");
+            Object parent = invoke(track, "oZJ");
+            if (parent == null || parent != invoke(anchor, "oZJ")) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Move requires sibling main tracks");
+            }
+            List<?> before = List.copyOf(asList(invoke(parent, "Pc")));
+            int insertion = before.indexOf(anchor) + (move.before() ? 0 : 1);
+            int original = before.indexOf(track);
+            if (original < 0 || !before.contains(anchor)) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Move requires main tracks");
+            }
+            int destination = insertion > original ? insertion - 1 : insertion;
+            if (destination == original) {
+                return Map.of("requested", true, "changed", false);
+            }
+            var reorder = parent.getClass().getDeclaredMethod("DkT", List.class, int.class, List.class,
+                parent.getClass().getClassLoader().loadClass("q1f"));
+            if (!reorder.trySetAccessible()) {
+                throw new ReflectiveOperationException("Bitwig track reorder command is inaccessible");
+            }
+            return modifyProject(project, () -> {
+                reorder.invoke(parent, List.of(track), insertion, before, null);
+                if (asList(invoke(parent, "Pc")).indexOf(track) != destination) {
+                    throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, operation, "Bitwig did not move the track");
+                }
+                return Map.of("requested", true, "changed", true);
+            });
+        });
     }
 
     public Map<String, Object> groupTracks(List<Integer> indexes) {

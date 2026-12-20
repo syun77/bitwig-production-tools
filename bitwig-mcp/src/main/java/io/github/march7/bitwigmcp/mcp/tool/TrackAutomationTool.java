@@ -18,12 +18,12 @@ import static io.github.march7.bitwigmcp.common.data.TrackAutomation.OPERATION;
 public final class TrackAutomationTool {
     public static McpServerFeatures.SyncToolSpecification specification(ArrangementController arranger, StructuredLogger logger) {
         var tool = McpSchema.Tool.builder().name(OPERATION)
-            .description("List, add, update, or delete arranger automation points for track volume, pan, or a continuous main-chain device parameter. "
+            .description("List, add, update, or delete arranger automation points for track volume, pan, mute, or a main-chain device parameter. "
                 + "Positions are absolute quarter-note beats and values are normalized to 0–1.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "track_index":{"type":"integer","minimum":0},
-                  "parameter":{"type":"string","description":"volume or pan for the mixer, or a path returned by list_parameters for a device"},
+                  "parameter":{"type":"string","description":"volume, pan or mute for the mixer, or a path returned by list_parameters for a device"},
                   "device_index":{"type":"integer","minimum":0},
                   "action":{"type":"string","enum":["list","add","update","delete","list_parameters"]},
                   "beat":{"type":"number","minimum":0},
@@ -57,7 +57,7 @@ public final class TrackAutomationTool {
         }
         if (!Set.of("list", "add", "update", "delete").contains(action)
                 || !(args.get("parameter") instanceof String parameter) || parameter.isBlank()
-                || (deviceIndex == null && !Set.of("volume", "pan").contains(parameter))) {
+                || (deviceIndex == null && !Set.of("volume", "pan", "mute").contains(parameter))) {
             throw invalid("Choose a supported parameter and action");
         }
         Double beat = number(args, "beat", 0, 1e7);
