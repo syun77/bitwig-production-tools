@@ -10,7 +10,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全57ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開する全60ツールです。
 
 ### プロジェクトとトランスポート
 
@@ -49,7 +49,8 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 | `arrangement_get_note_clips` | MIDI クリップの一覧を取得し、指定クリップの元ノートを詳しく読む。ループの繰り返しは展開しない。 |
 | `arrangement_import_midi_notes` | 標準 MIDI ファイルからノートを読み込み、指定トラック・開始拍に新しいノートクリップを置く。条件を指定して既存クリップの差し替えもできる。 |
 | `arrangement_edit_midi_notes` | 指定したアレンジャー MIDI クリップで、ノートの追加・削除・変更、範囲指定のクオンタイズ・移調を行う。引数は[アレンジャーの MIDI ノート編集](#アレンジャーの-midi-ノート編集)を参照。 |
-| `arrangement_manage_clip` | 既存の MIDI／オーディオクリップを移動・複製・削除・改名・トリム・分割し、ループ範囲を設定する。 |
+| `clip_attributes` | アレンジャーと Launcher のクリップの名前、色、ミュート、再生開始位置、ループ設定を読み書きする。 |
+| `arrangement_manage_clip` | 既存の MIDI／オーディオクリップを移動・複製・削除・改名・トリム・分割し、ループ範囲を設定する。エイリアスの作成・独立化にも対応する。 |
 | `arrangement_event_expression` | MIDI ノートのゲイン、パン、移調、ティンバー、プレッシャーと、オーディオイベントのゲインカーブのポイントを読む・置き換える。 |
 | `arrangement_export_midi` | プロジェクト全体、または指定したノートクリップを新規 MIDI ファイルに書き出す。 |
 | `arrangement_export_audio` | 指定拍範囲のマスターまたは Bitwig のステムを24ビット WAVで書き出す。 |
@@ -63,6 +64,10 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 
 オーディオ書き出しでは `project_name`、`start_beat`、`end_beat` と絶対 `output_path` を指定します。`master` は新規 `.wav` パス、`stems` は新規ディレクトリのパスを受け付けます。MIDI 書き出しも新規 `.mid` パスを使用し、単一クリップの場合は `track_index` と `clip_index` を指定します。
 
+`clip_attributes` は `track_index` と、アレンジャーの `clip_start_beat` または Launcher の `scene_index` を受け付けます。属性を省略すると現在値を取得します。`loop_enabled`、`loop_start_beat`、`loop_duration_beats`、`play_start_offset_beats`、`use_loop_start_for_quantization`、`muted`、`name`、`color` を個別またはまとめて変更できます。ループ開始と再生開始オフセットはクリップ内容を基準とした四分音符単位です。`color` に `#RRGGBB` を渡すと Bitwig が最も近いパレット色を選び、応答には実際の色が入ります。
+
+アレンジャーでエイリアスを作成するには `arrangement_manage_clip` に `action: "alias"`、元の `track_index` と `clip_start_beat`、配置先の `start_beat` を渡します。別トラックへ配置する場合は `target_track_index` も指定します。`make_unique` でパターン共有を解除できます。MIDIクリップは、同じ一覧レスポンス内の `content_ref` が一致すれば同じパターンを参照しています。
+
 ### Clip Launcher
 
 | ツール | できること |
@@ -70,10 +75,13 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `list_scenes`、`get_clips_in_scene` | シーンを一覧し、指定シーンのクリップとスロットを調べる。 |
 | `scene_manage` | シーンの作成、挿入、改名、移動、複製、削除、起動を行う。 |
 | `create_launcher_clip`、`launch_launcher_clip` | 指定スロットに空のクリップを作る、またはクリップを起動する。 |
+| `launcher_clip_alias` | 同じトラックの既存の空スロットへエイリアスを作成し、または選択したクリップを独立化する。 |
 | `launcher_clip_manage` | スロットを指定して録音・停止・移動・複製・削除・改名し、ループを設定する。移動・複製の対象先は空スロットを指定する。 |
 | `note_read`、`note_add`、`note_delete`、`note_update`、`note_set_velocities` | 選択中の Launcher クリップ、またはトラックとシーンで指定したスロットのノートを読み取り・編集する。 |
 | `arrangement_apply_launcher_scenes` | 複数の Launcher シーンにノートをまとめて書き込む。既定の `replace` は対象クリップを作り直し、`merge` は既存ノートを保持する。 |
 | `scene_analyze_harmony` | 1シーン内の複数クリップを同じ時間軸に並べたピアノロール画像と、シーン・ループ情報を返す。 |
+
+`launcher_clip_alias` は0起点のアレンジャー `track_index` と元の `scene_index` を受け付けます。作成時は `action: "alias"` と `target_scene_index` を、独立化には `action: "make_unique"` を指定します。Arranger と Launcher をまたぐエイリアス作成、Launcher の別トラックへの作成、オートメーションクリップ、既存の重複パターンの統合は未対応です。
 
 ### トラック、デバイス、オートメーション
 
@@ -88,11 +96,14 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
 | `device_manage` | バイパス・有効化、削除、並べ替え、MCP から参照するリモートコントロールのページ切り替えを行う。 |
 | `arrangement_track_automation` | トラックの音量・パン・ミュート、またはメインチェーンで列挙できるパラメーターを対象に、指定拍のポイント取得・追加・移動・削除とカーブ設定を行う。値は0〜1。 |
+| `arrangement_automation_clip` | アレンジャーのトラック音量・パンのオートメーションクリップを一覧取得・作成・削除し、クリップ内のポイントを一括で差し替える。 |
 | `automation_ramp_parameter` | リモートコントロール、トラック音量、パンを指定時間で変化させる。必要に応じてアレンジャーのオートメーション書き込みを有効にできる。 |
 
 `track_control` の `move` では `anchor_track_index` に基準トラックを指定します。`before`／`after` は基準トラックと同じ親の直前／直後、`inside` は基準グループ内の末尾へ移動します。移動後はアレンジャーのトラック番号を取得し直してください。
 
 アレンジャーオートメーションの `list_parameters` は `track_index` と `device_index` から利用できるパラメーターのパスを取得します。`list` は全点または `beat` に一致する点を返します。`update` には対象の `beat` と、変更する `new_beat`、`value`、`shape`（`linear`／`hold`）、`curvature` を渡します。内蔵デバイスの真偽値・選択式パラメーターは `hold` で編集します。ミュートは0が解除、1が有効です。最初のポイントを追加したとき、Bitwig が0拍に初期値を補う場合があります。
+
+`arrangement_automation_clip` は `track_index` と `parameter`（`volume`／`pan`）でレーンを指定します。`list` は名前・開始拍・長さ・パターン内の全ポイントを返します。`create` に `start_beat`、`duration_beats`、`points` と任意の `name` を渡します。`replace_points` と `delete` は `start_beat` で既存クリップを指定し、差し替え時は新しい全 `points` を渡します。開始拍はアレンジャー上の0起点、ポイントの `beat` はクリップパターン内の0起点です。ポイントは昇順で、`value` は0〜1、`shape` は `linear`／`hold`、`curvature` は−1〜1です。作成先にクリップや独立ポイントがある場合はエラーになります。Bitwig がクリップの端に独立ポイントを補う場合があります。共有パターンのポイントを差し替えると、そのパターンを共有するクリップに反映されます。
 
 ### Sliced Sampler
 
@@ -129,6 +140,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | --- | --- |
 | アレンジャー MIDI | クリップ内の生 MIDI CC・ピッチベンドイベントの直接編集。公開 Controller API に該当する操作がなく、同梱の内部 `Clip.setMidiEvents` も 6.2 Beta 3 では処理を行いません。 |
 | トラックとミックス | 物理オーディオ／MIDIポートを指定するルーティング。公開 Controller API の `SourceSelector` は選択状態の読み取りに対応します。ポートを指定して設定・照合できる経路は未確認です。 |
+| オートメーションクリップ | Launcher 上のクリップ、音量・パン以外のレーン、クリップの移動・トリム・ループ、エイリアスの作成・独立化。公開 Controller API にはクリップ単位のポイント編集用メソッドが見当たらず、対応済み操作は Bitwig 6.2 Beta 3 の内部モデルを使用します。 |
 | オートメーション | `list_parameters` に現れない外部プラグインパラメーターの個別ポイント編集。内部 `getParameterWithID` は複数点の書き込みを提供しますが、単一点の書き込みや既存ポイントの列挙は提供しません。外部プラグインの実機確認は未完了です。 |
 
 ## アレンジャーの MIDI ノート編集

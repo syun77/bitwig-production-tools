@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.bitwig;
 
+import io.github.march7.bitwigmcp.common.data.AutomationClipRequest;
 import io.github.march7.bitwigmcp.common.data.MsegCurveRequest;
 import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
 import com.bitwig.extension.controller.api.ControllerHost;
@@ -325,6 +326,10 @@ public class BitwigArrangementReader {
         return BitwigArrangerExpression.execute(this, request);
     }
 
+    public Map<String, Object> automationClip(AutomationClipRequest request) {
+        return BitwigAutomationClips.execute(this, request);
+    }
+
     public Map<String, Object> automation(TrackAutomation request) {
         return BitwigTrackAutomation.execute(this, request);
     }
@@ -443,6 +448,14 @@ public class BitwigArrangementReader {
 
     public Map<String, Object> changeTrackRouting(TrackRoutingChange request) {
         return BitwigTrackRouting.change(this, request);
+    }
+
+    public Map<String, Object> clipAttributes(ArrangerClipChange.Attributes request) {
+        return BitwigArrangerClipEditor.attributes(this, request);
+    }
+
+    public Map<String, Object> launcherAlias(ArrangerClipChange.LauncherAlias request) {
+        return BitwigArrangerClipEditor.launcherAlias(this, request);
     }
 
     public Map<String, Object> manageClip(ArrangerClipChange request) {

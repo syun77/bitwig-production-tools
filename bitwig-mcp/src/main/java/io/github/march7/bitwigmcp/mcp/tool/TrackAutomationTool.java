@@ -1,6 +1,7 @@
 package io.github.march7.bitwigmcp.mcp.tool;
 
 import io.github.march7.bitwigmcp.common.data.TrackAutomation;
+import io.github.march7.bitwigmcp.common.data.AutomationClipRequest;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
@@ -10,6 +11,8 @@ import io.github.march7.bitwigmcp.mcp.McpJson;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -36,6 +39,81 @@ public final class TrackAutomationTool {
         return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
             .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation(OPERATION, request.arguments(),
                 logger, TrackAutomationTool::validate, arranger::automation)).build();
+    }
+
+    public static McpServerFeatures.SyncToolSpecification clips(ArrangementController arranger, StructuredLogger logger) {
+        String operation = AutomationClipRequest.OPERATION;
+        var tool = McpSchema.Tool.builder().name(operation)
+            .description("List, create, replace the pattern points of, or delete arranger volume or pan automation clips.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "track_index":{"type":"integer","minimum":0},
+                  "parameter":{"type":"string","enum":["volume","pan"]},
+                  "action":{"type":"string","enum":["list","create","replace_points","delete"]},
+                  "start_beat":{"type":"number","minimum":0},
+                  "duration_beats":{"type":"number","exclusiveMinimum":0},
+                  "name":{"type":"string","minLength":1},
+                  "points":{"type":"array","maxItems":4096,"items":{"type":"object","additionalProperties":false,
+                    "properties":{"beat":{"type":"number","minimum":0},"value":{"type":"number","minimum":0,"maximum":1},
+                      "shape":{"type":"string","enum":["linear","hold"]},"curvature":{"type":"number","minimum":-1,"maximum":1}},
+                    "required":["beat","value"]}}
+                },"required":["track_index","parameter","action"]}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation(operation, request.arguments(),
+                logger, TrackAutomationTool::clipRequest, arranger::automationClip)).build();
+    }
+
+    private static AutomationClipRequest clipRequest(Map<String, Object> args, String operation) {
+        String action = String.valueOf(args.get("action"));
+        String parameter = String.valueOf(args.get("parameter"));
+        double track = clipNumber(args.get("track_index"), "track_index", 0, Integer.MAX_VALUE);
+        Double start = args.containsKey("start_beat") ? clipNumber(args.get("start_beat"), "start_beat", 0, 1e7) : null;
+        Double duration = args.containsKey("duration_beats") ? clipNumber(args.get("duration_beats"), "duration_beats", 0, 1e7) : null;
+        boolean list = action.equals("list");
+        boolean create = action.equals("create");
+        boolean replace = action.equals("replace_points");
+        String name = args.get("name") instanceof String text && !text.isBlank() ? text : null;
+        if (!Set.of("volume", "pan").contains(parameter)
+                || !Set.of("list", "create", "replace_points", "delete").contains(action)
+                || !Set.of("track_index", "parameter", "action", "start_beat", "duration_beats", "name", "points").containsAll(args.keySet())
+                || track != Math.rint(track) || list == (start != null)
+                || create != (duration != null) || (duration != null && duration <= 0)
+                || (start != null && duration != null && start + duration > 1e7)
+                || (args.containsKey("name") && (!create || name == null))
+                || (create || replace) != args.containsKey("points")) {
+            throw clipInvalid("Use start_beat for edits, duration_beats for create, and points for create or replace_points");
+        }
+        List<AutomationClipRequest.Point> points = new ArrayList<>();
+        if (args.containsKey("points")) {
+            if (!(args.get("points") instanceof List<?> entries) || entries.size() > 4096) {
+                throw clipInvalid("points must contain at most 4096 entries");
+            }
+            for (Object entry : entries) {
+                if (!(entry instanceof Map<?, ?> fields) || !Set.of("beat", "value", "shape", "curvature").containsAll(fields.keySet())) {
+                    throw clipInvalid("Each point requires a beat and a normalized value");
+                }
+                double beat = clipNumber(fields.get("beat"), "beat", 0, 1e7);
+                double value = clipNumber(fields.get("value"), "value", 0, 1);
+                String shape = fields.containsKey("shape") ? String.valueOf(fields.get("shape")) : "linear";
+                if (!Set.of("linear", "hold").contains(shape)) throw clipInvalid("shape must be linear or hold");
+                double curvature = fields.containsKey("curvature") ? clipNumber(fields.get("curvature"), "curvature", -1, 1) : 0;
+                points.add(new AutomationClipRequest.Point(beat, value, shape, curvature));
+            }
+        }
+        return new AutomationClipRequest((int) track, parameter, action, start, duration, name, List.copyOf(points));
+    }
+
+    private static double clipNumber(Object value, String name, double min, double max) {
+        if (value instanceof Number n && Double.isFinite(n.doubleValue())
+                && n.doubleValue() >= min && n.doubleValue() <= max) {
+            return n.doubleValue();
+        }
+        throw clipInvalid(name + " is outside the supported range");
+    }
+
+    private static BitwigApiException clipInvalid(String message) {
+        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, AutomationClipRequest.OPERATION, message);
     }
 
     private static TrackAutomation validate(Map<String, Object> args, String operation) {
