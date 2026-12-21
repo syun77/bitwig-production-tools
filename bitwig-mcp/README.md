@@ -6,11 +6,11 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 このリポジトリの Bitwig MCP は **Bitwig Studio 6.2 Beta 3（macOS）** で動作確認済みです。拡張には Controller API 26 以降が必要です。他のバージョンおよび Windows・Linux での互換性は未検証です。
 
-アレンジャーの一部と Sliced Sampler の編集には Bitwig の内部 API を使います。Bitwig Studio の更新後は検証用プロジェクトで動作を確認してください。PNG を返す2ツールは `java.desktop` を必要とするため、同モジュールを含まない macOS 版 Bitwig の同梱 Java では利用できません。
+アレンジャーの一部、ネストされたデバイスチェーンの一覧、Sliced Sampler の編集には Bitwig の内部 API を使います。Bitwig Studio の更新後は検証用プロジェクトで動作を確認してください。PNG を返す2ツールは `java.desktop` を必要とするため、同モジュールを含まない macOS 版 Bitwig の同梱 Java では利用できません。
 
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全68ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開する全70ツールです。
 
 ### プロジェクトとトランスポート
 
@@ -103,6 +103,8 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `track_routing_control` | センドを dB で指定し、アレンジャートラック同士のオーディオ入出力を設定する。 |
 | `create_track` | インストゥルメント、オーディオ、FX トラックを作る。 |
 | `instrument_search`、`instrument_load` | Bitwig のブラウザーでデバイス・プリセットを検索し、指定トラックに読み込む。 |
+| `browser_search` | トラックの挿入ブラウザーで検索し、カテゴリ・作者・タグで絞り込む。絞り込み候補も取得できる。 |
+| `device_chain_list` | アレンジャートラックのメインチェーンと、Bitwig内蔵コンテナ配下のチェーン・デバイスを再帰的に取得する。 |
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
 | `drum_machine` | Bitwig 標準 Drum Machine の挿入、パッドの一覧・設定、空パッドへのサンプル／内蔵デバイスの読み込み。 |
 | `utility_device` | トラックのチェーン末尾へ Tool／Tuner／Sampler を挿入し、Tuner の検出音名・周波数・セント偏差・信頼度を読み取る。 |
@@ -110,7 +112,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `arrangement_device_modulators` | アレンジャーのメインチェーンにあるデバイスのモジュレーター本体を一覧取得・削除する。 |
 | `plugin_parameters` | 外部プラグインの公開パラメーターを一覧取得し、パスで個別の取得と設定を行う。リモートコントロールへの割り当ては不要。 |
 | `track_send_midi` | 指定トラックの既存経路へライブ MIDI 1.0 チャンネルメッセージを1件送る。 |
-| `device_manage` | バイパス・有効化、削除、並べ替え、MCP から参照するリモートコントロールのページ切り替えを行う。 |
+| `device_manage` | バイパス・有効化、削除、並べ替え、MCP から参照するリモートコントロールのページ切り替え、素材読み込み、ファイル指定のプリセット差し替えを行う。 |
 | `arrangement_track_automation` | トラックの音量・パン・ミュート、またはメインチェーンで列挙できるパラメーターを対象に、指定拍のポイント取得・追加・移動・削除とカーブ設定を行う。値は0〜1。 |
 | `arrangement_automation_clip` | アレンジャーのトラック音量・パンのオートメーションクリップを一覧取得・作成・削除し、クリップ内のポイントを一括で差し替え、同じレーンでエイリアス作成・独立化を行う。 |
 | `automation_ramp_parameter` | リモートコントロール、トラック音量、パンを指定時間で変化させる。必要に応じてアレンジャーのオートメーション書き込みを有効にできる。 |
@@ -126,6 +128,10 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 `utility_device` の `insert` には `project_name`、`track_index`、`utility`（`tool`／`tuner`／`sampler`）を渡します。Tool の Gain、Pan、Width などは既存の `get_device_details` と `device_set_remote_controls` で扱えます。`read_tuner` には `track_index` と Tuner の `device_index` を渡します。検出時は `pitch_hz`、`pitch_semitones`、`note`、`error_cents`、`confidence` を返します。無信号時は `detected: false` です。
 
 `device_manage` の `resource_status` は素材スロットの有無と、Bitwig が公開する `sample_name` を返します。`load_resource` は `resource_path` に対象デバイスが対応する素材ファイルの絶対パスを渡します。Sampler は `utility_device` で挿入してからファイルを読み込めます。素材の種類と置換動作は対象デバイスに従います。
+
+- `browser_search` は `list_tracks` の `track_index` を使います。`query`、`category`、`creator`、`tag`、`limit`（1〜64、既定20）は任意です。例えば `{"track_index":0,"category":"EQ","creator":"Bitwig","limit":8}` で、フィルターを組み合わせられます。フィルターの値は `filter_options` に出る現在の表示名で指定してください。結果はデバイスチェーン末尾の挿入コンテキストに従います。検索では項目を読み込まず、処理後に検索用ポップアップを閉じます。すでにポップアップを開いている場合は先に閉じてください。
+- `device_manage` のプリセット差し替えは `{"action":"replace_preset","project_name":"My Project","track_index":0,"device_index":0,"preset_path":"/path/to/Preset.bwpreset"}` の形で呼び出します。`preset_path` は読み取り可能な .bwpreset の絶対パスです。指定位置のデバイスを置き換えるため、プリセットによってはデバイスの種類も変わります。応答の `requested` は依頼を示します。反映は `get_device_details` で確認できます。
+- `device_chain_list` は、アレンジャー側の `track_index` を指定します。各デバイスに `chains` があり、レイヤーは `chain_index`、Drum Machine のパッドは `midi_note` で区別できます。ネストしたSamplerの `nested_path` は、トップレベルの `device_index` と組み合わせて `sampler_get_slices`／`sampler_edit_slices` に渡せます。最大512デバイス・深さ16で、制限に達すると `truncated` が true になります。
 
 `drum_machine` は `list_tracks` の `track_index` を使います。`insert` でトラックのチェーン末尾に Bitwig 標準 Drum Machine を追加します。以降は `get_device_details` で取得したメインチェーンの `device_index` を指定します。編集時は `project_name` が必要です。
 
@@ -177,7 +183,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | アレンジャー MIDI | クリップ内の生 MIDI CC・ピッチベンドイベントの直接編集。公開 Controller API に該当する操作がなく、同梱の内部 `Clip.setMidiEvents` も 6.2 Beta 3 では処理を行いません。 |
 | トラックとミックス | 物理オーディオ／MIDIポートを指定するルーティング。公開 Controller API の `SourceSelector` は選択状態の読み取りに対応します。物理ポートの列挙・設定と、HW Instrument／HW FX の端子割り当ては未対応です。 |
 | Drum Machine | パッドの削除・移動、チョーク設定、パッド内のチェーン全体の編集。 |
-| Bitwig 6.1／6.2 | Sampler の全再生モード・解析パラメーターの専用編集、トラックプリセット、β APIのブラウザー／オートメーションレーン制御は未対応です。 |
+| Bitwig 6.1／6.2 | Sampler の全再生モード・解析パラメーターの専用編集、トラックプリセット、ブラウザーのソース切り替え、β APIのオートメーションレーン制御は未対応です。 |
 | ステム分離 | Controller API 26 の `StemBank`／`Stem` はステムミキサーを扱います。選択したクリップから音源を分離する公開メソッドは確認できなかったため、分離処理は実装対象外としました。 |
 | ARA編集 | Bitwig 6.2 の ARA 機能はプラグインとアレンジャーの連携です。Controller API 26 に ARA の有効化、解析、編集、確定を操作する公開メソッドは確認できなかったため、実装対象外としました。 |
 | モジュレーション | 任意のパラメーターへのデバイスモジュレーターのマッピング、アレンジャーの Event Modulators、オーディオイベントの Event Modulators、ノートの変調カーブ点・Spread編集は未対応です。公開 `NoteStep` で確認できる変調操作はノートからパラメーターへの量の読み書きです。 |

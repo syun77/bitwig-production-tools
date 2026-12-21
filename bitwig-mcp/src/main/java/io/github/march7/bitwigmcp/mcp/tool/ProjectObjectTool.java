@@ -34,12 +34,13 @@ public final class ProjectObjectTool {
                 """, request -> request.action() instanceof MoveTrack move
                     ? arranger.moveTrack(request, move) : api.changeTrack(request), logger),
             tool(ProjectObjectChange.DEVICE, "Bypass or enable a device, delete or reorder it, or select its MCP remote-control page, or inspect or load its resource.", """
-                "action":{"type":"string","enum":["enable","delete","move","select_page","resource_status","load_resource"]},
+                "action":{"type":"string","enum":["enable","delete","move","select_page","resource_status","load_resource","replace_preset"]},
                 "device_index":{"type":"integer","minimum":0},
                 "enabled":{"type":"boolean"},
                 "anchor_device_index":{"type":"integer","minimum":0},
                 "placement":{"type":"string","enum":["before","after"]},
                 "page_index":{"type":"integer","minimum":0},
+                "preset_path":{"type":"string","minLength":1,"description":"Absolute .bwpreset file to load into the existing device position"},
                 "resource_path":{"type":"string","minLength":1,"description":"Absolute path to a sample, multisample, wavetable, or impulse response supported by the target device"}
                 """, api::manageDevice, logger),
             tool(ProjectObjectChange.LAUNCHER, "Edit or record at a Launcher slot. Move and duplicate require an empty destination. Stop targets the track only if the specified slot is active.", """
@@ -140,6 +141,19 @@ public final class ProjectObjectTool {
                     throw args.invalid("The device and its move anchor must be different");
                 }
                 yield new DeviceMove(device, anchor, args.before());
+            }
+            case "replace_preset" -> {
+                args.fields("device_index", "preset_path");
+                try {
+                    Path path = Path.of(args.string("preset_path"));
+                    if (!path.isAbsolute() || !Files.isRegularFile(path) || !Files.isReadable(path)
+                            || !path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".bwpreset")) {
+                        throw args.invalid("preset_path must be an absolute path to a readable .bwpreset file");
+                    }
+                    yield new DevicePreset(device, path.toString());
+                } catch (InvalidPathException error) {
+                    throw args.invalid("Invalid preset_path");
+                }
             }
             case "resource_status" -> {
                 args.fields("device_index");

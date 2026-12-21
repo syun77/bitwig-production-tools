@@ -6,7 +6,7 @@ public record ProjectObjectChange(String projectName, int trackIndex, Action act
     public static final String LAUNCHER = "launcher_clip_manage";
 
     public sealed interface Action permits TrackName, TrackSwitch, TrackLevel, TrackStructural, MoveTrack,
-        DeviceEnable, DeviceDelete, DeviceMove, DevicePage, DeviceResource, LauncherCopy, LauncherAction, LauncherRename, LauncherLoop, LauncherQuantize {}
+        DeviceEnable, DeviceDelete, DeviceMove, DevicePage, DeviceResource, DevicePreset, LauncherCopy, LauncherAction, LauncherRename, LauncherLoop, LauncherQuantize {}
 
     public record TrackName(String name) implements Action {}
     public record TrackSwitch(String control, boolean enabled) implements Action {}
@@ -16,6 +16,7 @@ public record ProjectObjectChange(String projectName, int trackIndex, Action act
     public record DeviceEnable(int deviceIndex, boolean enabled) implements Action {}
     public record DeviceDelete(int deviceIndex) implements Action {}
     public record DeviceMove(int deviceIndex, int anchorIndex, boolean before) implements Action {}
+    public record DevicePreset(int deviceIndex, String path) implements Action {}
     public record DeviceResource(int deviceIndex, String path) implements Action {}
     public record DevicePage(int deviceIndex, int pageIndex) implements Action {}
     public record LauncherCopy(int sceneIndex, int targetTrack, int targetScene, boolean move) implements Action {}

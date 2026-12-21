@@ -101,6 +101,10 @@ public class BitwigApiFacade {
     private static final UUID TUNER_ID = UUID.fromString("e0ec7fdd-8b04-468b-8ebe-d320495957dc");
     private static final UUID SAMPLER_ID = UUID.fromString("468bc14b-b2e7-45a1-9666-e83117fe404e");
     private static final UUID TOOL_ID = UUID.fromString("e67b9c56-838d-4fba-8e3e-ae4e02cccbcb");
+    private final PopupBrowser popupBrowser;
+    private final HardwareActionBindable clearPopupFilters;
+    private final BrowserResultsItemBank popupResults;
+    private final Map<String, BrowserFilterItemBank> popupFilters;
     private final CursorTrack browserCursorTrack;
     private final RemoteControlsPage projectParameterBank;
     private final List<DeviceBank> trackDeviceBanks;
@@ -211,6 +215,16 @@ public class BitwigApiFacade {
             0,
             false
         );
+        this.popupBrowser = host.createPopupBrowser();
+        popupBrowser.exists().markInterested();
+        clearPopupFilters = popupBrowser.clearAllFiltersAction();
+        this.popupResults = popupBrowser.resultsColumn().createItemBank(Constants.BROWSER_RESULT_COUNT);
+        popupBrowser.resultsColumn().entryCount().markInterested();
+        markBrowserResultsInterested(popupResults);
+        this.popupFilters = Map.of(
+            "category", observePopupFilter(popupBrowser.categoryColumn()),
+            "creator", observePopupFilter(popupBrowser.creatorColumn()),
+            "tag", observePopupFilter(popupBrowser.tagColumn()));
         this.deviceBrowser = browserCursorTrack.createDeviceBrowser(
             Constants.BROWSER_RESULT_COUNT,
             Constants.BROWSER_RESULT_COUNT
@@ -2278,7 +2292,106 @@ public class BitwigApiFacade {
         });
     }
 
-    public Map<String, Object> searchInstruments(String query, String scope, int limit) throws BitwigApiException {
+    private static BrowserFilterItemBank observePopupFilter(BrowserFilterColumn column) {
+        BrowserFilterItemBank bank = column.createItemBank(128);
+        bank.scrollPosition().markInterested();
+        bank.canScrollForwards().markInterested();
+        for (int index = 0; index < bank.getSizeOfBank(); index++) {
+            BrowserFilterItem item = bank.getItemAt(index);
+            item.exists().markInterested();
+            item.name().markInterested();
+            item.hitCount().markInterested();
+            item.isSelected().markInterested();
+        }
+        return bank;
+    }
+
+    public synchronized Map<String, Object> searchPopupBrowser(int trackIndex, String query,
+            Map<String, String> filters, int limit, String operation) {
+        TrackResolution target = resolveTrack(trackIndex, null, null, operation);
+        runAfterBrowserSettles(operation, () -> {
+            if (popupBrowser.exists().get()) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Close the currently open popup browser first");
+            }
+            browserCursorTrack.selectChannel(target.track());
+            return null;
+        });
+        runAfterBrowserSettles(operation, () -> {
+            if (popupBrowser.exists().get()) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Another popup browser is open");
+            }
+            browserCursorTrack.endOfDeviceChainInsertionPoint().browse();
+            return null;
+        });
+        try {
+            runAfterBrowserSettles(operation, () -> {
+                if (!popupBrowser.exists().get()) {
+                    throw new BitwigApiException(ErrorCode.OPERATION_FAILED, operation, "Bitwig did not open the insertion browser");
+                }
+                clearPopupFilters.invoke();
+                popupBrowser.searchText().set(query);
+                return null;
+            });
+            waitForBrowserResults(operation);
+            for (var entry : filters.entrySet()) {
+                selectPopupFilter(popupFilters.get(entry.getKey()), entry.getKey(), entry.getValue(), operation);
+            }
+            return runAfterBrowserSettles(operation, () -> {
+                List<String> matches = new ArrayList<>();
+                for (int index = 0; index < limit; index++) {
+                    BrowserResultsItem item = popupResults.getItemAt(index);
+                    if (item.exists().get()) matches.add(item.name().get());
+                }
+                Map<String, List<String>> available = new LinkedHashMap<>();
+                popupFilters.forEach((field, bank) -> available.put(field, browserFilterNames(bank)));
+                int count = popupBrowser.resultsColumn().entryCount().get();
+                return Map.of("track_index", trackIndex, "query", query, "filters", filters,
+                    "filter_options", available, "matches", matches, "result_count", count, "truncated", count > matches.size());
+            });
+        } finally {
+            runAfterBrowserSettles(operation, () -> {
+                if (popupBrowser.exists().get()) popupBrowser.cancel();
+                return null;
+            });
+        }
+    }
+
+    private void selectPopupFilter(BrowserFilterItemBank bank, String field, String value, String operation) {
+        runAfterBrowserSettles(operation, () -> {
+            bank.scrollPosition().set(0);
+            return null;
+        });
+        for (int page = 0; page < 16; page++) {
+            boolean selected = runAfterBrowserSettles(operation, () -> {
+                for (int i = 0; i < bank.getSizeOfBank(); i++) {
+                    BrowserFilterItem item = bank.getItemAt(i);
+                    if (item.exists().get() && value.equalsIgnoreCase(item.name().get())) {
+                        item.isSelected().set(true);
+                        return true;
+                    }
+                }
+                return false;
+            });
+            if (selected) return;
+            if (!bank.canScrollForwards().get()) break;
+            runAfterBrowserSettles(operation, () -> {
+                bank.scrollPageForwards();
+                return null;
+            });
+        }
+        throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Browser filter value was not found: " + field + "=" + value);
+    }
+
+    private static List<String> browserFilterNames(BrowserFilterItemBank bank) {
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < bank.getSizeOfBank(); i++) {
+            BrowserFilterItem item = bank.getItemAt(i);
+            if (item.exists().get() && item.hitCount().get() > 0) names.add(item.name().get());
+        }
+        return names;
+    }
+
+    public synchronized Map<String, Object> searchInstruments(String query, String scope, int limit) throws BitwigApiException {
         final String operation = "searchInstruments";
         logger.info("BitwigApiFacade: Searching instruments");
 
@@ -2310,7 +2423,7 @@ public class BitwigApiFacade {
         });
     }
 
-    public Map<String, Object> loadInstrument(
+    public synchronized Map<String, Object> loadInstrument(
             String query, String scope, Integer trackIndex, String trackName, boolean exact) throws BitwigApiException {
         final String operation = "loadInstrument";
         logger.info("BitwigApiFacade: Loading instrument");
@@ -3816,6 +3929,14 @@ public class BitwigApiFacade {
 
     public Map<String, Object> manageDevice(ProjectObjectChange request) {
         String operation = ProjectObjectChange.DEVICE;
+        if (request.action() instanceof DevicePreset preset) {
+            return onActiveProject(request.projectName(), operation, name -> {
+                Device device = resolveDevice(request.trackIndex(), null, preset.deviceIndex(), null, operation).device();
+                device.replaceDeviceInsertionPoint().insertFile(preset.path());
+                return Map.of("project_name", name, "track_index", request.trackIndex(),
+                    "device_index", preset.deviceIndex(), "requested", true);
+            });
+        }
         if (request.action() instanceof DeviceResource resource) {
             ResolvedDevice target = resolveDevice(request.trackIndex(), null, resource.deviceIndex(), null, operation);
             return runOnTargetedDevice(target.track(), target.device(), operation, () -> {

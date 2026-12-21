@@ -92,10 +92,24 @@ final class BitwigSamplerSlices {
             }
             Object nested;
             try {
-                nested = invoke(device, "getComponent", new Class<?>[]{String.class, Class.class},
-                    step.component(), step.chainIndex() == null ? chainType : chainsType);
-                if (nested != null && step.chainIndex() != null) {
-                    nested = invoke(nested, "getChain", new Class<?>[]{int.class}, step.chainIndex());
+                if (step.component().equals("drum_pads") && step.chainIndex() != null && step.chainIndex() < 128) {
+                    Object grid = invoke(invoke(invoke(device, "getTarget"), "Snn"), "fab");
+                    if (loader.loadClass("r2X").isInstance(grid)) {
+                        Object pad = invoke(grid, "DkT", new Class<?>[]{int.class}, step.chainIndex());
+                        Object chainModel = invoke(pad, "gDu");
+                        Class<?> nativeChain = loader.loadClass("com.bitwig.flt.document.core.master.device.TjD");
+                        nested = chainModel == null ? null
+                            : loader.loadClass("com.bitwig.flt.document.api.document.ApiNestedDeviceChain")
+                                .getConstructor(nativeChain).newInstance(chainModel);
+                    } else {
+                        nested = null;
+                    }
+                } else {
+                    nested = invoke(device, "getComponent", new Class<?>[]{String.class, Class.class},
+                        step.component(), step.chainIndex() == null ? chainType : chainsType);
+                    if (nested != null && step.chainIndex() != null) {
+                        nested = invoke(nested, "getChain", new Class<?>[]{int.class}, step.chainIndex());
+                    }
                 }
             } catch (ClassCastException | IndexOutOfBoundsException exception) {
                 throw invalid(request, "Unknown nested chain: " + step.component());

@@ -422,3 +422,11 @@
 - `launcher_playback.status` にトラック単位の `clip_progress` と `loop_count` を追加。Controller API 26 のベータ機能を拡張定義で有効化した。
 - `launcher_note_event_modulation` を追加。公開 `NoteStep` を用いて同じトラックの音量・パン・デバイスリモートへの変調量を読み書きする。ステム分離と ARA 編集用の公開メソッドは確認できず、既存の関連APIとの差をREADMEに記載した。
 - Bitwig Studio 6.2 Beta 3 の MCP-Discrete-Fixture で68ツール、クリップの進捗変化・2周目での周回数1・アレンジャー復帰でのリセットを確認。パン−0.42、音量0.30、Tool の Pan リモート0.45の読み戻し、音量・デバイスリモート編集のUndoを確認。検証用のノート・クリップ・デバイスはUndoで取り除いた。SDK 26 の差分ビルドを導入済み。
+
+## WeModulate版との機能比較（完了）
+- WeModulate/bitwig-mcp-server main の公開コードと現行Java拡張を照合。候補はブラウザーの絞り込み／プリセット操作、用途ベースのデバイス検索・推薦、ネストしたチェーンの汎用ナビゲーション、外部プラグインウィンドウの開閉、MCP Resources／Prompts。
+- 基本再生、ミキサー、パラメーター、プロジェクト情報は現行ツールで対応済み。公開コードの比較のみで、ソース移植・実機操作は行っていない。
+
+## ブラウザー・ネストチェーン（完了）
+- PopupBrowser の `browser_search` に検索文字列・カテゴリ・作者・タグと選択肢を追加。`device_manage.replace_preset` を既存デバイスの .bwpreset 差し替えに対応させ、`device_chain_list` で Bitwig 標準コンテナを再帰取得できるようにした。
+- 6.2 Beta 3 で70ツール、カテゴリ／作者／タグ、複合フィルター、無効フィルター後の再検索、Tool から Sampler／Instrument Layer への差し替えと Undo、Instrument Layer の2レイヤー、Drum Machine のノート36配下のSamplerとパスを確認。SDK 26 で差分ビルドして拡張を導入。READMEへ使い方と制約を追記。
