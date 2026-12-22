@@ -101,6 +101,12 @@ public class BitwigApiFacade {
     private static final UUID TUNER_ID = UUID.fromString("e0ec7fdd-8b04-468b-8ebe-d320495957dc");
     private static final UUID SAMPLER_ID = UUID.fromString("468bc14b-b2e7-45a1-9666-e83117fe404e");
     private static final UUID TOOL_ID = UUID.fromString("e67b9c56-838d-4fba-8e3e-ae4e02cccbcb");
+    private final BrowserPanel browserPanel;
+    private final BrowserSourceList browserPanelSources;
+    private final BrowserFilterBank browserPanelFilters;
+    private final List<BrowserFilterItemBank> browserPanelFilterItems = new ArrayList<>();
+    private final BrowserResultsItemBank browserPanelResults;
+    private final HardwareActionBindable clearBrowserPanelFilters;
     private final PopupBrowser popupBrowser;
     private final HardwareActionBindable clearPopupFilters;
     private final BrowserResultsItemBank popupResults;
@@ -215,6 +221,28 @@ public class BitwigApiFacade {
             0,
             false
         );
+        this.browserPanel = host.createBrowserPanel();
+        browserPanel.exists().markInterested();
+        browserPanel.searchText().markInterested();
+        browserPanel.selectedSourceName().markInterested();
+        browserPanel.filterSummary().markInterested();
+        this.browserPanelSources = browserPanel.allSources();
+        browserPanelSources.names().markInterested();
+        browserPanelSources.selectedIndex().markInterested();
+        this.clearBrowserPanelFilters = browserPanel.clearAllFiltersAction();
+        this.browserPanelFilters = browserPanel.createFilterBank(12);
+        for (int i = 0; i < browserPanelFilters.getSizeOfBank(); i++) {
+            BrowserFilterColumn column = browserPanelFilters.getItemAt(i);
+            column.exists().markInterested();
+            column.name().markInterested();
+            column.filterSummary().markInterested();
+            browserPanelFilterItems.add(observeBrowserFilter(column, Constants.BROWSER_RESULT_COUNT));
+        }
+        this.browserPanelResults = browserPanel.resultsColumn().createItemBank(Constants.BROWSER_RESULT_COUNT);
+        browserPanel.resultsColumn().entryCount().markInterested();
+        browserPanelResults.scrollPosition().markInterested();
+        markBrowserResultsInterested(browserPanelResults);
+
         this.popupBrowser = host.createPopupBrowser();
         popupBrowser.exists().markInterested();
         clearPopupFilters = popupBrowser.clearAllFiltersAction();
@@ -222,9 +250,9 @@ public class BitwigApiFacade {
         popupBrowser.resultsColumn().entryCount().markInterested();
         markBrowserResultsInterested(popupResults);
         this.popupFilters = Map.of(
-            "category", observePopupFilter(popupBrowser.categoryColumn()),
-            "creator", observePopupFilter(popupBrowser.creatorColumn()),
-            "tag", observePopupFilter(popupBrowser.tagColumn()));
+            "category", observeBrowserFilter(popupBrowser.categoryColumn(), 128),
+            "creator", observeBrowserFilter(popupBrowser.creatorColumn(), 128),
+            "tag", observeBrowserFilter(popupBrowser.tagColumn(), 128));
         this.deviceBrowser = browserCursorTrack.createDeviceBrowser(
             Constants.BROWSER_RESULT_COUNT,
             Constants.BROWSER_RESULT_COUNT
@@ -2292,8 +2320,8 @@ public class BitwigApiFacade {
         });
     }
 
-    private static BrowserFilterItemBank observePopupFilter(BrowserFilterColumn column) {
-        BrowserFilterItemBank bank = column.createItemBank(128);
+    private static BrowserFilterItemBank observeBrowserFilter(BrowserFilterColumn column, int size) {
+        BrowserFilterItemBank bank = column.createItemBank(size);
         bank.scrollPosition().markInterested();
         bank.canScrollForwards().markInterested();
         for (int index = 0; index < bank.getSizeOfBank(); index++) {
@@ -2304,6 +2332,152 @@ public class BitwigApiFacade {
             item.isSelected().markInterested();
         }
         return bank;
+    }
+
+    public List<java.nio.file.Path> soundContentLocations(String operation) {
+        return runAfterBrowserSettles(operation, () -> {
+            try {
+                // Bitwig 6.2 Beta 3: application's Preferences > Locations > Sound Content Locations.
+                Class<?> appClass = host.getClass().getClassLoader().loadClass("com.bitwig.flt.app.WRT");
+                Object app = appClass.getMethod("frz").invoke(null);
+                Object prefs = BitwigArrangementReader.invoke(BitwigArrangementReader.invoke(app, "Ofs"), "Dvx");
+                List<java.nio.file.Path> paths = new ArrayList<>();
+                for (Object location : BitwigArrangementReader.asList(BitwigArrangementReader.invoke(prefs, "AYN"))) {
+                    var folder = (java.io.File) BitwigArrangementReader.invoke(location, "FU");
+                    paths.add(folder.toPath().toAbsolutePath().normalize());
+                }
+                return List.copyOf(paths);
+            } catch (ReflectiveOperationException error) {
+                throw new BitwigApiException(ErrorCode.RESOURCE_UNAVAILABLE, operation,
+                    "This Bitwig version does not expose Sound Content Locations to the sample index", error);
+            }
+        });
+    }
+
+    private record PanelResults(String source, String query, String filters, int count, List<String> matches) {}
+
+    public synchronized Map<String, Object> searchBrowserPanel(
+            String source, String query, boolean resetFilters, Map<String, String> filters, int limit, String operation) {
+        runAfterBrowserSettles(operation, () -> {
+            application.focusPanel("BROWSER");
+            return null;
+        });
+        List<String> sources = runAfterBrowserSettles(operation, () -> {
+            if (!browserPanel.exists().get()) {
+                throw new BitwigApiException(ErrorCode.DEVICE_UNAVAILABLE, operation,
+                    "The Browser Panel is unavailable in the current display profile");
+            }
+            List<String> names = List.of(browserPanelSources.names().get());
+            if (source != null) {
+                int index = -1;
+                for (int i = 0; i < names.size(); i++) {
+                    if (source.equalsIgnoreCase(names.get(i))) {
+                        if (index >= 0) {
+                            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                                "Browser source name is ambiguous: " + source);
+                        }
+                        index = i;
+                    }
+                }
+                if (index < 0) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                        "Unknown browser source: " + source + ". Omit source to list available_sources.");
+                }
+                browserPanelSources.selectedIndex().set(index);
+            }
+            return names;
+        });
+        if (query != null || resetFilters) {
+            runAfterBrowserSettles(operation, () -> {
+                if (resetFilters) clearBrowserPanelFilters.invoke();
+                if (query != null) browserPanel.searchText().set(query);
+                return null;
+            });
+        }
+        if (!filters.isEmpty()) {
+            Map<String, Integer> columns = runAfterBrowserSettles(operation, () -> {
+                Map<String, Integer> matches = new LinkedHashMap<>();
+                for (String name : filters.keySet()) {
+                    int match = -1;
+                    for (int i = 0; i < browserPanelFilters.getSizeOfBank(); i++) {
+                        BrowserFilterColumn column = browserPanelFilters.getItemAt(i);
+                        if (!column.exists().get() || !name.equalsIgnoreCase(column.name().get())) continue;
+                        if (match >= 0) {
+                            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                                "Browser Panel filter name is ambiguous: " + name);
+                        }
+                        match = i;
+                    }
+                    if (match < 0) {
+                        throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                            "Unknown Browser Panel filter: " + name + ". See filter_options.");
+                    }
+                    matches.put(name, match);
+                }
+                return matches;
+            });
+            for (var entry : columns.entrySet()) {
+                int index = entry.getValue();
+                var bank = browserPanelFilterItems.get(index);
+                selectBrowserFilter(bank, entry.getKey(), filters.get(entry.getKey()), operation);
+                runAfterBrowserSettles(operation, () -> {
+                    bank.scrollPosition().set(0);
+                    return null;
+                });
+            }
+        }
+        runAfterBrowserSettles(operation, () -> {
+            browserPanelResults.scrollPosition().set(0);
+            return null;
+        });
+        PanelResults previous = null;
+        int stableReads = 0;
+        for (int attempt = 0; attempt < 12; attempt++) {
+            PanelResults current = runAfterBrowserSettles(operation, () -> {
+                List<String> matches = new ArrayList<>();
+                for (int i = 0; i < limit; i++) {
+                    BrowserResultsItem row = browserPanelResults.getItemAt(i);
+                    if (row.exists().get()) {
+                        String name = row.name().get();
+                        if (!name.isBlank()) matches.add(name);
+                    }
+                }
+                return new PanelResults(browserPanel.selectedSourceName().get(), browserPanel.searchText().get(),
+                    browserPanel.filterSummary().get(), browserPanel.resultsColumn().entryCount().get(), matches);
+            });
+            stableReads = current.equals(previous) ? stableReads + 1 : 0;
+            previous = current;
+            if (stableReads >= 2 && (query == null || query.equals(current.query()))
+                    && (source == null || source.equalsIgnoreCase(current.source()))
+                    && current.matches().size() == Math.min(limit, current.count())) {
+                return Map.of("source", current.source(), "query", current.query(), "filter_summary", current.filters(),
+                    "available_sources", sources, "matches", current.matches(), "result_count", current.count(),
+                    "truncated", current.count() > current.matches().size(),
+                    "filter_options", runAfterBrowserSettles(operation, this::browserPanelFilterOptions));
+            }
+        }
+        throw new BitwigApiException(ErrorCode.BITWIG_TIMEOUT, operation,
+            "Browser Panel results did not settle. Show the right-hand Browser Panel and try again.");
+    }
+
+    private List<Map<String, Object>> browserPanelFilterOptions() {
+        List<Map<String, Object>> sections = new ArrayList<>();
+        for (int i = 0; i < browserPanelFilters.getSizeOfBank(); i++) {
+            BrowserFilterColumn column = browserPanelFilters.getItemAt(i);
+            if (!column.exists().get()) continue;
+            BrowserFilterItemBank bank = browserPanelFilterItems.get(i);
+            List<Map<String, Object>> options = new ArrayList<>();
+            for (int row = 0; row < bank.getSizeOfBank(); row++) {
+                BrowserFilterItem item = bank.getItemAt(row);
+                if (item.exists().get()) {
+                    options.add(Map.of("name", item.name().get(), "hit_count", item.hitCount().get(),
+                        "selected", item.isSelected().get()));
+                }
+            }
+            sections.add(Map.of("name", column.name().get(), "summary", column.filterSummary().get(),
+                "options", options, "truncated", bank.canScrollForwards().get()));
+        }
+        return sections;
     }
 
     public synchronized Map<String, Object> searchPopupBrowser(int trackIndex, String query,
@@ -2334,7 +2508,7 @@ public class BitwigApiFacade {
             });
             waitForBrowserResults(operation);
             for (var entry : filters.entrySet()) {
-                selectPopupFilter(popupFilters.get(entry.getKey()), entry.getKey(), entry.getValue(), operation);
+                selectBrowserFilter(popupFilters.get(entry.getKey()), entry.getKey(), entry.getValue(), operation);
             }
             return runAfterBrowserSettles(operation, () -> {
                 List<String> matches = new ArrayList<>();
@@ -2356,7 +2530,7 @@ public class BitwigApiFacade {
         }
     }
 
-    private void selectPopupFilter(BrowserFilterItemBank bank, String field, String value, String operation) {
+    private void selectBrowserFilter(BrowserFilterItemBank bank, String field, String value, String operation) {
         runAfterBrowserSettles(operation, () -> {
             bank.scrollPosition().set(0);
             return null;

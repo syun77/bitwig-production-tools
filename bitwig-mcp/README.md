@@ -103,6 +103,10 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `track_routing_control` | センドを dB で指定し、アレンジャートラック同士のオーディオ入出力を設定する。 |
 | `create_track` | インストゥルメント、オーディオ、FX トラックを作る。 |
 | `instrument_search`、`instrument_load` | Bitwig のブラウザーでデバイス・プリセットを検索し、指定トラックに読み込む。 |
+| `sample_index_register` | 指定フォルダや Bitwig のサウンドコンテンツロケーションを単一 SQLite に差分登録する。 |
+| `sample_index_locations` | Bitwig の設定にあるサウンドコンテンツロケーションを取り込まずに確認する。 |
+| `sample_index_search` | 用途に合うサンプルの順位、選定理由、絶対パスを返す。 |
+| `browser_panel_search` | 右側のブラウザーパネルで検索し、カテゴリ・タグなどで絞り込む。候補名とフィルターの選択肢を取得する。 |
 | `browser_search` | トラックの挿入ブラウザーで検索し、カテゴリ・作者・タグで絞り込む。絞り込み候補も取得できる。 |
 | `device_chain_list` | アレンジャートラックのメインチェーンと、Bitwig内蔵コンテナ配下のチェーン・デバイスを再帰的に取得する。 |
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
@@ -127,8 +131,42 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 
 `utility_device` の `insert` には `project_name`、`track_index`、`utility`（`tool`／`tuner`／`sampler`）を渡します。Tool の Gain、Pan、Width などは既存の `get_device_details` と `device_set_remote_controls` で扱えます。`read_tuner` には `track_index` と Tuner の `device_index` を渡します。検出時は `pitch_hz`、`pitch_semitones`、`note`、`error_cents`、`confidence` を返します。無信号時は `detected: false` です。
 
+Sampler 素材の平均ピッチは `sampler_get_average_pitch` にアレンジャーの `track_index` とメインチェーンの `device_index` を渡して取得します（例 `{"track_index":0,"device_index":0}`）。ネストしたデバイスには `device_chain_list` で確認した `nested_path` も指定します。ファイル全体が対象で、再生やルートキーの変更は不要です。ローカル素材の参照パスが取得できれば `source_path` も返します。検出時は `pitch_hz`、MIDI 音高を小数で表す `pitch_semitones`、最寄りの `midi_note`、そのノートとの `error_cents` を返します。十分な信頼度の解析フレームがない場合は `detected: false` です。長い素材の解析でタイムアウトした場合は少し待って再試行してください。Bitwig 6.2 Beta 3 の内部モデルを使用します。
+
+再生中の音を測る場合は Tuner を対象に `utility_device` の `read_tuner` を実行します（例 `{"action":"read_tuner","track_index":0,"device_index":1}`）。
+
+
 `device_manage` の `resource_status` は素材スロットの有無と、Bitwig が公開する `sample_name` を返します。`load_resource` は `resource_path` に対象デバイスが対応する素材ファイルの絶対パスを渡します。Sampler は `utility_device` で挿入してからファイルを読み込めます。素材の種類と置換動作は対象デバイスに従います。
 
+
+### ローカルのサンプル検索
+
+`sample_index_register` に `{"folder":"/absolute/path/to/Samples"}` を渡すと、配下のサンプルを再帰的に登録します。登録したフォルダはすべて `~/.bitwig-mcp/sample-index.sqlite3` を共有します。同じパスが重複フォルダに登録されても検索結果は1件です。再登録ではファイルサイズと更新時刻を見て新規・変更分だけ解析し、消えた素材の登録を解除します。まず小さいフォルダから登録すると、初回の解析結果を確認しやすくなります。
+
+Bitwig の「設定 → ロケーション → サウンドコンテンツロケーション」を使う場合は、`sample_index_locations` で現在の場所と読み込み可否を確認し、`sample_index_register` に `{}` を渡します。指定フォルダもまとめて処理する場合は `{"folder":"/absolute/path/to/Samples","include_bitwig_locations":true}` を使います。ロケーションの取得は Bitwig 6.2 Beta 3 の設定を読み取ります。設定を変更した後は再登録してください。検索は登録済みインデックスを参照します。
+
+`sample_index_search` の例
+
+```json
+{"purpose":"短い 909 キック","required_terms":["909"],"folder":"/absolute/path/to/Samples","limit":8}
+```
+
+`folder` を省略すると登録済みの全フォルダを検索します。検索結果には `rank`、`reasons`、`absolute_path` が含まれます。検索はファイル名・フォルダ名・タグのキーワード照合で、`短い`、`キック` など一部の日本語を検索語へ変換します。ファイル名・親フォルダ名から楽器種別のタグを推定し、PCM／float WAV には長さ、チャンネル数、音量、簡易的な明るさのタグを追加します。AIFF、FLAC、OGG、MP3 もファイル名とフォルダ名で検索できます。タグは索引に保存されます。
+
+型番を必須にするには `required_terms` に文字列の配列を渡します。複数指定するとすべての語句が必要です。ファイル名またはフォルダ名の単語・連続する語句に照合するため、`909` は `HW-909` に一致し、`909349` には一致しません。型番が一致した場所は `reasons` の `required_filename` または `required_folder` で確認できます。`purpose` の「短い」などは順位付けに使います。
+
+Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Single／Sliced Sampler を登録時に指定します。
+
+```json
+{"folder":"/absolute/path/to/Samples","bitwig_sampler":{"track_index":0,"device_index":0}}
+```
+
+トップレベルの Sampler と素材を絶対パスで照合します。検出値は `bitwig_pitch_hz`、`bitwig_midi_note`、`bitwig_tags` に保存され、例えば MIDI ノート69は `midi69` で検索できます。Bitwig 由来の平均ピッチ登録は指定した Sampler の素材が対象です。結果の `absolute_path` は既存の `device_manage/load_resource` に渡せます。
+
+### Bitwig のブラウザーパネル
+
+- `browser_panel_search` は右側のブラウザーパネルを開き、Bitwig 6.2 Beta 3 の検索結果を表示します。まず `{}` で `available_sources` を取得し、そこに出る「Samples + Clips」や「Drum Hits」に相当する表示名を `source` に指定します。例えば日本語 UI で 909 系のキックを探すなら `{"source":"サンプル","query":"kick 909","limit":6}` を使い、試聴して選びます。用途は Bitwig のライブラリに合う検索語に置き換えます。候補は Bitwig の検索結果で、音声の自動解析による推薦は行いません。戻り値の `matches` はパネルと同じ順の候補名、`result_count` は全件数です。`limit`（1〜64、既定20）は MCP の返却件数に適用します。検索時は以前の絞り込みを解除します。維持する場合は `reset_filters:false` を指定します。`query:""` は検索語を消し、`query` の省略は検索語を維持します。
+- 右側パネルの絞り込みには、`browser_panel_search` の `filter_options` に出るセクションの `name` と、その `options` 内の `name` を `filters` に指定します。各候補の `hit_count` と `selected` も確認できます。例えば日本語 UI で `{"source":"サンプル","query":"kick 909","filters":{"カテゴリー":"キック","タグ":"rhythmic"},"limit":6}` と指定できます。セクションはソースによって変わり、プリセットでは「作成者」「デバイス」なども選べます。絞り込みをやり直す場合は `reset_filters:true` と、残したい条件を `filters` に渡します。これはライブラリを検索するための条件です。各候補のメタデータ編集には対応していません。
 - `browser_search` は `list_tracks` の `track_index` を使います。`query`、`category`、`creator`、`tag`、`limit`（1〜64、既定20）は任意です。例えば `{"track_index":0,"category":"EQ","creator":"Bitwig","limit":8}` で、フィルターを組み合わせられます。フィルターの値は `filter_options` に出る現在の表示名で指定してください。結果はデバイスチェーン末尾の挿入コンテキストに従います。検索では項目を読み込まず、処理後に検索用ポップアップを閉じます。すでにポップアップを開いている場合は先に閉じてください。
 - `device_manage` のプリセット差し替えは `{"action":"replace_preset","project_name":"My Project","track_index":0,"device_index":0,"preset_path":"/path/to/Preset.bwpreset"}` の形で呼び出します。`preset_path` は読み取り可能な .bwpreset の絶対パスです。指定位置のデバイスを置き換えるため、プリセットによってはデバイスの種類も変わります。応答の `requested` は依頼を示します。反映は `get_device_details` で確認できます。
 - `device_chain_list` は、アレンジャー側の `track_index` を指定します。各デバイスに `chains` があり、レイヤーは `chain_index`、Drum Machine のパッドは `midi_note` で区別できます。ネストしたSamplerの `nested_path` は、トップレベルの `device_index` と組み合わせて `sampler_get_slices`／`sampler_edit_slices` に渡せます。最大512デバイス・深さ16で、制限に達すると `truncated` が true になります。
@@ -151,6 +189,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 
 | ツール | できること |
 | --- | --- |
+| `sampler_get_average_pitch` | Single／Sliced Sampler に読み込まれた素材ファイル全体の平均ピッチを Bitwig の解析から取得する。 |
 | `sampler_get_slices` | 分割方式、サンプル長、分割範囲、各スライスの開始／終了位置と手動マーカーの位置を取得する。 |
 | `sampler_edit_slices` | 手動マーカーの追加・移動・削除と、分割方式の切り替えを行う。 |
 

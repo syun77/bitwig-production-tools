@@ -430,3 +430,42 @@
 ## ブラウザー・ネストチェーン（完了）
 - PopupBrowser の `browser_search` に検索文字列・カテゴリ・作者・タグと選択肢を追加。`device_manage.replace_preset` を既存デバイスの .bwpreset 差し替えに対応させ、`device_chain_list` で Bitwig 標準コンテナを再帰取得できるようにした。
 - 6.2 Beta 3 で70ツール、カテゴリ／作者／タグ、複合フィルター、無効フィルター後の再検索、Tool から Sampler／Instrument Layer への差し替えと Undo、Instrument Layer の2レイヤー、Drum Machine のノート36配下のSamplerとパスを確認。SDK 26 で差分ビルドして拡張を導入。READMEへ使い方と制約を追記。
+## Sampler の検出ピッチ取得可否
+
+- 目的と完了条件。Bitwig の解析ピッチが現行 MCP または Controller API から取得できるかを確認し、代替手段を回答する。
+- 完了。Bitwig 6.1 公式リリースノート、同梱 Controller API リファレンス、SamplerSliceTool と UtilityDeviceTool を照合。現行 MCP に Sampler の解析曲線の取得はなく、Controller API にも直接取得するメソッドは確認できない。Grid Sampler の Pitch Out は再生位置の解析値を出力する。Tuner の read_tuner は再生音を測る。
+
+## Sampler と Tuner のピッチ取得（完了）
+
+- `sampler_get_average_pitch` を追加し、Sampler 内部解析の素材全体平均と無音判定を取得できるようにした。Tuner は既存の `utility_device/read_tuner` を使用。README に指定例を追記。
+- Bitwig 6.2 Beta 3 に拡張を導入。PitchCheck の 440 Hz 合成音で Single Sampler の 440.179 Hz／MIDI 69、Tuner の 440.087 Hz、双方の無信号応答を確認。Sliced 形式とネスト時の平均ピッチは実機未確認。
+- Gradle のリリース用 Nyx がサブディレクトリを Git リポジトリとして認識できなかったため、一時コピーでリリース設定を除いて test bwextension を実行。11 テスト合格、git diff --check 成功。
+
+## ブラウザーパネル検索（完了）
+
+- `browser_panel_search` を公開 Controller API 26 に実装。右側パネルを開き、ソースと検索語を指定して Bitwig の結果名・件数を取得。README に日本語 UI の例を追加。
+- Bitwig 6.2 Beta 3 の PitchCheck で `kick` 1337 件、`kick psy` 133 件、`kick 909` 51 件を確認。`kick 909` はパネル表示と MCP の先頭6件が同じ順。0件、未知ソースの拒否、表示中の候補確認も実施した。
+- リリース設定を除いた一時コピーで Gradle test bwextension 成功（11 件）。拡張を導入し再起動済み。git diff --check 成功。
+
+## ブラウザーパネルの公開検索 API（完了）
+
+- browser_panel_search に filters と filter_options を追加。公開 API 26 で表示中のセクション名・候補名・ヒット件数・選択状態を読み取り、条件を複数指定できる。README を更新。
+- PitchCheck と Bitwig 6.2 Beta 3 の日本語 UI で、kick 909 + キック + rhythmic が1件、全解除で51件、無効なセクションを拒否、プリセットの bass が550件で作成者・デバイスの選択肢を返すことを確認。
+- 個別ワイルドカードによる解除では結果が残るため採用せず、公開の全解除操作と再指定を使用。ビルド、テスト、差し替え、再起動、git diff --check 完了。
+
+## サンプル検索インデックス（完了）
+
+- 単一 SQLite と FTS5 による登録・検索、複数ルート間の重複防止、差分処理、WAV 自動タグを実装。Bitwig 6.2 Beta 3 の設定済みサウンドコンテンツロケーションの読み取りと、Sampler の絶対パスによる平均ピッチの取り込みを追加。README に使い方を記載。
+- PitchCheck で合成 WAV 4件を登録。再登録で変更0件、1件の更新で更新1件。「短い 909 キック」で短いキックが1位、理由と絶対パスを確認。Bitwig が検出した MIDI ノート69のタグで該当素材を検索できた。実設定のロケーションが1件取得できることを確認。既存サウンドライブラリの一括取り込みは未実行。
+- Gradle の一時コピーでテスト13件成功。拡張を差し替えて起動し、git diff --check 成功。
+
+## 実サンプルライブラリの一括登録（完了）
+
+- Bitwig の設定済み Sound Content Location 1件を `sample_index_register {}` で登録。新規6024件、WAV解析5953件、メタデータのみ71件。SQLiteのルート別件数と照合済み。
+- 実素材で「明るい 短い スネア」「暗い 短い キック」の上位3件ずつの解析タグ・順位・実在パスを確認。「短い 909 キック」では 909 に一致しない候補も上位に入り、型番の必須指定に未対応と確認。
+
+## サンプル検索の型番必須指定（完了）
+
+- sample_index_search に required_terms を追加し、ファイル名・フォルダ名に完全トークン／連続語句の AND を適用。理由に一致箇所を付け、README に使い方を追記。
+- Bitwig MCP で「短い 909 キック」＋必須909を実行。設定済み Sounds は0件。インストール済み Legend 909 パック161件を追加登録し、Kick Legend 909 01、02、03 の順で絶対パスの実在と必須型番・自動タグの理由を確認。
+- テスト14件成功。拡張導入・再起動と git diff --check 完了。

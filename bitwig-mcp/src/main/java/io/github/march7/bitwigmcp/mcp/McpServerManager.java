@@ -29,6 +29,8 @@ import io.github.march7.bitwigmcp.mcp.tool.DeviceParamTool;
 import io.github.march7.bitwigmcp.mcp.tool.UtilityDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.DrumMachineTool;
 import io.github.march7.bitwigmcp.mcp.tool.BrowserInventoryTool;
+import io.github.march7.bitwigmcp.mcp.tool.SampleIndexTool;
+import io.github.march7.bitwigmcp.features.samples.SampleIndex;
 import io.github.march7.bitwigmcp.mcp.tool.ExternalDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.AutomationTool;
 import io.github.march7.bitwigmcp.mcp.tool.ClipTool;
@@ -170,6 +172,7 @@ public class McpServerManager {
         // Create StructuredLogger for tools that have been migrated to unified error handling
         StructuredLogger structuredLogger = new StructuredLogger(logger, "MCP-Tools");
 
+        var sampleIndex = SampleIndex.local();
         McpServer.sync(this.transportProvider)
             .serverInfo("Bitwig MCP", extensionDefinition.getVersion())
             .capabilities(McpSchema.ServerCapabilities.builder()
@@ -206,6 +209,10 @@ public class McpServerManager {
                 ClipTool.launchClipSpecification(clipSceneController, structuredLogger),
                 DeviceParamTool.specification(bitwigApiFacade, structuredLogger),
                 BrowserInventoryTool.browser(bitwigApiFacade, structuredLogger),
+                BrowserInventoryTool.panel(bitwigApiFacade, structuredLogger),
+                SampleIndexTool.register(sampleIndex, arrangementController, bitwigApiFacade, structuredLogger),
+                SampleIndexTool.locations(bitwigApiFacade, structuredLogger),
+                SampleIndexTool.search(sampleIndex, structuredLogger),
                 BrowserInventoryTool.chains(arrangementController, structuredLogger),
                 DrumMachineTool.specification(bitwigApiFacade, structuredLogger),
                 UtilityDeviceTool.utility(bitwigApiFacade, structuredLogger),

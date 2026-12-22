@@ -31,6 +31,7 @@ dependencies {
     implementation(platform("io.modelcontextprotocol.sdk:mcp-bom:2.0.0"))
     implementation("io.modelcontextprotocol.sdk:mcp")
     implementation("jakarta.servlet:jakarta.servlet-api:6.0.0")
+    implementation("org.xerial:sqlite-jdbc:3.49.1.0")
 
     // Jetty 11 for embedded server and servlet support (EE9)
     implementation("org.eclipse.jetty:jetty-server:11.0.20")

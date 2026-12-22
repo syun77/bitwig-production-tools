@@ -35,6 +35,13 @@ public final class SamplerSliceTool {
                 {"type":"object","additionalProperties":false,"properties":{%s},
                  "required":["track_index","device_index"]}
                 """.formatted(TARGET_PROPERTIES)),
+            specification(controller, logger, SamplerSliceRequest.AVERAGE_PITCH,
+                "Read Bitwig's detected average pitch over the entire loaded source file of a Single or Sliced Sampler. "
+                    + "Starts pitch analysis if needed. Does not change the root key or require playback.",
+                """
+                {"type":"object","additionalProperties":false,"properties":{%s},
+                 "required":["track_index","device_index"]}
+                """.formatted(TARGET_PROPERTIES)),
             specification(controller, logger, SamplerSliceRequest.EDIT,
                 "Add, move or delete a manual marker or set the slicing mode of an existing Sliced Sampler. "
                     + "Each edit uses Bitwig's native undo history.",
@@ -64,6 +71,10 @@ public final class SamplerSliceTool {
         if (operation.equals(SamplerSliceRequest.GET)) {
             requireFields(args, operation, Set.of());
             return new SamplerSliceRequest(track, device, path, new SamplerSliceRequest.Read());
+        }
+        if (operation.equals(SamplerSliceRequest.AVERAGE_PITCH)) {
+            requireFields(args, operation, Set.of());
+            return new SamplerSliceRequest(track, device, path, new SamplerSliceRequest.AveragePitch());
         }
         if (!(args.get("action") instanceof String action)) {
             throw invalid(operation, "action is required");

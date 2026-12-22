@@ -1,0 +1,109 @@
+package io.github.march7.bitwigmcp.features.samples;
+
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Bounded PCM WAV analysis without java.desktop. */
+record SampleAudio(double duration, int channels, List<String> tags) {
+    static SampleAudio readWav(Path path) throws IOException {
+        try (var file = new RandomAccessFile(path.toFile(), "r")) {
+            if (file.readInt() != 0x52494646) throw new IOException("Expected RIFF WAV");
+            file.skipBytes(4);
+            if (file.readInt() != 0x57415645) throw new IOException("Expected WAVE format");
+            int encoding = 0, channels = 0, rate = 0, bits = 0, align = 0;
+            long dataOffset = 0, dataLength = 0;
+            while (file.length() - file.getFilePointer() >= 8) {
+                int kind = file.readInt();
+                long length = Integer.toUnsignedLong(Integer.reverseBytes(file.readInt()));
+                long start = file.getFilePointer();
+                if (length > file.length() - start) throw new IOException("Truncated WAV chunk");
+                if (kind == 0x666d7420 && length >= 16) {
+                    encoding = Short.toUnsignedInt(Short.reverseBytes(file.readShort()));
+                    channels = Short.toUnsignedInt(Short.reverseBytes(file.readShort()));
+                    rate = Integer.reverseBytes(file.readInt());
+                    file.skipBytes(4);
+                    align = Short.toUnsignedInt(Short.reverseBytes(file.readShort()));
+                    bits = Short.toUnsignedInt(Short.reverseBytes(file.readShort()));
+                    if (encoding == 0xfffe && length >= 40) {
+                        file.seek(start + 24);
+                        encoding = Short.toUnsignedInt(Short.reverseBytes(file.readShort()));
+                    }
+                } else if (kind == 0x64617461) {
+                    dataOffset = start;
+                    dataLength = length;
+                }
+                if (dataOffset > 0 && encoding != 0) break;
+                file.seek(start + length + (length & 1));
+            }
+            boolean supported = encoding == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32)
+                || encoding == 3 && (bits == 32 || bits == 64);
+            if (!supported || rate < 1 || rate > 384000 || channels < 1 || channels > 32
+                    || align != bits / 8 * channels || dataLength < align) {
+                throw new IOException("Unsupported or empty PCM/float WAV");
+            }
+
+            long frames = dataLength / align;
+            double duration = (double) frames / rate;
+            var tags = new ArrayList<String>();
+            if (duration <= 0.75) tags.add("short");
+            if (duration >= 2.0) tags.add("long");
+            tags.add(channels == 1 ? "mono" : channels == 2 ? "stereo" : "multichannel");
+
+            // Use contiguous windows so the frame-to-frame difference remains meaningful.
+            int window = (int) Math.min(Math.min(frames, rate / 4L + 1), 262144 / align);
+            int windows = frames <= window * 3L ? (int) Math.ceil((double) frames / window) : 3;
+            byte[] data = new byte[window * align];
+            var buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+            double energy = 0, difference = 0;
+            long samples = 0;
+            for (int i = 0; i < windows; i++) {
+                long offset = windows == 1 ? 0 : (frames - window) * i / (windows - 1);
+                file.seek(dataOffset + offset * align);
+                file.readFully(data);
+                buffer.rewind();
+                double[] previous = new double[channels];
+                for (int frame = 0; frame < window; frame++) {
+                    for (int ch = 0; ch < channels; ch++) {
+                        double value = readSample(buffer, encoding, bits);
+                        value = Double.isFinite(value) ? Math.clamp(value, -1, 1) : 0;
+                        energy += value * value;
+                        if (frame > 0) {
+                            double step = value - previous[ch];
+                            difference += step * step;
+                        }
+                        previous[ch] = value;
+                        samples++;
+                    }
+                }
+            }
+            double rms = Math.sqrt(energy / samples);
+            if (rms < 0.00001) {
+                tags.add("silent");
+            } else {
+                if (rms < 0.032) tags.add("quiet");
+                if (rms > 0.25) tags.add("loud");
+                double brightness = Math.sqrt(difference / energy) * rate / 48000;
+                if (brightness >= 0.28) tags.add("bright");
+                if (brightness <= 0.075) tags.add("dark");
+            }
+            return new SampleAudio(duration, channels, List.copyOf(tags));
+        }
+    }
+
+    private static double readSample(ByteBuffer buffer, int encoding, int bits) {
+        if (encoding == 3) return bits == 32 ? buffer.getFloat() : buffer.getDouble();
+        return switch (bits) {
+            case 8 -> (Byte.toUnsignedInt(buffer.get()) - 128) / 128.0;
+            case 16 -> buffer.getShort() / 32768.0;
+            case 24 -> (Byte.toUnsignedInt(buffer.get()) | Byte.toUnsignedInt(buffer.get()) << 8
+                | buffer.get() << 16) / 8388608.0;
+            case 32 -> buffer.getInt() / 2147483648.0;
+            default -> throw new AssertionError("Unsupported sample width");
+        };
+    }
+}

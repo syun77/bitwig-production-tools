@@ -19,3 +19,9 @@
 - Bitwig Studio 6.2 Beta 3 の macOS 同梱 Java には `java.desktop` がない。macOS では PNG レンダラーを必要時に生成する。MIDI 挿入は `java.base` で PPQ の標準 MIDI ファイル（形式 0・1）を読み取る。
 - Bitwig 6.2 Beta 3 のアレンジャー読み取りは、ドキュメント固有の `nis()` と `EsT(Runnable)` を使用する。書き込みは `uIz()` → `cyZ.appendChanges(Runnable)` → `finally hIy()` の編集トランザクション内で行う。これらは Bitwig の内部 API なので、Bitwig 更新時に実動作を再確認する。
 - `arrangement_import_midi_notes` の引数は絶対パスの `midi_path`、0 起点の `track_index`、四分音符単位で 0 起点の `start_beat`。ノートの音程、拍位置、長さ、チャンネル、ベロシティを取り込み、テンポ、拍子、CC は適用しない。対象はインストゥルメント／ハイブリッドトラック。既存クリップと重なる挿入は拒否する。実プロジェクトで 172 拍への挿入と 89 ノートの独立読み取りを確認済み。
+- `sampler_get_average_pitch` は 6.2 Beta 3 の Sampler 内部解析を使用する。無音でもネイティブ平均が補間値を返すことがあるので、信頼できる非無音フレームを確認する。Tuner のライブ出力は `utility_device` の `read_tuner`。
+
+- 右側ブラウザーパネルは Controller API 26 の `createBrowserPanel()` で一度だけ生成し、`Application.focusPanel("BROWSER")` で表示する。ソース名は `allSources().names()` の表示言語に従う。日本語 UI では「サンプル」で検証済み。
+- BrowserPanel の `createFilterBank()` で各表示セクションと候補を取得できる。検索時の解除は `clearAllFiltersAction()` を使う。6.2 Beta 3 では個別ワイルドカードを選ぶと要約が解除されても結果が残る場合があった。
+
+- サンプル検索索引は `~/.bitwig-mcp/sample-index.sqlite3`。Bitwig 6.2 Beta 3 の設定済み Sound Content Locations は内部設定モデルから読み取る。Sampler の平均ピッチはローカル素材の絶対パスで照合して索引へ追加できる。

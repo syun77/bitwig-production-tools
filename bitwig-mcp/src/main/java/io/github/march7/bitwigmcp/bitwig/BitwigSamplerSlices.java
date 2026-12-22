@@ -9,13 +9,19 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.asList;
 import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.collectArrangerTracks;
 import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.doubleValue;
 import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.invoke;
 
-/** Adapter for the live Sliced Sampler document model in Bitwig 6.2 Beta 3. */
+/** Adapter for the live Sampler document model in Bitwig 6.2 Beta 3. */
 final class BitwigSamplerSlices {
     private static final double POSITION_EPSILON = 1e-7;
     private static final String PROJECT_API = "com.bitwig.extension.api.project.";
@@ -24,6 +30,9 @@ final class BitwigSamplerSlices {
     private record Slice(Object model, Double manualPosition, double start, double end, boolean active) {}
 
     static Map<String, Object> execute(BitwigArrangementReader reader, SamplerSliceRequest request) {
+        if (request.action() instanceof SamplerSliceRequest.AveragePitch) {
+            return averagePitch(reader, request);
+        }
         return reader.readProject(request.operation(), (project, noteClipClass, groupClass) -> {
             Target target = target(project, groupClass, request);
             Object sampler = target.sampler();
@@ -126,11 +135,120 @@ final class BitwigSamplerSlices {
         String name = (String) invoke(device, "getDisplayName");
         Object resource = component(device);
         Object sampler = resource == null ? null : invoke(invoke(resource, "getTarget"), "jUb");
-        if (!loader.loadClass("OjM").isInstance(sampler)) {
+        boolean sliced = loader.loadClass("OjM").isInstance(sampler);
+        if (request.action() instanceof SamplerSliceRequest.AveragePitch) {
+            if (!sliced && !loader.loadClass("Jfh").isInstance(sampler)) {
+                throw invalid(request, "The target must be a Single or Sliced Sampler");
+            }
+        } else if (!sliced) {
             throw invalid(request, "The target device must contain a sample in Sliced Sampler mode");
         }
         return new Target(sampler, (String) invoke(track, "getTitle"),
             name == null || name.isBlank() ? "Sampler" : name);
+    }
+
+    private static Map<String, Object> averagePitch(BitwigArrangementReader reader, SamplerSliceRequest request) {
+        var pending = reader.readProject(request.operation(), (project, noteClipClass, groupClass) -> {
+            Target target = target(project, groupClass, request);
+            Object sample = invoke(target.sampler(), "im2");
+            if (sample == null) {
+                throw invalid(request, "The Sampler has no loaded sample");
+            }
+            Object reference = invoke(sample, "wAo");
+            double duration = reference == null ? 0 : doubleValue(invoke(reference, "MFM"));
+            if (!Double.isFinite(duration) || duration <= 0) {
+                throw invalid(request, "The Sampler source file is missing or its duration is unavailable");
+            }
+
+            var file = (java.io.File) invoke(reference, "xFN");
+            String sourcePath = file == null ? null : file.toPath().toAbsolutePath().normalize().toString();
+            Object analysis = invoke(sample, "FU");
+            var pitch = new CompletableFuture<Double>();
+            if (analysis != null) {
+                pitch.complete(meanPitch(analysis, duration));
+            } else {
+                // Use the same temporary pitch-analysis subscription as Sampler's native mean-pitch action.
+                Object subscription = new Object();
+                Class<?> needType = sample.getClass().getClassLoader()
+                    .loadClass("com.bitwig.flt.document.core.master.UnR");
+                Object pitchNeed = needType.getField("EsT").get(null);
+                invoke(sample, "DkT", new Class<?>[]{Object.class, Set.class}, subscription, Set.of(pitchNeed));
+                try {
+                    var completion = (CompletionStage<?>) invoke(sample, "FvL");
+                    completion.whenComplete((ignored, failure) -> {
+                        try {
+                            double value;
+                            try {
+                                value = failure == null ? meanPitch(invoke(sample, "FU"), duration) : -1;
+                            } finally {
+                                invoke(sample, "EsT", new Class<?>[]{Object.class}, subscription);
+                            }
+                            if (failure == null) {
+                                pitch.complete(value);
+                            } else {
+                                pitch.completeExceptionally(failure);
+                            }
+                        } catch (ReflectiveOperationException | RuntimeException error) {
+                            pitch.completeExceptionally(error);
+                        }
+                    });
+                } catch (ReflectiveOperationException | RuntimeException error) {
+                    invoke(sample, "EsT", new Class<?>[]{Object.class}, subscription);
+                    throw error;
+                }
+            }
+            return pitch.thenApply(value -> pitchResult(request, target, sourcePath, duration, value));
+        });
+        try {
+            return pending.get(10, TimeUnit.SECONDS);
+        } catch (TimeoutException exception) {
+            throw new BitwigApiException(ErrorCode.BITWIG_TIMEOUT, request.operation(),
+                "Bitwig is still analyzing the sample. Try again shortly.");
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new BitwigApiException(ErrorCode.OPERATION_FAILED, request.operation(), "Pitch read was interrupted");
+        } catch (ExecutionException exception) {
+            throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, request.operation(),
+                "Bitwig could not complete sample pitch analysis: " + exception.getCause());
+        }
+    }
+
+    private static double meanPitch(Object analysis, double duration) throws ReflectiveOperationException {
+        if (analysis == null) {
+            return -1;
+        }
+        double[] confidence = (double[]) invoke(invoke(analysis, "xFN"), "MFM");
+        double[] envelope = (double[]) invoke(invoke(analysis, "rkv"), "MFM");
+        // The native mean also averages interpolated pitches. Require a non-silent
+        // frame meeting Bitwig's pitch-slicing confidence threshold.
+        for (int i = 0; i < Math.min(confidence.length, envelope.length); i++) {
+            if (confidence[i] >= 0.35 && envelope[i] > 1e-8) {
+                return doubleValue(invoke(analysis, "DkT",
+                    new Class<?>[]{double.class, double.class}, 0.0, duration));
+            }
+        }
+        return -1;
+    }
+
+    private static Map<String, Object> pitchResult(
+            SamplerSliceRequest request, Target target, String sourcePath, double duration, double semitones) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("track_index", request.trackIndex());
+        result.put("device_index", request.deviceIndex());
+        result.put("track_name", target.trackName());
+        result.put("device_name", target.deviceName());
+        result.put("sample_duration_seconds", duration);
+        if (sourcePath != null) result.put("source_path", sourcePath);
+        boolean detected = Double.isFinite(semitones) && semitones >= 0;
+        result.put("detected", detected);
+        if (detected) {
+            int midiNote = (int) Math.round(semitones);
+            result.put("pitch_semitones", semitones);
+            result.put("pitch_hz", 440 * Math.pow(2, (semitones - 69) / 12));
+            result.put("midi_note", midiNote);
+            result.put("error_cents", (semitones - midiNote) * 100);
+        }
+        return result;
     }
 
     private static Object component(Object device) throws ReflectiveOperationException {
@@ -208,6 +326,7 @@ final class BitwigSamplerSlices {
                 }
             }
             case SamplerSliceRequest.Read ignored -> { }
+            case SamplerSliceRequest.AveragePitch ignored -> throw new IllegalStateException("Expected a slice action");
         }
     }
 

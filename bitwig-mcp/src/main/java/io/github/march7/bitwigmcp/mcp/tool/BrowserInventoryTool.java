@@ -45,6 +45,57 @@ public final class BrowserInventoryTool {
             })).build();
     }
 
+    public static McpServerFeatures.SyncToolSpecification panel(BitwigApiFacade facade, StructuredLogger logger) {
+        String operation = "browser_panel_search";
+        var tool = McpSchema.Tool.builder().name(operation)
+            .description("Search the main window's right-hand Browser Panel and read its result names. "
+                + "Translate the requested use into Bitwig search keywords, for example kick or rimshot. "
+                + "Use the Samples + Clips or Drum Hits source for samples. Omit source to keep the current "
+                + "source and discover its available_sources. Read filter_options for available filter sections and values.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "query":{"type":"string","maxLength":256,"description":"Bitwig search text; an empty string clears it"},
+                  "source":{"type":"string","minLength":1,"description":"Exact display name from available_sources"},
+                  "filters":{"type":"object","maxProperties":12,
+                             "additionalProperties":{"type":"string","minLength":1,"maxLength":256},
+                             "description":"Map displayed filter section names to exact option names"},
+                  "reset_filters":{"type":"boolean","description":"Clear existing panel filters; defaults to true when query or source is supplied"},
+                  "limit":{"type":"integer","minimum":1,"maximum":64,"default":20,
+                           "description":"Maximum names returned to MCP"}
+                }}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(operation, logger, () -> {
+                Map<String, Object> args = request.arguments() == null ? Map.of() : request.arguments();
+                Object query = args.get("query");
+                Object reset = args.get("reset_filters");
+                if ((args.containsKey("query") && (!(query instanceof String text) || text.length() > 256))
+                        || (args.containsKey("reset_filters") && !(reset instanceof Boolean))
+                        || !java.util.Set.of("query", "source", "reset_filters", "limit", "filters").containsAll(args.keySet())) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Invalid Browser Panel search arguments");
+                }
+                String source = args.containsKey("source") ? validateRequiredString(args, "source", operation) : null;
+                int limit = args.containsKey("limit") ? index(args, "limit", 64, operation) : 20;
+                if (limit == 0) throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "limit must be positive");
+                Map<String, String> filters = new LinkedHashMap<>();
+                if (args.containsKey("filters")) {
+                    if (!(args.get("filters") instanceof Map<?, ?> values) || values.size() > 12) {
+                        throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "filters must be an object of up to 12 sections");
+                    }
+                    for (var entry : values.entrySet()) {
+                        if (!(entry.getKey() instanceof String name) || name.isBlank()
+                                || !(entry.getValue() instanceof String value) || value.isBlank() || value.length() > 256) {
+                            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                                "Each filter needs a displayed section name and option name");
+                        }
+                        filters.put(name, value);
+                    }
+                }
+                return facade.searchBrowserPanel(source, (String) query,
+                    reset instanceof Boolean value ? value : source != null || query != null, filters, limit, operation);
+            })).build();
+    }
+
     public static McpServerFeatures.SyncToolSpecification chains(ArrangementController arranger, StructuredLogger logger) {
         String operation = "device_chain_list";
         var tool = McpSchema.Tool.builder().name(operation)
