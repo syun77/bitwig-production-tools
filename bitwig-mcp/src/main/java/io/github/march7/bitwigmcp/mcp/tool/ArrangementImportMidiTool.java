@@ -28,6 +28,7 @@ public final class ArrangementImportMidiTool {
                 "midi_path": {"type":"string", "description":"Absolute path to a local Standard MIDI File"},
                 "track_index": {"type":"integer", "minimum":0, "description":"Exact zero-based arranger track index"},
                 "start_beat": {"type":"number", "minimum":0, "description":"Zero-based arranger position in quarter-note beats"},
+                "clip_length_beats": {"type":"number", "exclusiveMinimum":0, "description":"Clip length in quarter-note beats including trailing rests. Must cover all note ends. Default uses the last note end."},
                 "replace_clip_name": {"type":"string", "minLength":1, "description":"Replace one existing note clip with this name and exact start. Retains its span if the new MIDI is shorter."}
               },
               "required": ["midi_path", "track_index", "start_beat"],
@@ -75,7 +76,16 @@ public final class ArrangementImportMidiTool {
                 && (!(replacement instanceof String name) || name.isBlank())) {
             throw invalid("replace_clip_name must be a non-empty string");
         }
-        return new ArrangementMidiImport(file, (int) index, startBeat.doubleValue(), (String) replacement);
+        Double clipLength = null;
+        if (arguments.containsKey("clip_length_beats")) {
+            if (!(arguments.get("clip_length_beats") instanceof Number length)
+                    || !Double.isFinite(length.doubleValue()) || length.doubleValue() <= 0) {
+                throw invalid("clip_length_beats must be a finite positive number");
+            }
+            clipLength = length.doubleValue();
+        }
+        return new ArrangementMidiImport(file, (int) index, startBeat.doubleValue(), (String) replacement,
+            clipLength);
     }
 
     private static BitwigApiException invalid(String message) {

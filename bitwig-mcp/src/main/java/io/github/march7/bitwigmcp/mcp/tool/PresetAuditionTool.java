@@ -51,7 +51,9 @@ public final class PresetAuditionTool {
                       "end_beat":{"type":"number","minimum":0},
                       "note_off_seconds":{"type":"number","minimum":0},
                       "existing_wav":{"type":"string","minLength":1,
-                        "description":"Existing stereo 24-bit WAV known to match the preset and render recipe. Imported only on the first encounter for this filename."}
+                        "description":"Existing stereo 24-bit WAV known to match the preset and render recipe. Imported only on the first encounter for this filename."},
+                      "legacy_preset_path":{"type":"string","minLength":1,
+                        "description":"Optional original .bwpreset backup for upgrading an old cache after a metadata edit. The file hash must match the old record and its audio payload must match the current preset."}
                     },"required":["preset_path","start_beat","end_beat","note_off_seconds"]}},
                   "job_id":{"type":"string","minLength":1},
                   "offset":{"type":"integer","minimum":0,"default":0}
@@ -87,7 +89,12 @@ public final class PresetAuditionTool {
             if (end <= start) throw invalid("end_beat must be after start_beat");
             double off = number(item.get("note_off_seconds"), "note_off_seconds", 0, 120);
             Path wav = item.containsKey("existing_wav") ? path(item.get("existing_wav"), "existing_wav") : null;
-            items.add(new Item(preset, start, end, off, wav));
+            Path legacy = item.containsKey("legacy_preset_path")
+                ? path(item.get("legacy_preset_path"), "legacy_preset_path") : null;
+            if (legacy != null && !Files.isRegularFile(legacy, LinkOption.NOFOLLOW_LINKS)) {
+                throw invalid("legacy_preset_path must point to an existing file");
+            }
+            items.add(new Item(preset, start, end, off, wav, legacy));
         }
         return audition.start(new Request(validateRequiredString(args, "project_name", OPERATION),
             validateRequiredString(args, "render_revision", OPERATION), path(args.get("cache_directory"), "cache_directory"),

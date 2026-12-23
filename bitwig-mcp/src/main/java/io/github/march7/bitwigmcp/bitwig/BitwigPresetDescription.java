@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -103,22 +102,13 @@ public final class BitwigPresetDescription {
 
     private static byte[] metadataRegion(Path file) throws IOException {
         try (var input = Files.newInputStream(file)) {
-            byte[] header = input.readNBytes(42);
-            String text = new String(header, StandardCharsets.US_ASCII);
-            if (header.length != 42 || !text.startsWith("BtWg00030002")) {
-                throw new IOException("Unsupported Bitwig preset header");
-            }
-            // Container header offsets point to the serialized device and its optional ZIP payload.
-            long offset;
-            try {
-                offset = Long.parseLong(text.substring(16, 24), 16);
-            } catch (NumberFormatException error) {
-                throw new IOException("Invalid Bitwig preset offset", error);
-            }
-            if (offset <= header.length || offset > 1_048_576 || offset >= Files.size(file)) {
+            byte[] header = BitwigPresetFile.readHeader(input);
+            var layout = BitwigPresetFile.layout(header, Files.size(file));
+            if (layout == null || layout.deviceOffset() > 1_048_576) {
                 throw new IOException("Unsupported Bitwig metadata region");
             }
-            byte[] region = Arrays.copyOf(header, (int) offset);
+            int offset = layout.deviceOffset();
+            byte[] region = Arrays.copyOf(header, offset);
             int read = input.readNBytes(region, header.length, region.length - header.length);
             if (read != region.length - header.length) throw new IOException("Incomplete preset header");
             return region;
@@ -171,7 +161,7 @@ public final class BitwigPresetDescription {
         }
     }
 
-    private static final class Format {
+    static final class Format {
         private final Object writer;
         private final Method read;
         private final Method write;

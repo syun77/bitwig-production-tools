@@ -38,6 +38,7 @@ import io.github.march7.bitwigmcp.mcp.tool.PresetExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetAuditionTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetDescriptionTool;
 import io.github.march7.bitwigmcp.mcp.tool.SpirePresetTool;
+import io.github.march7.bitwigmcp.mcp.tool.SpireFavoriteSyncTool;
 import io.github.march7.bitwigmcp.mcp.tool.AutomationTool;
 import io.github.march7.bitwigmcp.mcp.tool.ClipTool;
 import io.github.march7.bitwigmcp.mcp.tool.ListTracksTool;
@@ -231,6 +232,7 @@ public class McpServerManager {
                 PresetAuditionTool.specification(presetAudition, structuredLogger),
                 PresetDescriptionTool.specification(getHost().getClass().getClassLoader(), structuredLogger),
                 SpirePresetTool.specification(structuredLogger),
+                SpireFavoriteSyncTool.specification(getHost().getClass().getClassLoader(), structuredLogger),
                 ExternalDeviceTool.midi(bitwigApiFacade, structuredLogger),
                 AutomationTool.rampParameterSpecification(automationController, structuredLogger),
                 GetDeviceDetailsTool.getDeviceDetailsSpecification(deviceController, structuredLogger),

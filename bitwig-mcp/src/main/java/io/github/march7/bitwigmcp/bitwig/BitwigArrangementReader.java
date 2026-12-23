@@ -155,6 +155,12 @@ public class BitwigArrangementReader {
             throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
                 exception.getMessage());
         }
+        Double clipLength = request.clipLengthBeats();
+        if (clipLength != null && (!Double.isFinite(clipLength) || clipLength <= 0
+                || clipLength < Math.nextDown(midi.durationBeats()))) {
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, MIDI_IMPORT_OPERATION,
+                "clip_length_beats must be positive, finite, and cover all MIDI notes");
+        }
         return readProject(MIDI_IMPORT_OPERATION, (project, noteClipClass, groupClass) ->
             insertMidiNotes(project, groupClass, request, midi));
     }
@@ -248,7 +254,9 @@ public class BitwigArrangementReader {
         Object clip = invoke(factory, "createNoteClip", new Class<?>[]{boolean.class}, false);
         invoke(clip, "setTitle", new Class<?>[]{String.class}, name);
         invoke(clip, "setTime", new Class<?>[]{double.class}, request.startBeat());
-        invoke(clip, "setDuration", new Class<?>[]{double.class}, midi.durationBeats());
+        double requestedLength = request.clipLengthBeats() == null
+            ? midi.durationBeats() : request.clipLengthBeats();
+        invoke(clip, "setDuration", new Class<?>[]{double.class}, requestedLength);
         invoke(clip, "setIsLoopEnabled", new Class<?>[]{boolean.class}, false);
 
         double start = doubleValue(invoke(clip, "getTime"));
@@ -270,7 +278,7 @@ public class BitwigArrangementReader {
                 throw new BitwigApiException(ErrorCode.CLIP_NOT_FOUND, MIDI_IMPORT_OPERATION,
                     "No note clip matches replace_clip_name and start_beat");
             }
-            double duration = Math.max(midi.durationBeats(), doubleValue(invoke(replacement, "getDuration")));
+            double duration = Math.max(requestedLength, doubleValue(invoke(replacement, "getDuration")));
             invoke(clip, "setDuration", new Class<?>[]{double.class}, duration);
         }
 

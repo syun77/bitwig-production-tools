@@ -15,10 +15,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -60,19 +62,10 @@ public final class SpirePresetTool {
     }
 
     private static Map<String, Object> list(Query query) {
-        Path workspace = workspace();
-        Path database = workspace.resolve("workspace.db");
-        if (!Files.isRegularFile(database)) {
-            throw new BitwigApiException(ErrorCode.RESOURCE_UNAVAILABLE, OPERATION,
-                "Spire workspace.db was not found in its configured workspace");
-        }
-        var config = new SQLiteConfig();
-        config.setReadOnly(true);
-        config.setBusyTimeout(1000);
         var results = new ArrayList<Map<String, Object>>();
         int total = 0;
         // Stream one SQLite snapshot, applying Unicode-aware literal substring filters before paging.
-        try (var connection = new JDBC().connect("jdbc:sqlite:" + database.toUri(), config.toProperties());
+        try (var connection = openWorkspace(OPERATION);
              var statement = connection.prepareStatement("""
                  SELECT p.name, d.path, p.filename, d.is_factory
                  FROM vst_preset AS p JOIN vst_dir_tree AS d ON d.id = p.dir_id
@@ -119,6 +112,38 @@ public final class SpirePresetTool {
         response.put("next_offset", query.offset() + results.size() < total ? query.offset() + results.size() : null);
         response.put("presets", results);
         return response;
+    }
+
+    record Favorite(String name, String filename) {}
+
+    static List<Favorite> favorites(String folder, boolean factory, String operation) throws SQLException {
+        try (var database = openWorkspace(operation);
+             var query = database.prepareStatement("""
+                 SELECT p.name, p.filename
+                 FROM vst_preset AS p JOIN vst_dir_tree AS d ON d.id = p.dir_id
+                 WHERE d.path = ? AND d.is_factory = ? AND p.is_favorite = 1
+                 ORDER BY p.name COLLATE NOCASE, p.id
+                 """)) {
+            query.setString(1, folder);
+            query.setInt(2, factory ? 1 : 0);
+            var favorites = new ArrayList<Favorite>();
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) favorites.add(new Favorite(rows.getString(1), rows.getString(2)));
+            }
+            return favorites;
+        }
+    }
+
+    private static Connection openWorkspace(String operation) throws SQLException {
+        Path database = workspace().resolve("workspace.db");
+        if (!Files.isRegularFile(database)) {
+            throw new BitwigApiException(ErrorCode.RESOURCE_UNAVAILABLE, operation,
+                "Spire workspace.db was not found in its configured workspace");
+        }
+        var config = new SQLiteConfig();
+        config.setReadOnly(true);
+        config.setBusyTimeout(1000);
+        return new JDBC().connect("jdbc:sqlite:" + database.toUri(), config.toProperties());
     }
 
     private static Path workspace() {

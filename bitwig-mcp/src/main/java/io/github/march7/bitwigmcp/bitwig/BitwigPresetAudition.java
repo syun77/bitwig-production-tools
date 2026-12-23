@@ -13,11 +13,8 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,13 +31,13 @@ public final class BitwigPresetAudition {
     private final BitwigApiFacade facade;
     private Job latest;
 
-    public record Item(Path preset, double startBeat, double endBeat, double noteOffSeconds, Path existingWav) {}
+    public record Item(Path preset, double startBeat, double endBeat, double noteOffSeconds, Path existingWav, Path legacyPreset) {}
     public record Request(String project, String renderRevision, Path cache, int pilotCount, int sampleRate,
                           double maxPeakDbfs, List<Item> items) {}
-    private record Plan(Item item, String presetDigest, String fingerprint, Path record, Path wav) {}
+    private record Plan(Item item, PresetRenderDigest digest, String fingerprint, Path record, Path wav) {}
     record Entry(String fingerprint, String source, String presetSha256, String wavSha256, String wav,
                  String renderRevision, double startBeat, double endBeat, double noteOffSeconds,
-                 int measurementVersion, PresetWavMeasurements measurements) {}
+                 int measurementVersion, PresetWavMeasurements measurements, String presetAudioSha256) {}
     public record Result(String source, String status, String phase, String record, String detail) {}
 
     public BitwigPresetAudition(BitwigArrangementReader reader, BitwigPresetExport presets, BitwigApiFacade facade) {
@@ -108,33 +105,65 @@ public final class BitwigPresetAudition {
     }
 
     private static Plan plan(Request request, Path cache, Item item) throws IOException {
-        String presetDigest = digest(item.preset());
+        PresetRenderDigest digest = PresetRenderDigest.read(item.preset());
         String name = item.preset().getFileName().toString();
-        String fingerprint = token(JSON.writeValueAsString(List.of("bitwig-stem-v1", name, presetDigest,
-            request.project(), request.renderRevision(), request.sampleRate(), item.startBeat(), item.endBeat())));
+        String fingerprint = fingerprint("bitwig-stem-v2", request, item, digest.renderKey());
         String base = token(name);
-        return new Plan(item, presetDigest, fingerprint, cache.resolve(base + ".json"),
+        return new Plan(item, digest, fingerprint, cache.resolve(base + ".json"),
             cache.resolve(base + "-" + fingerprint + ".wav"));
     }
 
+    private static String fingerprint(String version, Request request, Item item, String presetKey) {
+        return token(JSON.writeValueAsString(List.of(version, item.preset().getFileName().toString(), presetKey,
+            request.project(), request.renderRevision(), request.sampleRate(), item.startBeat(), item.endBeat())));
+    }
+
     private static boolean reuse(Request request, Plan plan) throws IOException {
-        if (!Files.isRegularFile(plan.record, LinkOption.NOFOLLOW_LINKS)
-                || !Files.isRegularFile(plan.wav, LinkOption.NOFOLLOW_LINKS)) return false;
+        if (!Files.isRegularFile(plan.record, LinkOption.NOFOLLOW_LINKS)) return false;
         Entry entry;
+        Path wav;
         try {
             entry = JSON.readValue(Files.readString(plan.record), Entry.class);
+            if (entry == null || entry.wav == null || entry.presetSha256 == null) return false;
+            wav = Path.of(entry.wav);
         } catch (RuntimeException malformed) {
             return false;
         }
-        if (entry == null || !plan.fingerprint.equals(entry.fingerprint)
-                || !plan.wav.toString().equals(entry.wav) || !digest(plan.wav).equals(entry.wavSha256)) return false;
-        if (entry.measurements == null || entry.measurementVersion != MEASUREMENT_VERSION
-                || entry.noteOffSeconds != plan.item.noteOffSeconds()) {
-            save(request, plan, plan.wav, measure(request, plan, plan.wav));
-        } else {
-            validate(request, entry.measurements);
+        if (!plan.wav.getParent().equals(wav.getParent())
+                || !wav.getFileName().toString().matches(plan.record.getFileName().toString().substring(0, 64)
+                    + "-[0-9a-f]{64}\\.wav")
+                || !Files.isRegularFile(wav, LinkOption.NOFOLLOW_LINKS)) return false;
+
+        boolean sameRender = plan.fingerprint.equals(entry.fingerprint);
+        if (!sameRender && !matchesLegacy(request, plan, entry, wav)) return false;
+        String wavDigest = digest(wav);
+        if (!wavDigest.equals(entry.wavSha256)) return false;
+        var measurements = entry.measurements;
+        boolean remeasure = measurements == null || entry.measurementVersion != MEASUREMENT_VERSION
+            || entry.noteOffSeconds != plan.item.noteOffSeconds();
+        if (remeasure) measurements = measure(request, plan, wav);
+        else validate(request, measurements);
+
+        PresetRenderDigest current = checkedPreset(plan);
+        if (remeasure || !sameRender || !current.fileSha256().equals(entry.presetSha256)
+                || !plan.item.preset().toString().equals(entry.source)) {
+            writeEntry(request, plan, wav, wavDigest, current, measurements);
         }
         return true;
+    }
+
+    private static boolean matchesLegacy(Request request, Plan plan, Entry entry, Path wav) throws IOException {
+        String legacy = fingerprint("bitwig-stem-v1", request, plan.item, entry.presetSha256);
+        String base = token(plan.item.preset().getFileName().toString());
+        if (!legacy.equals(entry.fingerprint) || !wav.getFileName().toString().equals(base + "-" + legacy + ".wav")) {
+            return false;
+        }
+        if (plan.digest.fileSha256().equals(entry.presetSha256)) return true;
+        Path previous = plan.item.legacyPreset();
+        if (previous == null || plan.digest.audioSha256() == null) return false;
+        PresetRenderDigest snapshot = PresetRenderDigest.read(previous);
+        return snapshot.fileSha256().equals(entry.presetSha256)
+            && plan.digest.audioSha256().equals(snapshot.audioSha256());
     }
 
     private static void adopt(Request request, Plan plan) throws IOException {
@@ -216,16 +245,28 @@ public final class BitwigPresetAudition {
 
     private static void save(Request request, Plan plan, Path source, PresetWavMeasurements measurements)
             throws IOException {
-        if (!plan.presetDigest.equals(digest(plan.item.preset()))) {
-            throw new IOException("Preset changed during the audition: " + plan.item.preset());
+        PresetRenderDigest current = checkedPreset(plan);
+        String wavDigest = digest(source);
+        Files.move(source, plan.wav, StandardCopyOption.ATOMIC_MOVE);
+        writeEntry(request, plan, plan.wav, wavDigest, current, measurements);
+    }
+
+    private static PresetRenderDigest checkedPreset(Plan plan) throws IOException {
+        PresetRenderDigest current = PresetRenderDigest.read(plan.item.preset());
+        if (!plan.digest.renderKey().equals(current.renderKey())) {
+            throw new IOException("Preset sound changed during the audition: " + plan.item.preset());
         }
-        var entry = new Entry(plan.fingerprint, plan.item.preset().toString(), plan.presetDigest, digest(source),
-            plan.wav.toString(), request.renderRevision(), plan.item.startBeat(), plan.item.endBeat(),
-            plan.item.noteOffSeconds(), MEASUREMENT_VERSION, measurements);
+        return current;
+    }
+
+    private static void writeEntry(Request request, Plan plan, Path wav, String wavDigest,
+            PresetRenderDigest current, PresetWavMeasurements measurements) throws IOException {
+        var entry = new Entry(plan.fingerprint, plan.item.preset().toString(), current.fileSha256(), wavDigest,
+            wav.toString(), request.renderRevision(), plan.item.startBeat(), plan.item.endBeat(),
+            plan.item.noteOffSeconds(), MEASUREMENT_VERSION, measurements, current.audioSha256());
         Path temporary = Files.createTempFile(plan.record.getParent(), ".measurement-", ".json");
         try {
             Files.writeString(temporary, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(entry));
-            if (!source.equals(plan.wav)) Files.move(source, plan.wav, StandardCopyOption.ATOMIC_MOVE);
             Files.move(temporary, plan.record, StandardCopyOption.ATOMIC_MOVE);
         } finally {
             Files.deleteIfExists(temporary);
@@ -233,21 +274,15 @@ public final class BitwigPresetAudition {
     }
 
     private static String token(String value) {
-        return HexFormat.of().formatHex(sha256().digest(value.getBytes(StandardCharsets.UTF_8)));
+        var hash = PresetRenderDigest.sha256();
+        hash.update(value.getBytes(StandardCharsets.UTF_8));
+        return PresetRenderDigest.hex(hash);
     }
 
     private static String digest(Path path) throws IOException {
-        try (var stream = new DigestInputStream(Files.newInputStream(path), sha256())) {
+        try (var stream = new DigestInputStream(Files.newInputStream(path), PresetRenderDigest.sha256())) {
             stream.transferTo(OutputStream.nullOutputStream());
-            return HexFormat.of().formatHex(stream.getMessageDigest().digest());
-        }
-    }
-
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
+            return PresetRenderDigest.hex(stream.getMessageDigest());
         }
     }
 
