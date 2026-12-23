@@ -1,0 +1,200 @@
+package io.github.march7.bitwigmcp.bitwig;
+
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, double durationSeconds,
+        double peakDbfs, double rmsDbfs, double sideMidDb, double onsetSeconds,
+        double attackSeconds, double releaseSeconds, boolean releaseReachesEnd, List<Double> bandEnergyRatios) {
+    private static final int FFT_SIZE = 2048;
+
+    static PresetWavMeasurements read(Path path, double noteOffSeconds) throws IOException {
+        try (var file = new RandomAccessFile(path.toFile(), "r")) {
+            Wave wave = Wave.read(file);
+            double duration = (double) wave.frames / wave.rate;
+            if (noteOffSeconds >= duration) {
+                throw new IOException("note_off_seconds must precede the end of the WAV");
+            }
+            file.seek(wave.offset);
+            var spectrum = new Spectrum(wave.rate);
+            var envelope = new ArrayList<Double>();
+            int blockFrames = Math.max(1, wave.rate / 100);
+            byte[] bytes = new byte[blockFrames * 2 * wave.sampleBytes];
+            double peak = 0;
+            double energy = 0;
+            double mid = 0;
+            double side = 0;
+            for (long remaining = wave.frames; remaining > 0;) {
+                int count = (int) Math.min(remaining, blockFrames);
+                file.readFully(bytes, 0, count * 2 * wave.sampleBytes);
+                double blockEnergy = 0;
+                for (int index = 0; index < count * 2 * wave.sampleBytes; index += 2 * wave.sampleBytes) {
+                    double left = pcm(bytes, index, wave.sampleBytes);
+                    double right = pcm(bytes, index + wave.sampleBytes, wave.sampleBytes);
+                    peak = Math.max(peak, Math.max(Math.abs(left), Math.abs(right)));
+                    blockEnergy += (left * left + right * right) / 2;
+                    mid += (left + right) * (left + right);
+                    side += (left - right) * (left - right);
+                    spectrum.add(left, right);
+                }
+                energy += blockEnergy;
+                envelope.add(Math.sqrt(blockEnergy / count));
+                remaining -= count;
+            }
+            double max = envelope.stream().mapToDouble(Double::doubleValue).max().orElseThrow();
+            double threshold = Math.max(0.00001, max * 0.025);
+            double step = (double) blockFrames / wave.rate;
+            int first = 0;
+            while (first < envelope.size() && envelope.get(first) < threshold) first++;
+            if (first == envelope.size()) {
+                throw new IOException("The WAV has no measurable signal");
+            }
+            int attackEnd = Math.min(envelope.size(), first + Math.max(1, (int) (0.55 / step)));
+            double earlyPeak = envelope.subList(first, attackEnd).stream().mapToDouble(Double::doubleValue)
+                .max().orElseThrow();
+            int attack = first;
+            while (envelope.get(attack) < earlyPeak * 0.8) attack++;
+            int last = envelope.size() - 1;
+            while (last > first && envelope.get(last) < threshold) last--;
+            double end = Math.min(duration, (last + 1) * step);
+            return new PresetWavMeasurements(wave.rate, wave.sampleBytes * 8, wave.frames, duration,
+                db(peak), db(Math.sqrt(energy / wave.frames)), db(Math.sqrt(side / Math.max(mid, 1e-24))),
+                first * step, (attack - first) * step, Math.max(0, end - noteOffSeconds),
+                last >= envelope.size() - 2, spectrum.ratios());
+        }
+    }
+
+    private static double pcm(byte[] data, int start, int bytes) {
+        int value = data[start + bytes - 1];
+        for (int index = bytes - 2; index >= 0; index--) {
+            value = (value << 8) | Byte.toUnsignedInt(data[start + index]);
+        }
+        return Math.scalb((double) value, 1 - bytes * 8);
+    }
+
+    private static double db(double amplitude) {
+        return 20 * Math.log10(Math.max(amplitude, 1e-12));
+    }
+
+    private record Wave(int rate, int sampleBytes, long frames, long offset) {
+        private static Wave read(RandomAccessFile file) throws IOException {
+            if (file.readInt() != 0x52494646) throw new IOException("Expected a RIFF WAV");
+            long riffEnd = unsignedInt(file) + 8;
+            if (riffEnd > file.length() || file.readInt() != 0x57415645) {
+                throw new IOException("Incomplete or invalid WAV");
+            }
+            int rate = 0;
+            int bytes = 0;
+            while (file.getFilePointer() + 8 <= riffEnd) {
+                int chunk = file.readInt();
+                long length = unsignedInt(file);
+                long offset = file.getFilePointer();
+                if (offset + length > riffEnd) throw new IOException("Truncated WAV chunk");
+                if (chunk == 0x666d7420 && length >= 16) {
+                    int format = Short.toUnsignedInt(Short.reverseBytes(file.readShort()));
+                    int channels = Short.toUnsignedInt(Short.reverseBytes(file.readShort()));
+                    long sampleRate = unsignedInt(file);
+                    unsignedInt(file); // byte rate
+                    int alignment = Short.toUnsignedInt(Short.reverseBytes(file.readShort()));
+                    int bits = Short.toUnsignedInt(Short.reverseBytes(file.readShort()));
+                    if (format != 1 || channels != 2 || (bits != 16 && bits != 24 && bits != 32)
+                            || alignment != 2 * (bits / 8) || sampleRate < 8000 || sampleRate > 384000) {
+                        throw new IOException("Expected stereo integer PCM (16, 24 or 32 bit)");
+                    }
+                    bytes = bits / 8;
+                    rate = (int) sampleRate;
+                } else if (chunk == 0x64617461 && rate > 0) {
+                    if (length == 0 || length % (2 * bytes) != 0 || length / (2 * bytes * rate) > 120) {
+                        throw new IOException("Expected complete WAV audio of at most 120 seconds");
+                    }
+                    return new Wave(rate, bytes, length / (2 * bytes), offset);
+                }
+                file.seek(offset + length + (length & 1));
+            }
+            throw new IOException("WAV is missing a format or data chunk");
+        }
+
+        private static long unsignedInt(RandomAccessFile file) throws IOException {
+            return Integer.toUnsignedLong(Integer.reverseBytes(file.readInt()));
+        }
+    }
+
+    private static final class Spectrum {
+        private final double[] left = new double[FFT_SIZE];
+        private final double[] right = new double[FFT_SIZE];
+        private final double[] imaginary = new double[FFT_SIZE];
+        private final double[] window = new double[FFT_SIZE];
+        private final double[] power = new double[4];
+        private final int rate;
+        private int position;
+
+        Spectrum(int rate) {
+            this.rate = rate;
+            for (int i = 0; i < FFT_SIZE; i++) {
+                window[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FFT_SIZE - 1));
+            }
+        }
+
+        void add(double l, double r) {
+            left[position] = l * window[position];
+            right[position] = r * window[position];
+            if (++position == FFT_SIZE) flush();
+        }
+
+        List<Double> ratios() {
+            if (position > 0) {
+                Arrays.fill(left, position, FFT_SIZE, 0);
+                Arrays.fill(right, position, FFT_SIZE, 0);
+                flush();
+            }
+            double sum = Arrays.stream(power).sum();
+            return Arrays.stream(power).map(value -> sum == 0 ? 0 : value / sum).boxed().toList();
+        }
+
+        private void flush() {
+            accumulate(left);
+            accumulate(right);
+            position = 0;
+        }
+
+        private void accumulate(double[] real) {
+            Arrays.fill(imaginary, 0);
+            int bits = Integer.numberOfTrailingZeros(FFT_SIZE);
+            for (int i = 0; i < FFT_SIZE; i++) {
+                int j = Integer.reverse(i) >>> (32 - bits);
+                if (j > i) {
+                    double swap = real[i];
+                    real[i] = real[j];
+                    real[j] = swap;
+                }
+            }
+            for (int size = 2; size <= FFT_SIZE; size *= 2) {
+                double phase = -2 * Math.PI / size;
+                for (int k = 0; k < size / 2; k++) {
+                    double cos = Math.cos(phase * k);
+                    double sin = Math.sin(phase * k);
+                    for (int i = k; i < FFT_SIZE; i += size) {
+                        int j = i + size / 2;
+                        double re = cos * real[j] - sin * imaginary[j];
+                        double im = sin * real[j] + cos * imaginary[j];
+                        real[j] = real[i] - re;
+                        imaginary[j] = imaginary[i] - im;
+                        real[i] += re;
+                        imaginary[i] += im;
+                    }
+                }
+            }
+            for (int i = 1; i <= FFT_SIZE / 2; i++) {
+                double hz = (double) i * rate / FFT_SIZE;
+                if (hz >= 20) {
+                    int band = hz < 180 ? 0 : hz < 800 ? 1 : hz < 3500 ? 2 : 3;
+                    power[band] += real[i] * real[i] + imaginary[i] * imaginary[i];
+                }
+            }
+        }
+    }
+}

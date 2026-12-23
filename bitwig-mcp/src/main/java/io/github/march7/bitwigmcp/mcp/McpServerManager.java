@@ -4,6 +4,8 @@ import io.github.march7.bitwigmcp.mcp.tool.MsegCurveTool;
 import io.github.march7.bitwigmcp.BitwigMcpExtensionDefinition;
 import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
 import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
+import io.github.march7.bitwigmcp.bitwig.BitwigPresetExport;
+import io.github.march7.bitwigmcp.bitwig.BitwigPresetAudition;
 import io.github.march7.bitwigmcp.common.Logger;
 import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
 import io.github.march7.bitwigmcp.config.ConfigManager;
@@ -32,6 +34,10 @@ import io.github.march7.bitwigmcp.mcp.tool.BrowserInventoryTool;
 import io.github.march7.bitwigmcp.mcp.tool.SampleIndexTool;
 import io.github.march7.bitwigmcp.features.samples.SampleIndex;
 import io.github.march7.bitwigmcp.mcp.tool.ExternalDeviceTool;
+import io.github.march7.bitwigmcp.mcp.tool.PresetExportTool;
+import io.github.march7.bitwigmcp.mcp.tool.PresetAuditionTool;
+import io.github.march7.bitwigmcp.mcp.tool.PresetDescriptionTool;
+import io.github.march7.bitwigmcp.mcp.tool.SpirePresetTool;
 import io.github.march7.bitwigmcp.mcp.tool.AutomationTool;
 import io.github.march7.bitwigmcp.mcp.tool.ClipTool;
 import io.github.march7.bitwigmcp.mcp.tool.ListTracksTool;
@@ -88,6 +94,8 @@ public class McpServerManager {
     private NoteController noteController;
     private AutomationController automationController;
     private ArrangementController arrangementController;
+    private BitwigPresetExport presetExport;
+    private BitwigPresetAudition presetAudition;
 
     /**
      * Creates a new McpServerManager instance.
@@ -161,10 +169,10 @@ public class McpServerManager {
             clipSceneController = new ClipSceneController(bitwigApiFacade, logger);
             noteController = new NoteController(bitwigApiFacade, logger);
             automationController = new AutomationController(bitwigApiFacade, logger);
-            arrangementController = new ArrangementController(
-                new BitwigArrangementReader(getHost(), logger, bitwigApiFacade::getSceneName),
-                logger
-            );
+            var arrangementReader = new BitwigArrangementReader(getHost(), logger, bitwigApiFacade::getSceneName);
+            arrangementController = new ArrangementController(arrangementReader, logger);
+            presetExport = new BitwigPresetExport(arrangementReader);
+            presetAudition = new BitwigPresetAudition(arrangementReader, presetExport, bitwigApiFacade);
         } else {
             logger.info("McpServerManager: Reusing existing Bitwig API controllers");
         }
@@ -219,6 +227,10 @@ public class McpServerManager {
                 UtilityDeviceTool.instances(arrangementController, structuredLogger),
                 UtilityDeviceTool.modulators(bitwigApiFacade, structuredLogger),
                 ExternalDeviceTool.parameters(arrangementController, structuredLogger),
+                PresetExportTool.specification(presetExport, bitwigApiFacade, structuredLogger),
+                PresetAuditionTool.specification(presetAudition, structuredLogger),
+                PresetDescriptionTool.specification(getHost().getClass().getClassLoader(), structuredLogger),
+                SpirePresetTool.specification(structuredLogger),
                 ExternalDeviceTool.midi(bitwigApiFacade, structuredLogger),
                 AutomationTool.rampParameterSpecification(automationController, structuredLogger),
                 GetDeviceDetailsTool.getDeviceDetailsSpecification(deviceController, structuredLogger),

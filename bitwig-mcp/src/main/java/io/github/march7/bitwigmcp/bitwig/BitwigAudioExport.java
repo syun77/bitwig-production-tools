@@ -20,7 +20,12 @@ import static io.github.march7.bitwigmcp.common.data.AudioExportRequest.OPERATIO
 final class BitwigAudioExport {
     private record Render(CountDownLatch completion, List<Path> files) {}
 
-    static synchronized Map<String, Object> export(BitwigArrangementReader reader, AudioExportRequest request) {
+    static Map<String, Object> export(BitwigArrangementReader reader, AudioExportRequest request) {
+        return export(reader, request, null, null);
+    }
+
+    static synchronized Map<String, Object> export(BitwigArrangementReader reader, AudioExportRequest request,
+            BitwigPresetExport.Target target, Object device) {
         Path output = request.output();
         if (Files.exists(output, java.nio.file.LinkOption.NOFOLLOW_LINKS) || !Files.isDirectory(output.getParent())) {
             throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, OPERATION,
@@ -31,7 +36,7 @@ final class BitwigAudioExport {
         try {
             staging = Files.createTempDirectory(output.getParent(), ".bitwig-render-");
             Path directory = staging;
-            render = reader.readProject(OPERATION, (project, noteType, groupType) -> begin(project, request, directory));
+            render = reader.readProject(OPERATION, (project, noteType, groupType) -> begin(project, request, directory, target, device));
             if (!render.completion().await(45, TimeUnit.SECONDS)) {
                 throw failure("Bitwig is still rendering to " + staging);
             }
@@ -75,12 +80,14 @@ final class BitwigAudioExport {
         }
     }
 
-    private static Render begin(Object project, AudioExportRequest request, Path staging)
+    private static Render begin(Object project, AudioExportRequest request, Path staging,
+            BitwigPresetExport.Target target, Object device)
             throws ReflectiveOperationException {
         Object doc = invoke(project, "getTarget");
-        if (!request.projectName().equals(invoke(doc, "wAo"))) {
+        if ((target != null && target.document() != doc) || !request.projectName().equals(invoke(doc, "wAo"))) {
             throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, OPERATION, "Project name does not match");
         }
+        if (target != null) BitwigPresetExport.requireOnlyDevice(target, device);
         Object unavailable = invoke(doc, "Hcz");
         if (unavailable != null || invoke(doc, "BQx") != null) {
             throw failure("Bitwig cannot start a new export: " + (unavailable == null ? "render in progress" : unavailable));

@@ -25,3 +25,11 @@
 - BrowserPanel の `createFilterBank()` で各表示セクションと候補を取得できる。検索時の解除は `clearAllFiltersAction()` を使う。6.2 Beta 3 では個別ワイルドカードを選ぶと要約が解除されても結果が残る場合があった。
 
 - サンプル検索索引は `~/.bitwig-mcp/sample-index.sqlite3`。Bitwig 6.2 Beta 3 の設定済み Sound Content Locations は内部設定モデルから読み取る。Sampler の平均ピッチはローカル素材の絶対パスで照合して索引へ追加できる。
+
+- Bitwig 6.2 Beta 3 の外部プリセット一括保存は `plugin_preset_export`。ネイティブ挿入前にファイル形式と対応プラグインを照合する。読み込みエラーで通常の挿入コールバックが完了しない場合がある。状態取得には Rlc のネイティブ保存用コールバック、ファイル作成には UI1 の保存処理を用いる。検証時は別プロジェクトの空トラックを使い、生成ファイルを再読み込みして状態と空チェーンを照合する。
+
+- `spire_preset_list` は macOS の Spire の `workspace_dir` から `workspace.db` を特定し、SQLite の読み取り専用接続で取得する。1クエリの結果をリテラル部分一致で絞り込み、決定的な順序でページングする。実機で Factory と User の合計1527件、および DB の検証前後一致を確認済み。
+
+- `preset_audition` は専用の1トラックプロジェクト、試聴 MIDI、空のデバイスチェーンを使う。既存 WAV は初回だけ明示的に紐付け、以降はプリセット全体・レンダー範囲・サンプルレート・手動レシピリビジョンと WAV の内容を照合する。最初のキャッシュ不一致を試験出力として検査し、合格した試験出力を保存する。ノートオフ時刻の変更は再測定だけで対応する。6.2 Beta 3 / Spire CLAP で既存128件を取り込み、変更1件だけ再出力、再実行で全件再利用を確認。
+
+- `preset_description_update` は `FloatDeviceContentsFileFormat` の読み書きにより一時コピーで説明欄を更新し、残りのメタデータ・デバイス本体の一致を検査する。既存のメタデータ領域に収まる場合だけ元ファイルへ同じ inode のまま書き込む。6.2 Beta 3 の Nhato CLAP でブラウザー1件・タグ・Favorites維持と、複数のコピーで preview/apply/再実行/不一致拒否を確認。

@@ -10,7 +10,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 ## 実装済み API
 
-このリポジトリの Bitwig MCP が `tools/list` で公開する全70ツールです。
+このリポジトリの Bitwig MCP が `tools/list` で公開するツールです。
 
 ### プロジェクトとトランスポート
 
@@ -54,6 +54,8 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 | `arrangement_event_expression` | MIDI ノートのゲイン、パン、移調、ティンバー、プレッシャーと、オーディオイベントのゲインカーブのポイントを読む・置き換える。 |
 | `arrangement_export_midi` | プロジェクト全体、または指定したノートクリップを新規 MIDI ファイルに書き出す。 |
 | `arrangement_export_audio` | 指定拍範囲のマスターまたは Bitwig のステムを24ビット WAVで書き出す。 |
+| `preset_audition` | 試聴 MIDI で外部楽器の .bwpreset を試験レンダーし、変更分の WAV と測定 JSON を保存する。既存 WAV の取り込みにも対応。 |
+| `preset_description_update` | 既存 .bwpreset の説明だけをプレビューまたは一括更新する。 |
 | `arrangement_read_note_range` | 指定したトラックの小節範囲を読み、ノートを重ねて比較できるピアノロール画像と範囲情報を返す。 |
 
 アレンジャーの `start_beat`、`end_beat`、`split_beat` は、0起点の四分音符単位です。たとえば4/4の44小節目は172拍です。アレンジャーのトラック番号はグループ行を含む0起点の順序で、`arrangement_get_audio_clips` や `arrangement_get_note_clips` から確認できます。
@@ -115,11 +117,43 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `device_modulators` | デバイスにモジュレーターを挿入し、モジュレーション出力の名前・値・マッピング有無を一覧取得する。 |
 | `arrangement_device_modulators` | アレンジャーのメインチェーンにあるデバイスのモジュレーター本体を一覧取得・削除する。 |
 | `plugin_parameters` | 外部プラグインの公開パラメーターを一覧取得し、パスで個別の取得と設定を行う。リモートコントロールへの割り当ては不要。 |
+| `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |
+| `spire_preset_list` | macOS の Spire ライブラリで Factory Sounds と User Library のプリセットを絞り込み、一覧取得する。 |
 | `track_send_midi` | 指定トラックの既存経路へライブ MIDI 1.0 チャンネルメッセージを1件送る。 |
 | `device_manage` | バイパス・有効化、削除、並べ替え、MCP から参照するリモートコントロールのページ切り替え、素材読み込み、ファイル指定のプリセット差し替えを行う。 |
 | `arrangement_track_automation` | トラックの音量・パン・ミュート、またはメインチェーンで列挙できるパラメーターを対象に、指定拍のポイント取得・追加・移動・削除とカーブ設定を行う。値は0〜1。 |
 | `arrangement_automation_clip` | アレンジャーのトラック音量・パンのオートメーションクリップを一覧取得・作成・削除し、クリップ内のポイントを一括で差し替え、同じレーンでエイリアス作成・独立化を行う。 |
 | `automation_ramp_parameter` | リモートコントロール、トラック音量、パンを指定時間で変化させる。必要に応じてアレンジャーのオートメーション書き込みを有効にできる。 |
+
+#### Spire のプリセット検索
+
+`spire_preset_list` は macOS の Spire の `workspace_dir` 設定を読み、そのフォルダの `workspace.db` を読み取り専用で参照します。名前の部分一致は `name`、階層を含むフォルダ名の部分一致は `folder` に指定します。大文字と小文字は区別せず、条件は併用できます。`library` は `all`（既定）、`factory`、`user` から選びます。
+
+```json
+{"name":"Lead","folder":"Nhato","library":"user","limit":20}
+```
+
+`total` は絞り込み後の全件数です。`limit` は1〜100（既定50）、`offset` は0起点で、続きは応答の `next_offset` を指定します。User Library の行には Spire ワークスペース基準の `relative_path` が入ります。
+
+#### 外部プラグインのプリセット一括保存
+
+`plugin_preset_export` は指定フォルダ以下の `.fxp`、`.vstpreset`、`.h2p` を再帰的に調べます。変換には Bitwig で認識済みの対応プラグインが必要です。u-he の `.h2p` は Bitwig が対応する VST を解決できる場合に読み込めます。プラグイン独自の画面にしか表示されないプリセット、CLAP のプリセット一覧、`.fxb` バンクの展開は対象外です。
+
+オーディオエンジンを有効にした検証用プロジェクトに、デバイスが空のトラックを用意します。`project_snapshot` でプロジェクト名を、`arrangement_get_note_clips` でトラック番号を確認して、次のように開始します。入出力フォルダは絶対パスで指定します。
+
+```json
+{
+  "action": "start",
+  "project_name": "Preset Export",
+  "track_index": 0,
+  "input_directory": "/absolute/path/to/plugin-presets",
+  "output_directory": "/absolute/path/to/bitwig-presets"
+}
+```
+
+返された `job_id` を `{"action":"status","job_id":"…","offset":0}` に渡すと、進行状況と各ファイルの保存・スキップ・失敗を確認できます。結果は最大50件ずつ返り、続きは `next_offset` を指定します。`cancel` を指定すると処理中のファイルの後で停止します。
+
+出力は元のフォルダ階層を保ち、`Bass.fxp` は `Bass.fxp.bwpreset` になります。再実行時は既存の出力をスキップし、未保存分を再試行します。変換中は指定トラックにデバイスを1つずつ挿して取り除くため、そのトラックを他の操作に使わないでください。この挿入と削除はプロジェクトの編集履歴に入ります。ライブラリから使う場合は、Bitwig が索引化するフォルダを出力先に指定します。
 
 `track_control` の `move` では `anchor_track_index` に基準トラックを指定します。`before`／`after` は基準トラックと同じ親の直前／直後、`inside` は基準グループ内の末尾へ移動します。移動後はアレンジャーのトラック番号を取得し直してください。
 
@@ -268,3 +302,42 @@ JDK 21 を用意し、このディレクトリで実行します。
 ```
 
 成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **syun77**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。
+
+
+### プリセット試聴の試験出力と差分レンダー
+
+`preset_audition` を `action: "start"` で実行します。レンダーには空のデバイスチェーンと試聴 MIDI を持つ単一の楽器トラックを用意し、専用プロジェクトをアクティブにしてください。音量が大きいプリセットを試験に含め、必要に応じてトラックの音量オートメーションで一定の余裕を確保します。
+
+```json
+{
+  "action": "start",
+  "project_name": "Preset Audition",
+  "render_revision": "midi-a-140bpm-v1",
+  "cache_directory": "/absolute/path/measurements",
+  "pilot_count": 3,
+  "sample_rate": 44100,
+  "max_peak_dbfs": -1,
+  "items": [
+    {
+      "preset_path": "/absolute/path/example.bwpreset",
+      "start_beat": 0,
+      "end_beat": 16,
+      "note_off_seconds": 3.428571
+    }
+  ]
+}
+```
+
+- レンダー対象の先頭から最大 `pilot_count` 件を試験出力します。24-bit ステレオ PCM、指定サンプルレート、無音とピークを確認し、失敗すると後続のレンダーを止めます。合格した試験出力は成果物として再利用します。拍はアレンジャー先頭、`note_off_seconds` は個々の WAV の先頭が0です。
+- 項目ごとに `existing_wav` を指定すると、同じレンダー条件で作成された手元の WAV を最初の登録時に取り込めます。同じ名称のキャッシュがあれば、プリセットファイルの内容・区間・サンプルレート・リビジョンと WAV の整合性を検証します。既存 WAV を指定したまま再実行しても、変更済みプリセットに古い WAV を再登録することはありません。
+- MIDI・テンポ・トラック設定・プラグイン環境を変えたら `render_revision` も更新してください。ファイル全体の差分を使うため、プリセットの説明などのメタデータ変更も再レンダー対象になります。`note_off_seconds` の変更は WAV を再利用して再測定します。
+- キャッシュの JSON にはプリセットと WAV の照合値、出力条件、ピーク／RMS（dBFS）、初回発音と立ち上がり、ノートオフ後の余韻、左右の差成分と和成分の比、帯域別のエネルギー比を保存します。帯域は 20–180、180–800、800–3500、3500 Hz以上の順です。余韻が測定範囲の終端に達した場合は `releaseReachesEnd` が true になります。
+- `action: "status"` に `job_id` と必要に応じて `offset` を指定すると、`imported`、`reused`、`rendered`、`failed` の件数と個別結果を取得できます。`cancel` は項目間で停止します。停止や失敗後は同じキャッシュを指定して開始すると完了済みの項目を再利用します。試聴ジョブ中は専用プロジェクトを切り替えず、同じキャッシュを使う別の Bitwig インスタンスを起動しないでください。
+
+### 既存プリセットの説明をまとめて更新する
+
+`preset_description_update` に最大256件の `items` を渡します。各項目の `preset_path` は既存 .bwpreset の絶対パス、`description` は新しい説明です。任意の `expected_description` で、編集中の説明が他の操作で変更されていないことを照合できます。
+
+`action: "preview"` では対象ファイルに書き込まず、適用可否と現在の説明を返します。`action: "apply"` は説明だけを既存のメタデータ領域へ書き込みます。領域に収まらない場合や、Bitwig のネイティブ処理で他のメタデータまたは音色データに差分が出る場合は、その項目を失敗として返します。既に同じ説明の項目は `unchanged` です。
+
+Bitwig 6.2 Beta 3 の CLAP プリセットで確認済みです。既にブラウザーにある重複の修復は別操作です。`preset_audition` はプリセットファイル全体の違いを検出するため、説明更新後はキャッシュの差分対象になります。

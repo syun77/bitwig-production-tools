@@ -1,0 +1,290 @@
+package io.github.march7.bitwigmcp.bitwig;
+
+import io.github.march7.bitwigmcp.common.data.AudioExportRequest;
+import io.github.march7.bitwigmcp.common.error.BitwigApiException;
+import io.github.march7.bitwigmcp.common.error.ErrorCode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.invoke;
+
+public final class BitwigPresetAudition {
+    public static final String OPERATION = "preset_audition";
+    private static final int MEASUREMENT_VERSION = 1;
+    private static final JsonMapper JSON = JsonMapper.shared();
+    private final BitwigArrangementReader reader;
+    private final BitwigPresetExport presets;
+    private final BitwigApiFacade facade;
+    private Job latest;
+
+    public record Item(Path preset, double startBeat, double endBeat, double noteOffSeconds, Path existingWav) {}
+    public record Request(String project, String renderRevision, Path cache, int pilotCount, int sampleRate,
+                          double maxPeakDbfs, List<Item> items) {}
+    private record Plan(Item item, String presetDigest, String fingerprint, Path record, Path wav) {}
+    record Entry(String fingerprint, String source, String presetSha256, String wavSha256, String wav,
+                 String renderRevision, double startBeat, double endBeat, double noteOffSeconds,
+                 int measurementVersion, PresetWavMeasurements measurements) {}
+    public record Result(String source, String status, String phase, String record, String detail) {}
+
+    public BitwigPresetAudition(BitwigArrangementReader reader, BitwigPresetExport presets, BitwigApiFacade facade) {
+        this.reader = reader;
+        this.presets = presets;
+        this.facade = facade;
+    }
+
+    public synchronized Map<String, Object> start(Request request) {
+        if (latest != null && latest.state.equals("running")) throw invalid("A preset audition is already running");
+        var job = new Job(request.items().size());
+        latest = job;
+        Thread.ofVirtual().name("Bitwig MCP preset audition").start(() -> run(request, job));
+        return job.report(0);
+    }
+
+    public synchronized Map<String, Object> status(String id, int offset, boolean cancel) {
+        if (latest == null || !latest.id.equals(id)) throw invalid("Unknown audition job_id");
+        if (cancel && latest.state.equals("running")) latest.cancel = true;
+        return latest.report(offset);
+    }
+
+    private void run(Request request, Job job) {
+        try {
+            Path cache = Files.createDirectories(request.cache()).toRealPath();
+            List<Plan> renders = new ArrayList<>();
+            job.phase = "cache";
+            for (Item item : request.items()) {
+                if (job.cancel) break;
+                Plan plan = plan(request, cache, item);
+                if (reuse(request, plan)) {
+                    job.add(plan, "reused", "");
+                } else if (item.existingWav() != null && !Files.exists(plan.record, LinkOption.NOFOLLOW_LINKS)) {
+                    adopt(request, plan);
+                    job.add(plan, "imported", "");
+                } else {
+                    renders.add(plan);
+                }
+            }
+            if (!renders.isEmpty() && !job.cancel) {
+                presets.acquireScratch();
+                try {
+                    if (!facade.isAudioEngineActive()) throw invalid("Enable the scratch project's audio engine");
+                    var target = presets.target(request.project(), 0, true);
+                    for (int index = 0; index < renders.size() && !job.cancel; index++) {
+                        job.phase = index < request.pilotCount() ? "pilot" : "render";
+                        Plan plan = renders.get(index);
+                        try {
+                            render(request, target, plan);
+                            job.add(plan, "rendered", "");
+                        } catch (Exception error) {
+                            job.add(plan, "failed", message(error));
+                            throw error;
+                        }
+                    }
+                } finally {
+                    presets.releaseScratch();
+                }
+            }
+            job.state = job.cancel ? "cancelled" : "completed";
+        } catch (Exception | LinkageError error) {
+            job.error = message(error);
+            job.state = "failed";
+        }
+    }
+
+    private static Plan plan(Request request, Path cache, Item item) throws IOException {
+        String presetDigest = digest(item.preset());
+        String name = item.preset().getFileName().toString();
+        String fingerprint = token(JSON.writeValueAsString(List.of("bitwig-stem-v1", name, presetDigest,
+            request.project(), request.renderRevision(), request.sampleRate(), item.startBeat(), item.endBeat())));
+        String base = token(name);
+        return new Plan(item, presetDigest, fingerprint, cache.resolve(base + ".json"),
+            cache.resolve(base + "-" + fingerprint + ".wav"));
+    }
+
+    private static boolean reuse(Request request, Plan plan) throws IOException {
+        if (!Files.isRegularFile(plan.record, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(plan.wav, LinkOption.NOFOLLOW_LINKS)) return false;
+        Entry entry;
+        try {
+            entry = JSON.readValue(Files.readString(plan.record), Entry.class);
+        } catch (RuntimeException malformed) {
+            return false;
+        }
+        if (entry == null || !plan.fingerprint.equals(entry.fingerprint)
+                || !plan.wav.toString().equals(entry.wav) || !digest(plan.wav).equals(entry.wavSha256)) return false;
+        if (entry.measurements == null || entry.measurementVersion != MEASUREMENT_VERSION
+                || entry.noteOffSeconds != plan.item.noteOffSeconds()) {
+            save(request, plan, plan.wav, measure(request, plan, plan.wav));
+        } else {
+            validate(request, entry.measurements);
+        }
+        return true;
+    }
+
+    private static void adopt(Request request, Plan plan) throws IOException {
+        Path wav = plan.item.existingWav();
+        if (!Files.isRegularFile(wav, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing WAV: " + wav);
+        Path temporary = Files.createTempFile(plan.wav.getParent(), ".import-", ".wav");
+        try {
+            Files.copy(wav, temporary, StandardCopyOption.REPLACE_EXISTING);
+            save(request, plan, temporary, measure(request, plan, temporary));
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private void render(Request request, BitwigPresetExport.Target target, Plan plan) throws Exception {
+        Path staging = Files.createTempDirectory(plan.wav.getParent(), ".audition-");
+        try {
+            Object device = presets.loadBitwigPreset(target, plan.item.preset());
+            Path wav;
+            PresetWavMeasurements measurements;
+            try {
+                waitForPlugin(target, device);
+                Map<String, Object> result = BitwigAudioExport.export(reader,
+                    new AudioExportRequest(request.project(), true, staging.resolve("stems"),
+                        plan.item.startBeat(), plan.item.endBeat()), target, device);
+                List<Path> stems = ((List<?>) result.get("files")).stream()
+                    .map(file -> Path.of((String) file))
+                    .filter(path -> !List.of("Master.wav", "Returns.wav").contains(path.getFileName().toString()))
+                    .toList();
+                if (stems.size() != 1) throw new IOException("Expected exactly one instrument stem");
+                wav = stems.getFirst();
+                measurements = measure(request, plan, wav);
+            } finally {
+                presets.remove(target, device);
+            }
+            save(request, plan, wav, measurements);
+        } finally {
+            Path stems = staging.resolve("stems");
+            if (Files.isDirectory(stems)) {
+                try (var paths = Files.walk(stems)) {
+                    for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+                }
+            }
+            try (var paths = Files.list(staging)) {
+                // The native exporter keeps a staging directory when the engine has not finished.
+                if (paths.findAny().isEmpty()) Files.deleteIfExists(staging);
+            }
+        }
+    }
+
+    private void waitForPlugin(BitwigPresetExport.Target target, Object device) throws Exception {
+        for (int attempt = 0; attempt < 50; attempt++) {
+            boolean ready = reader.readProject(OPERATION, (project, note, group) -> {
+                if (target.document() != invoke(project, "getTarget")) throw invalid("The active project changed");
+                var loader = device.getClass().getClassLoader();
+                if (!BitwigPluginParameters.isPlugin(loader, device)) {
+                    throw invalid("Use a .bwpreset containing one external instrument");
+                }
+                return BitwigPluginParameters.paths(device).length > 0;
+            });
+            if (ready) return;
+            Thread.sleep(100);
+        }
+        throw new IOException("The external plug-in did not expose its parameters after loading");
+    }
+
+    private static PresetWavMeasurements measure(Request request, Plan plan, Path wav) throws IOException {
+        var measurements = PresetWavMeasurements.read(wav, plan.item.noteOffSeconds());
+        validate(request, measurements);
+        return measurements;
+    }
+
+    private static void validate(Request request, PresetWavMeasurements measurements) throws IOException {
+        if (measurements.bitDepth() != 24 || measurements.sampleRate() != request.sampleRate()
+                || measurements.peakDbfs() < -70 || measurements.peakDbfs() > request.maxPeakDbfs()) {
+            throw new IOException("WAV failed sample rate, 24-bit PCM or peak validation: " + measurements.peakDbfs() + " dBFS");
+        }
+    }
+
+    private static void save(Request request, Plan plan, Path source, PresetWavMeasurements measurements)
+            throws IOException {
+        if (!plan.presetDigest.equals(digest(plan.item.preset()))) {
+            throw new IOException("Preset changed during the audition: " + plan.item.preset());
+        }
+        var entry = new Entry(plan.fingerprint, plan.item.preset().toString(), plan.presetDigest, digest(source),
+            plan.wav.toString(), request.renderRevision(), plan.item.startBeat(), plan.item.endBeat(),
+            plan.item.noteOffSeconds(), MEASUREMENT_VERSION, measurements);
+        Path temporary = Files.createTempFile(plan.record.getParent(), ".measurement-", ".json");
+        try {
+            Files.writeString(temporary, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(entry));
+            if (!source.equals(plan.wav)) Files.move(source, plan.wav, StandardCopyOption.ATOMIC_MOVE);
+            Files.move(temporary, plan.record, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static String token(String value) {
+        return HexFormat.of().formatHex(sha256().digest(value.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String digest(Path path) throws IOException {
+        try (var stream = new DigestInputStream(Files.newInputStream(path), sha256())) {
+            stream.transferTo(OutputStream.nullOutputStream());
+            return HexFormat.of().formatHex(stream.getMessageDigest().digest());
+        }
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static String message(Throwable error) {
+        return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+    }
+
+    private static BitwigApiException invalid(String message) {
+        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, OPERATION, message);
+    }
+
+    private static final class Job {
+        private final String id = UUID.randomUUID().toString();
+        private final int total;
+        private final List<Result> results = new ArrayList<>();
+        private final Map<String, Integer> counts = new LinkedHashMap<>(
+            Map.of("reused", 0, "imported", 0, "rendered", 0, "failed", 0));
+        private volatile String state = "running";
+        private volatile String phase = "cache";
+        private volatile boolean cancel;
+        private volatile String error = "";
+
+        private Job(int total) {
+            this.total = total;
+        }
+
+        synchronized void add(Plan plan, String status, String detail) {
+            counts.merge(status, 1, Integer::sum);
+            results.add(new Result(plan.item.preset().toString(), status, phase, plan.record.toString(), detail));
+        }
+
+        synchronized Map<String, Object> report(int offset) {
+            int from = Math.min(offset, results.size());
+            int end = Math.min(from + 50, results.size());
+            return Map.of("job_id", id, "state", state, "phase", phase, "total", total, "counts", Map.copyOf(counts),
+                "error", error, "cancel_requested", cancel, "next_offset", end,
+                "results", List.copyOf(results.subList(from, end)));
+        }
+    }
+}
