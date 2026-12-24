@@ -462,8 +462,12 @@ public class BitwigArrangementReader {
         });
     }
 
-    public Map<String, Object> pluginParameters(int trackIndex, int deviceIndex, String parameter, Double value) {
-        return BitwigPluginParameters.execute(this, trackIndex, deviceIndex, parameter, value);
+    public Map<String, Object> drumPadSample(BitwigDrumPadSample.Request request) {
+        return BitwigDrumPadSample.execute(this, request);
+    }
+
+    public Map<String, Object> pluginParameters(int trackIndex, int deviceIndex, String parameter, Double value, List<Double> displayValues) {
+        return BitwigPluginParameters.execute(this, trackIndex, deviceIndex, parameter, value, displayValues);
     }
 
     public Map<String, Object> changeTrackRouting(TrackRoutingChange request) {

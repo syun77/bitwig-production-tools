@@ -27,6 +27,7 @@ import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.*;
 
 public final class BitwigPresetExport {
     public static final String OPERATION = "plugin_preset_export";
+    public static final String SAVE_OPERATION = "device_preset_save";
     private static final Set<String> EXTENSIONS = Set.of("vstpreset", "fxp", "h2p");
     private static final String DEVICE = "com.bitwig.flt.document.core.master.device.";
     private static final String ASYNC = "com.bitwig.base.async.";
@@ -79,6 +80,52 @@ public final class BitwigPresetExport {
             latest.cancel = true;
         }
         return latest.report(offset);
+    }
+
+    public Map<String, Object> saveDevice(String projectName, int trackIndex, int deviceIndex, Path destination) {
+        if (!destination.isAbsolute() || !extension(destination).equals("bwpreset")
+                || !Files.isDirectory(destination.getParent())) {
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, SAVE_OPERATION,
+                "output_path must be an absolute .bwpreset path in an existing directory");
+        }
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, SAVE_OPERATION, "Destination exists");
+        }
+
+        try {
+            var captured = new CompletableFuture<>();
+            NativeExport api = reader.readProject(SAVE_OPERATION, (project, note, group) -> {
+                Object document = invoke(project, "getTarget");
+                if (!projectName.equals(invoke(document, "wAo"))) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, SAVE_OPERATION,
+                        "The active project name does not match project_name");
+                }
+                List<Object> tracks = new ArrayList<>();
+                collectArrangerTracks(invoke(project, "getTrackGroup"), group, tracks);
+                if (trackIndex >= tracks.size()) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, SAVE_OPERATION, "No arranger track at track_index");
+                }
+                Object chain = invoke(invoke(tracks.get(trackIndex), "deviceChain"), "getTarget");
+                List<?> devices = devices(new Target(document, chain));
+                if (deviceIndex >= devices.size()) {
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, SAVE_OPERATION, "No main-chain device at device_index");
+                }
+                var nativeExport = new NativeExport(document.getClass().getClassLoader());
+                nativeExport.capture(devices.get(deviceIndex), captured);
+                return nativeExport;
+            });
+            Object preset = await(captured, "capture the device state");
+            writePreset(api, preset, presetName(destination), destination, true);
+            return Map.of("path", destination.toString(), "track_index", trackIndex,
+                "device_index", deviceIndex, "embedded_samples_requested", true);
+        } catch (BitwigApiException e) {
+            throw e;
+        } catch (FileAlreadyExistsException e) {
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, SAVE_OPERATION, "Destination exists");
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR, SAVE_OPERATION, message(e));
+        }
     }
 
     private void run(Job job, Target target, Path input, Path output) {
@@ -145,22 +192,30 @@ public final class BitwigPresetExport {
                 return true;
             });
             Object preset = await(captured, "capture the plug-in state");
-            Path staging = Files.createTempDirectory(destination.getParent(), ".bitwig-preset-");
-            Path file = staging.resolve(destination.getFileName());
-            try {
-                String filename = source.getFileName().toString();
-                String name = filename.substring(0, filename.lastIndexOf('.'));
-                api.write(preset, name, file);
-                if (!Files.isRegularFile(file) || Files.size(file) == 0) {
-                    throw new IOException("Bitwig did not write a preset");
-                }
-                Files.createLink(destination, file);
-            } finally {
-                Files.deleteIfExists(file);
-                Files.deleteIfExists(staging);
-            }
+            writePreset(api, preset, presetName(source), destination, false);
         } finally {
             remove(target, device);
+        }
+    }
+
+    private static String presetName(Path path) {
+        String filename = path.getFileName().toString();
+        return filename.substring(0, filename.lastIndexOf('.'));
+    }
+
+    private static void writePreset(NativeExport api, Object preset, String name, Path destination, boolean embedSamples)
+            throws ReflectiveOperationException, IOException {
+        Path staging = Files.createTempDirectory(destination.getParent(), ".bitwig-preset-");
+        Path file = staging.resolve(destination.getFileName());
+        try {
+            api.write(preset, name, file, embedSamples);
+            if (!Files.isRegularFile(file) || Files.size(file) == 0) {
+                throw new IOException("Bitwig did not write a preset");
+            }
+            Files.createLink(destination, file);
+        } finally {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(staging);
         }
     }
 
@@ -425,7 +480,7 @@ public final class BitwigPresetExport {
             invoke(device, "DkT", new Class<?>[]{snapshotCallback}, callback(snapshotCallback, result));
         }
 
-        private void write(Object preset, String name, Path destination) throws ReflectiveOperationException, IOException {
+        private void write(Object preset, String name, Path destination, boolean embedSamples) throws ReflectiveOperationException, IOException {
             Class<?> metadataType = loader.loadClass("Rmy");
             Object metadata = invoke(preset, "gfE");
             metadataType.getMethod("DkT", String.class).invoke(metadata, name);
@@ -435,7 +490,7 @@ public final class BitwigPresetExport {
             Class<?> contextType = loader.loadClass("KzQ");
             Object context = loader.loadClass("dVp").getMethod("EsT").invoke(null);
             Object task = saveType.getConstructor(contextType, loader.loadClass("sKH"), File.class,
-                boolean.class, boolean.class).newInstance(context, preset, destination.toFile(), false, false);
+                boolean.class, boolean.class).newInstance(context, preset, destination.toFile(), embedSamples, embedSamples);
             // Run the native task wrapper on the job thread so completion means all embedded state was written.
             var runner = loader.loadClass("DXd").getDeclaredConstructor(taskType);
             runner.setAccessible(true);

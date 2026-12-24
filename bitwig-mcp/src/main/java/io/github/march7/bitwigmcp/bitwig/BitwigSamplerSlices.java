@@ -102,17 +102,7 @@ final class BitwigSamplerSlices {
             Object nested;
             try {
                 if (step.component().equals("drum_pads") && step.chainIndex() != null && step.chainIndex() < 128) {
-                    Object grid = invoke(invoke(invoke(device, "getTarget"), "Snn"), "fab");
-                    if (loader.loadClass("r2X").isInstance(grid)) {
-                        Object pad = invoke(grid, "DkT", new Class<?>[]{int.class}, step.chainIndex());
-                        Object chainModel = invoke(pad, "gDu");
-                        Class<?> nativeChain = loader.loadClass("com.bitwig.flt.document.core.master.device.TjD");
-                        nested = chainModel == null ? null
-                            : loader.loadClass("com.bitwig.flt.document.api.document.ApiNestedDeviceChain")
-                                .getConstructor(nativeChain).newInstance(chainModel);
-                    } else {
-                        nested = null;
-                    }
+                    nested = drumPadChain(device, step.chainIndex());
                 } else {
                     nested = invoke(device, "getComponent", new Class<?>[]{String.class, Class.class},
                         step.component(), step.chainIndex() == null ? chainType : chainsType);
@@ -251,7 +241,24 @@ final class BitwigSamplerSlices {
         return result;
     }
 
-    private static Object component(Object device) throws ReflectiveOperationException {
+    static Object drumPadChain(Object device, int note) throws ReflectiveOperationException {
+        ClassLoader loader = device.getClass().getClassLoader();
+        if (!loader.loadClass(PROJECT_API + "mixer.NativeDevice").isInstance(device)) {
+            return null;
+        }
+        Object grid = invoke(invoke(invoke(device, "getTarget"), "Snn"), "fab");
+        if (!loader.loadClass("r2X").isInstance(grid)) {
+            return null;
+        }
+        Object pad = invoke(grid, "DkT", new Class<?>[]{int.class}, note);
+        Object chainModel = invoke(pad, "gDu");
+        Class<?> nativeChain = loader.loadClass("com.bitwig.flt.document.core.master.device.TjD");
+        return chainModel == null ? null
+            : loader.loadClass("com.bitwig.flt.document.api.document.ApiNestedDeviceChain")
+                .getConstructor(nativeChain).newInstance(chainModel);
+    }
+
+    static Object component(Object device) throws ReflectiveOperationException {
         ClassLoader loader = device.getClass().getClassLoader();
         if (!loader.loadClass(PROJECT_API + "mixer.NativeDevice").isInstance(device)) {
             return null;

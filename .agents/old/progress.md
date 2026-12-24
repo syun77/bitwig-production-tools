@@ -537,3 +537,57 @@
 
 - Avenger 2.5.3 VST3 の ARP 画面右上のプリセットメニューから通常と三連を書き出した。実ファイルは120 PPQ、各10ノートで End of Track は最終ノート終端。16ステップの末尾4ステップの休符はファイルに含まれず、3拍／2拍だった。
 - MCP の arrangement_import_midi_notes に clip_length_beats を追加し、検証用プロジェクトで4拍／8/3拍、ノート位置・ベロシティ、短い長さと重複の拒否、Undo／Redo、保存を確認した。Gradle の18テスト成功、拡張は導入済み。検証プロジェクトと両SMFは曲の作業フォルダの Avenger ARP Verification に保存。
+
+## Avenger の MCP 操作範囲（完了）
+
+- Avenger 2.5.3 VST3 の公開パラメーター2561件を実機で読み取り、ARP／DrumSQ のパターン切替と制御の候補を特定。設定変更と再生反映、離散値の対応は未検証。
+
+## Avenger ARP／DrumSQ の MCP オートメーション測定（完了）
+
+- GUI を使用せず、検証コピーの ARP1 Pattern Index と DrumSQ Pattern に Hold で0、4、8、12拍の点を追加した。両方の再生中の値が0、1/3、2/3、1へ変化し、各指定拍直後0.113拍以内の読み戻しで新しい値を確認。作業フォルダーに Avenger Pattern MCP Verification.bwproject を保存。ラベルと発音を照合する残作業は曲の PROGRESS.md を参照。
+
+## Avenger パターン比較 WAV（レンダーと測定完了）
+
+- MCP だけで検証コピーに143 BPM、C minor、ARP／DrumSQ 各4候補を4小節ずつ配置。プロジェクトと53.706秒／44.1 kHz／24 bitのWAVを曲の Avenger Pattern Comparison に保存。
+- ARP 部は３音同時の和音で無効・短ゲートの対照と同じ傾向。ドラム単独は全区間デジタル無音で、連結WAVの残響は直前のARP部由来。異なる実フレーズを持つ Avenger プリセットを読み込める状態で再検証が必要。
+
+## Avenger 用パート操作コマンド（完了）
+
+- bitwig-mcp/tools/avenger.py を追加し、既存のローカル MCP だけで status、solo、mute、enable、disable、restore を実行できるようにした。パートの指定と復元手順は bitwig-mcp/tools/AVENGER.md に記録し、リポジトリの AGENTS.md から参照する。
+- 検証用コピーで OSC／Drum のソロ、OSC ミュート、ARP1 無効化／有効化、DrumSQ 有効化／復元、元音量への復元とプロジェクト名不一致の拒否を設定値の読み戻しで確認。
+
+## Avenger ワンショットの CLI 実装（完了）
+
+- bitwig-mcp/tools/avenger.py の render-hit で、指定した MIDI ノートの挿入、OSC／DrumSQ の停止、MCP WAV レンダー、ピーク判定、一時クリップ削除と設定の復元を接続。AVENGER.md に使い方を追加。
+- 実機でチャンネル1のノート全域が無音。ノート36のコマンドで無音拒否・出力なし・仮クリップ削除、合成 PCM で有音とフルスケールを検査。実キックの検証はプロジェクト側 PROGRESS.md を参照。
+
+## Avenger DRM Volume を揃えた単発再試験（完了）
+
+- 追加5件の保存値を MCP で読み戻し、独立コピーで DRM Volume=0.5、DrumSQ Enabled=0、OSC Volume=0 にして単発45件を再測定した。Factory と HardStyle X は C スロットを0.5にした単発18件も試した。全件無音判定、WAV 出力なし。0.5 と表示上の厳密な0 dBの対応は未確認。
+
+## HardStyle X の DrumSQ 無効・有効の単発比較（完了）
+
+- 検証コピーで OSC=0、DRM Volume=0.5、DrumSQ Enabled=0／1 を読み戻して、MIDI 36／38／48／60 を各1ノートずつレンダー。無効では全 PCM サンプルが0。有効では36／38／48が発音し60は無音。仮クリップを削除、無効条件で音が得られず成果物なし。
+
+## 89小節目の Avenger BD ワンショット（完了）
+
+- 89.2 の MIDI 0、チャンネル1、velocity 110 を照合。HardStyle X のコピーで DrumSQ=0、OSC=0、DRM Volume=0.5、DRM C Volume=0.5、ほかの11スロット=0 でワンショット WAV を書き出した。MIDI 12 の出力も同一 PCM。成果物は曲の Avenger Drum One-shot/HardStyle X BD MIDI 0.wav。
+
+## HardStyle X 全ドラムスロットのワンショット検証（完了）
+
+- HardStyle X の各スロット VOL を0.5、ほかを0、DRM Volume=0.5、OSC=0、DrumSQ=0に設定。チャンネル1の MIDI 0〜11、velocity 110 で12件すべて発音した。44.1 kHz／24 bit ステレオ WAV は曲の Avenger Drum One-shot/HardStyle X VOL 0.5 に保存。区間先頭の残響が見つかった5件を単独で再レンダーし、SN1／PC2／OH は余韻に合わせて延長した。
+
+## HardStyle X の Drum Machine 一括登録（完了）
+
+- bitwig-mcp/tools/drum-kit-import.py を実装。番号付き WAV の事前確認、空き判定、順次ロード、パッド名設定と読み戻しを行う。GUI 操作なしで稼働中の検証コピーの空 Drum Machine に MIDI 0〜11 を登録した。
+- 全パッド名、Sampler、実音を確認。12ノートのレンダー打点の波形は対応する原本と一致し、Bitwig が収集した12 WAV は原本とバイト一致。曲の Avenger Drum One-shot/HardStyle X Drum Kit Test に検証プロジェクト・素材・確認 WAV を保存。
+
+## HardStyle X Drum Machine プリセット保存と再利用（完了）
+
+- ロード済みデバイスをサンプル埋め込みの .bwpreset に書く device_preset_save を実装、ビルド・テスト、拡張導入。HardStyle X の内部 ZIP に12 WAVを確認して原本ハッシュと照合。
+- 検証コピーの別トラックへプリセットを適用し、MIDI 0〜11、パッド名、Sampler、ミュート等の設定が一致。元と再読み込みの288拍レンダーの PCM は完全一致。プリセットと検証プロジェクトは曲の Avenger Drum One-shot/HardStyle X Drum Machine Preset に保存。
+## Sampler パッド素材とプラグイン表示値
+- 目的：Drum Machine パッド内素材の読み戻し・差し替え、外部プラグインの表示値・選択肢を MCP に追加。ビルドと実機で照合する。
+- 実装中：パッド内の Single Sampler の既存素材モデルを差し替える。plugin_parameters の個別指定で VST の非同期フォーマットを待機し、公開された離散値と任意の読み取り専用表示プローブを返す。
+- 拡張のビルド成功、バックアップして導入。稼働中の検証コピーで素材の変更前後・Undo のレンダーと Avenger 表示フォーマットを照合する。
+- 完了：修正版を導入。HardStyle X の MIDI 3 で CLP → BD の素材内容、同一チェーン、発音差、Undo で元の PCM に戻ることを確認。Avenger の DRM Volume、ARP1／DrumSQ パターン、DrumSQ Enabled のフォーマットを MCP で確認。Gradle test／bwextension 成功。

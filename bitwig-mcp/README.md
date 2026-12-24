@@ -117,7 +117,9 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `device_modulators` | デバイスにモジュレーターを挿入し、モジュレーション出力の名前・値・マッピング有無を一覧取得する。 |
 | `arrangement_device_modulators` | アレンジャーのメインチェーンにあるデバイスのモジュレーター本体を一覧取得・削除する。 |
 | `plugin_parameters` | 外部プラグインの公開パラメーターを一覧取得し、パスで個別の取得と設定を行う。リモートコントロールへの割り当ては不要。 |
+| `drum_pad_sample` | Drum Machine パッドの既存 Single Sampler が参照する素材の取得と差し替え。 |
 | `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |
+| `device_preset_save` | アレンジャートラックのメインチェーンにあるデバイスを、サンプルを埋め込んだ新規 `.bwpreset` に保存する。 |
 | `spire_preset_list` | macOS の Spire ライブラリで Factory Sounds と User Library のプリセットを絞り込み、一覧取得する。 |
 | `spire_favorite_sync` | Spire の指定フォルダーのお気に入りを Bitwig の対応する Spire CLAP プリセットの Favorites に追加する。 |
 | `track_send_midi` | 指定トラックの既存経路へライブ MIDI 1.0 チャンネルメッセージを1件送る。 |
@@ -137,6 +139,8 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 `total` は絞り込み後の全件数です。`limit` は1〜100（既定50）、`offset` は0起点で、続きは応答の `next_offset` を指定します。User Library の行には Spire ワークスペース基準の `relative_path` が入ります。
 
 #### 外部プラグインのプリセット一括保存
+
+`device_preset_save` はエンジン稼働中のプロジェクトで、`project_name`、アレンジャーの `track_index`、メインチェーンの `device_index`、`output_path` を指定します。出力先は既存ディレクトリの新規絶対 `.bwpreset` パスです。Bitwig のネイティブ保存処理で素材を埋め込みます。保存したファイルは `device_manage/replace_preset` で指定位置に読み込めます。
 
 `plugin_preset_export` は指定フォルダ以下の `.fxp`、`.vstpreset`、`.h2p` を再帰的に調べます。変換には Bitwig で認識済みの対応プラグインが必要です。u-he の `.h2p` は Bitwig が対応する VST を解決できる場合に読み込めます。プラグイン独自の画面にしか表示されないプリセット、CLAP のプリセット一覧、`.fxb` バンクの展開は対象外です。
 
@@ -161,6 +165,10 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 アレンジャーオートメーションの `list_parameters` は `track_index` と `device_index` から利用できるパラメーターのパスを取得します。`list` は全点または `beat` に一致する点を返します。`update` には対象の `beat` と、変更する `new_beat`、`value`、`shape`（`linear`／`hold`）、`curvature` を渡します。内蔵デバイスの真偽値・選択式パラメーターは `hold` で編集します。ミュートは0が解除、1が有効です。最初のポイントを追加したとき、Bitwig が0拍に初期値を補う場合があります。
 
 `plugin_parameters` はアレンジャー上の `track_index` とメインチェーンの `device_index` を指定します。一覧の `parameter` を追加すると個別に読み取り、さらに `value`（0〜1）を渡すと設定後の値を返します。プラグインがロード済みである必要があり、公開パラメーターがなければ空の一覧を返します。同じパスが `arrangement_track_automation` の `list_parameters` に現れる場合は、アレンジャーオートメーションの編集にも使えます。直接設定は、検証したプラグインで Bitwig の Undo 履歴に入りませんでした。
+
+個別指定ではホストが返す `display_value`、表示文字列に付く単位の `unit`、離散値として公開される `choice_count` と `choices` を取得できます。取得できる項目だけを返します。`display_values` に0〜1の値を最大16個指定すると、設定を書き換えずに各値を表示文字列へ変換できます。
+
+`drum_pad_sample` はアレンジャーの `track_index`、メインチェーンの `device_index`、パッドの MIDI `note` を指定します。`sampler_index` はパッド内のデバイス位置で、既定は0です。読み取りは `sample_path` と `sampler_settings` を返します。差し替えは `project_name` とローカル素材の絶対パスを `sample_path` に指定します。戻り値は Bitwig が実際に参照するパスです。素材がプロジェクト内にコピーされる場合があります。ファイル終端に合っていた再生・ループ範囲は新しい素材の終端に合わせます。既存の明示範囲が新しい素材に収まらない場合は拒否します。
 
 `track_send_midi` は `project_name` と `list_tracks` の `track_index` を指定し、`status` にチャンネル込みのステータスバイト（128〜239）、`data1` と `data2` に0〜127を渡します。プログラムチェンジとチャンネルプレッシャーでは `data2` を省略します。外部機器へ送る場合は、あらかじめ Bitwig 側で HW Instrument などの経路を設定します。応答の `requested` は Bitwig への送信要求を示します。
 

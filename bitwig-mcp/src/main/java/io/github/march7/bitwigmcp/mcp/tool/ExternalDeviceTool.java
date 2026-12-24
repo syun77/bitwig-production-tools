@@ -2,6 +2,7 @@ package io.github.march7.bitwigmcp.mcp.tool;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
 import io.github.march7.bitwigmcp.bitwig.BitwigPluginParameters;
+import io.github.march7.bitwigmcp.bitwig.BitwigDrumPadSample;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
@@ -11,7 +12,11 @@ import io.github.march7.bitwigmcp.mcp.McpJson;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 
+import java.nio.file.Path;
+import java.nio.file.InvalidPathException;
 import java.util.Map;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.Set;
 
 import static io.github.march7.bitwigmcp.common.validation.ParameterValidator.*;
@@ -20,19 +25,64 @@ public final class ExternalDeviceTool {
     public static McpServerFeatures.SyncToolSpecification parameters(ArrangementController arranger, StructuredLogger logger) {
         String operation = BitwigPluginParameters.OPERATION;
         var tool = McpSchema.Tool.builder().name(operation)
-            .description("List, read or set parameters exposed by an external plug-in on an arranger track's main device chain. Values are normalized.")
+            .description("List, read or set parameters exposed by an external plug-in on an arranger track's main device chain. Values are normalized. Target one parameter to retrieve the plug-in display format and advertised choices when available.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "track_index":{"type":"integer","minimum":0},
                   "device_index":{"type":"integer","minimum":0},
                   "parameter":{"type":"string","minLength":1,"description":"Omit to list, or supply a path returned by list"},
-                  "value":{"type":"number","minimum":0,"maximum":1,"description":"Supply with parameter to set its value"}
-                },"required":["track_index","device_index"],"dependentRequired":{"value":["parameter"]}}
+                  "value":{"type":"number","minimum":0,"maximum":1,"description":"Supply with parameter to set its value"},
+                  "display_values":{"type":"array","maxItems":16,"items":{"type":"number","minimum":0,"maximum":1},
+                    "description":"Ask the plug-in to format these normalized values without setting them"}
+                },"required":["track_index","device_index"],"dependentRequired":{"value":["parameter"],"display_values":["parameter"]}}
                 """).build();
         return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
             .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation(operation, request.arguments(),
                 logger, ExternalDeviceTool::pluginRequest, req ->
-                    arranger.pluginParameters(req.track(), req.device(), req.parameter(), req.value()))).build();
+                    arranger.pluginParameters(req.track(), req.device(), req.parameter(), req.value(), req.displayValues()))).build();
+    }
+
+    public static McpServerFeatures.SyncToolSpecification drumPadSample(ArrangementController arranger,
+            StructuredLogger logger) {
+        String operation = BitwigDrumPadSample.OPERATION;
+        var tool = McpSchema.Tool.builder().name(operation)
+            .description("Read or replace a Single Sampler's existing sample on a Drum Machine pad. Track and main-chain indexes are arranger indexes. The pad chain and Sampler remain in place.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "track_index":{"type":"integer","minimum":0},
+                  "device_index":{"type":"integer","minimum":0},
+                  "note":{"type":"integer","minimum":0,"maximum":127},
+                  "sampler_index":{"type":"integer","minimum":0,"description":"Device index within the pad chain. Defaults to 0."},
+                  "project_name":{"type":"string","minLength":1},
+                  "sample_path":{"type":"string","minLength":1,"description":"Absolute path to a replacement sample. Omit to read."}
+                },"required":["track_index","device_index","note"],"dependentRequired":{"sample_path":["project_name"]}}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation(operation,
+                request.arguments(), logger, ExternalDeviceTool::padSampleRequest, arranger::drumPadSample)).build();
+    }
+
+    private static BitwigDrumPadSample.Request padSampleRequest(Map<String, Object> args, String operation) {
+        if (!Set.of("track_index", "device_index", "note", "sampler_index", "project_name", "sample_path")
+                .containsAll(args.keySet())) {
+            throw invalid(operation, "Unexpected parameter");
+        }
+        Path path = null;
+        String project = null;
+        if (args.containsKey("sample_path")) {
+            project = validateRequiredString(args, "project_name", operation);
+            try {
+                path = Path.of(validateRequiredString(args, "sample_path", operation));
+            } catch (InvalidPathException e) {
+                throw invalid(operation, "sample_path is not a valid path");
+            }
+        }
+        return new BitwigDrumPadSample.Request(
+            integer(args, "track_index", 0, Integer.MAX_VALUE, operation),
+            integer(args, "device_index", 0, Integer.MAX_VALUE, operation),
+            integer(args, "note", 0, 127, operation),
+            args.containsKey("sampler_index") ? integer(args, "sampler_index", 0, Integer.MAX_VALUE, operation) : 0,
+            project, path);
     }
 
     public static McpServerFeatures.SyncToolSpecification midi(BitwigApiFacade api, StructuredLogger logger) {
@@ -59,11 +109,24 @@ public final class ExternalDeviceTool {
         int device = integer(args, "device_index", 0, Integer.MAX_VALUE, operation);
         String parameter = args.containsKey("parameter") ? validateRequiredString(args, "parameter", operation) : null;
         Double value = args.containsKey("value") ? validateRequiredDouble(args, "value", operation) : null;
-        if (!Set.of("track_index", "device_index", "parameter", "value").containsAll(args.keySet())
+        if (!Set.of("track_index", "device_index", "parameter", "value", "display_values").containsAll(args.keySet())
                 || (value != null && (parameter == null || !Double.isFinite(value) || value < 0 || value > 1))) {
             throw invalid(operation, "Setting a parameter requires its path and a value from 0 to 1");
         }
-        return new PluginRequest(track, device, parameter, value);
+        List<Double> displayValues = new ArrayList<>();
+        if (args.containsKey("display_values")) {
+            if (parameter == null || !(args.get("display_values") instanceof List<?> values) || values.size() > 16) {
+                throw invalid(operation, "display_values requires a parameter path and up to 16 normalized values");
+            }
+            for (Object raw : values) {
+                if (!(raw instanceof Number number) || !Double.isFinite(number.doubleValue())
+                        || number.doubleValue() < 0 || number.doubleValue() > 1) {
+                    throw invalid(operation, "Each display_values item must be between 0 and 1");
+                }
+                displayValues.add(number.doubleValue());
+            }
+        }
+        return new PluginRequest(track, device, parameter, value, List.copyOf(displayValues));
     }
 
     private static MidiRequest midiRequest(Map<String, Object> args, String operation) {
@@ -93,6 +156,6 @@ public final class ExternalDeviceTool {
         return new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, message);
     }
 
-    private record PluginRequest(int track, int device, String parameter, Double value) {}
+    private record PluginRequest(int track, int device, String parameter, Double value, List<Double> displayValues) {}
     private record MidiRequest(String project, int track, int status, int data1, int data2) {}
 }

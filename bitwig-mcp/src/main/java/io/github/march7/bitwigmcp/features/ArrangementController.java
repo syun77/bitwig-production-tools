@@ -1,5 +1,7 @@
 package io.github.march7.bitwigmcp.features;
 
+import io.github.march7.bitwigmcp.bitwig.BitwigDrumPadSample;
+
 import io.github.march7.bitwigmcp.common.data.AutomationClipRequest;
 import io.github.march7.bitwigmcp.common.data.MsegCurveRequest;
 import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
@@ -67,8 +69,12 @@ public class ArrangementController {
         return arrangementReader.groupTracks(indexes);
     }
 
-    public Map<String, Object> pluginParameters(int trackIndex, int deviceIndex, String parameter, Double value) {
-        return arrangementReader.pluginParameters(trackIndex, deviceIndex, parameter, value);
+    public Map<String, Object> drumPadSample(BitwigDrumPadSample.Request request) {
+        return arrangementReader.drumPadSample(request);
+    }
+
+    public Map<String, Object> pluginParameters(int trackIndex, int deviceIndex, String parameter, Double value, List<Double> displayValues) {
+        return arrangementReader.pluginParameters(trackIndex, deviceIndex, parameter, value, displayValues);
     }
 
     public Map<String, Object> changeTrackRouting(TrackRoutingChange request) {

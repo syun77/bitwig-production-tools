@@ -44,6 +44,36 @@ public final class PresetExportTool {
                 logger, PresetExportTool::parse, command -> command.run(exporter, facade))).build();
     }
 
+    public static McpServerFeatures.SyncToolSpecification saveSpecification(BitwigPresetExport exporter,
+            BitwigApiFacade facade, StructuredLogger logger) {
+        String operation = BitwigPresetExport.SAVE_OPERATION;
+        var tool = McpSchema.Tool.builder().name(operation)
+            .description("Save an arranger track's main-chain device as a new .bwpreset with its samples embedded.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "project_name":{"type":"string","minLength":1},
+                  "track_index":{"type":"integer","minimum":0,"description":"Arranger track index"},
+                  "device_index":{"type":"integer","minimum":0,"description":"Main-chain device index"},
+                  "output_path":{"type":"string","minLength":1,"description":"New absolute .bwpreset path"}
+                },"required":["project_name","track_index","device_index","output_path"]}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation(operation,
+                request.arguments(), logger, (args, op) -> {
+                    fields(args, Set.of("project_name", "track_index", "device_index", "output_path"), op);
+                    String project = validateRequiredString(args, "project_name", op);
+                    int track = integer(args.get("track_index"), "track_index", op);
+                    int device = integer(args.get("device_index"), "device_index", op);
+                    Path output = path(args, "output_path", op);
+                    return (Command) (service, api) -> {
+                        if (!api.isAudioEngineActive()) {
+                            throw new BitwigApiException(ErrorCode.ENGINE_NOT_ACTIVE, op, "Enable the project audio engine");
+                        }
+                        return service.saveDevice(project, track, device, output);
+                    };
+                }, command -> command.run(exporter, facade))).build();
+    }
+
     private static Command parse(Map<String, Object> args, String operation) {
         String action = validateRequiredString(args, "action", operation);
         return switch (action) {
@@ -71,26 +101,38 @@ public final class PresetExportTool {
     }
 
     private static Path path(Map<String, Object> args, String field) {
+        return path(args, field, OPERATION);
+    }
+
+    private static Path path(Map<String, Object> args, String field, String operation) {
         try {
-            return Path.of(validateRequiredString(args, field, OPERATION));
+            return Path.of(validateRequiredString(args, field, operation));
         } catch (InvalidPathException e) {
-            throw invalid(field + " is not a valid path");
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, field + " is not a valid path");
         }
     }
 
     private static int integer(Object value, String field) {
+        return integer(value, field, OPERATION);
+    }
+
+    private static int integer(Object value, String field, String operation) {
         if (value instanceof Number number) {
             double n = number.doubleValue();
             if (n == Math.rint(n) && n >= 0 && n <= Integer.MAX_VALUE) {
                 return (int) n;
             }
         }
-        throw invalid(field + " must be a nonnegative integer");
+        throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, field + " must be a nonnegative integer");
     }
 
     private static void fields(Map<String, Object> args, Set<String> allowed) {
+        fields(args, allowed, OPERATION);
+    }
+
+    private static void fields(Map<String, Object> args, Set<String> allowed, String operation) {
         if (!allowed.containsAll(args.keySet())) {
-            throw invalid("Unexpected parameter for this action");
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Unexpected parameter for this action");
         }
     }
 
