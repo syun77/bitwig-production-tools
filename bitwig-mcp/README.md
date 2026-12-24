@@ -121,6 +121,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |
 | `device_preset_save` | アレンジャートラックのメインチェーンにあるデバイスを、サンプルを埋め込んだ新規 `.bwpreset` に保存する。 |
 | `spire_preset_list` | macOS の Spire ライブラリで Factory Sounds と User Library のプリセットを絞り込み、一覧取得する。 |
+| `serum2_preset_list` | macOS の Serum 2 ネイティブプリセットを名前とフォルダで絞り込み、一覧取得する。 |
 | `spire_favorite_sync` | Spire の指定フォルダーのお気に入りを Bitwig の対応する Spire CLAP プリセットの Favorites に追加する。 |
 | `track_send_midi` | 指定トラックの既存経路へライブ MIDI 1.0 チャンネルメッセージを1件送る。 |
 | `device_manage` | バイパス・有効化、削除、並べ替え、MCP から参照するリモートコントロールのページ切り替え、素材読み込み、ファイル指定のプリセット差し替えを行う。 |
@@ -131,6 +132,8 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 #### Spire のプリセット検索
 
 `spire_preset_list` は macOS の Spire の `workspace_dir` 設定を読み、そのフォルダの `workspace.db` を読み取り専用で参照します。名前の部分一致は `name`、階層を含むフォルダ名の部分一致は `folder` に指定します。大文字と小文字は区別せず、条件は併用できます。`library` は `all`（既定）、`factory`、`user` から選びます。
+
+`serum2_preset_list` は macOS の `/Library/Audio/Presets/Xfer Records/Serum 2 Presets/Presets` を読み取り専用で走査します。対象は `.serumpreset` ファイルです。名前は拡張子を除いたファイル名です。`name` と `folder` は大文字と小文字を区別しない部分一致で、併用できます。たとえば `{"folder":"Factory/Lead","limit":20}` で Factory の Lead を検索できます。各結果は `name`、`folder`、`relative_path` を返します。`total` は該当総数、`limit` は既定50・最大100、続きがあれば `next_offset` を次回の `offset` に指定します。
 
 ```json
 {"name":"Lead","folder":"Nhato","library":"user","limit":20}

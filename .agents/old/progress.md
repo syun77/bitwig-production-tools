@@ -591,3 +591,8 @@
 - 実装中：パッド内の Single Sampler の既存素材モデルを差し替える。plugin_parameters の個別指定で VST の非同期フォーマットを待機し、公開された離散値と任意の読み取り専用表示プローブを返す。
 - 拡張のビルド成功、バックアップして導入。稼働中の検証コピーで素材の変更前後・Undo のレンダーと Avenger 表示フォーマットを照合する。
 - 完了：修正版を導入。HardStyle X の MIDI 3 で CLP → BD の素材内容、同一チェーン、発音差、Undo で元の PCM に戻ることを確認。Avenger の DRM Volume、ARP1／DrumSQ パターン、DrumSQ Enabled のフォーマットを MCP で確認。Gradle test／bwextension 成功。
+
+## Serum 2 プリセット一覧
+
+- 完了。Serum 2 標準ライブラリを読み取り専用で検索する `serum2_preset_list` を追加。名前・フォルダの部分一致とページングに対応。
+- Gradle の既存18テストに合格。拡張をインストールし、Bitwig 再起動後の `tools/list` に登録を確認。稼働 MCP で746件を100件×7ページと46件に分けて取得し、実ファイルの相対パスと完全一致。Factory/Lead の54件も照合済み。
