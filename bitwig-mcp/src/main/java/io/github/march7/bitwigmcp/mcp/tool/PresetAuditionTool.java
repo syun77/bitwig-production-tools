@@ -3,6 +3,7 @@ package io.github.march7.bitwigmcp.mcp.tool;
 import io.github.march7.bitwigmcp.bitwig.BitwigPresetAudition;
 import io.github.march7.bitwigmcp.bitwig.BitwigPresetAudition.Item;
 import io.github.march7.bitwigmcp.bitwig.BitwigPresetAudition.Request;
+import io.github.march7.bitwigmcp.bitwig.BitwigPresetAudition.VelocityRecipe;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
@@ -29,7 +30,7 @@ public final class PresetAuditionTool {
     public static McpServerFeatures.SyncToolSpecification specification(BitwigPresetAudition audition, StructuredLogger logger) {
         var tool = McpSchema.Tool.builder().name(OPERATION)
             .description("""
-                Reuse cached or explicitly supplied audition WAVs, then render changed external instrument
+                Reuse cached or explicitly supplied audition WAVs, then render changed native or external instrument
                 .bwpreset files in a single-track scratch project with audition MIDI and an empty device chain.
                 Validate the first pending renders before proceeding, and save WAVs and versioned measurements.
                 Change render_revision when the MIDI, tempo, mix, audio settings or plug-in version changes.
@@ -50,6 +51,15 @@ public final class PresetAuditionTool {
                       "start_beat":{"type":"number","minimum":0},
                       "end_beat":{"type":"number","minimum":0},
                       "note_off_seconds":{"type":"number","minimum":0},
+                      "velocity_comparison":{"type":"object","additionalProperties":false,"properties":{
+                        "midi_note":{"type":"integer","minimum":0,"maximum":127},
+                        "weak_velocity":{"type":"integer","minimum":1,"maximum":127},
+                        "strong_velocity":{"type":"integer","minimum":1,"maximum":127},
+                        "weak_start_seconds":{"type":"number","minimum":0},
+                        "strong_start_seconds":{"type":"number","minimum":0},
+                        "note_duration_seconds":{"type":"number","minimum":0.15,"maximum":10}
+                      },"required":["midi_note","weak_velocity","strong_velocity","weak_start_seconds","strong_start_seconds","note_duration_seconds"],
+                        "description":"Measure an existing isolated weak and strong note of the same pitch and duration. Start times are relative to the exported range."},
                       "existing_wav":{"type":"string","minLength":1,
                         "description":"Existing stereo 24-bit WAV known to match the preset and render recipe. Imported only on the first encounter for this filename."},
                       "legacy_preset_path":{"type":"string","minLength":1,
@@ -94,13 +104,29 @@ public final class PresetAuditionTool {
             if (legacy != null && !Files.isRegularFile(legacy, LinkOption.NOFOLLOW_LINKS)) {
                 throw invalid("legacy_preset_path must point to an existing file");
             }
-            items.add(new Item(preset, start, end, off, wav, legacy));
+            VelocityRecipe comparison = item.containsKey("velocity_comparison")
+                ? velocityRecipe(item.get("velocity_comparison")) : null;
+            items.add(new Item(preset, start, end, off, wav, legacy, comparison));
         }
         return audition.start(new Request(validateRequiredString(args, "project_name", OPERATION),
             validateRequiredString(args, "render_revision", OPERATION), path(args.get("cache_directory"), "cache_directory"),
             integer(args.getOrDefault("pilot_count", 3), "pilot_count", 1, 8),
             integer(args.getOrDefault("sample_rate", 44100), "sample_rate", 8000, 384000),
             number(args.getOrDefault("max_peak_dbfs", -1), "max_peak_dbfs", -60, -0.1), List.copyOf(items)));
+    }
+
+    private static VelocityRecipe velocityRecipe(Object value) {
+        if (!(value instanceof Map<?, ?> pair)) throw invalid("Specify a velocity_comparison object");
+        int note = integer(pair.get("midi_note"), "midi_note", 0, 127);
+        int weak = integer(pair.get("weak_velocity"), "weak_velocity", 1, 127);
+        int strong = integer(pair.get("strong_velocity"), "strong_velocity", 1, 127);
+        double weakStart = number(pair.get("weak_start_seconds"), "weak_start_seconds", 0, 120);
+        double strongStart = number(pair.get("strong_start_seconds"), "strong_start_seconds", 0, 120);
+        double duration = number(pair.get("note_duration_seconds"), "note_duration_seconds", 0.15, 10);
+        if (strong <= weak || strongStart < weakStart + duration + 0.3) {
+            throw invalid("Place the stronger note after the weak note and at least 0.3 seconds after its note-off");
+        }
+        return new VelocityRecipe(note, weak, strong, weakStart, strongStart, duration);
     }
 
     private static Path path(Object value, String field) {

@@ -1,5 +1,7 @@
 package io.github.march7.bitwigmcp.features;
 
+import io.github.march7.bitwigmcp.common.data.RemotePageMapping;
+
 import io.github.march7.bitwigmcp.bitwig.BitwigDrumPadSample;
 
 import io.github.march7.bitwigmcp.common.data.AutomationClipRequest;
@@ -125,8 +127,51 @@ public class ArrangementController {
         return arrangementReader.editArrangerAudio(request);
     }
 
+    public Map<String, Object> insertNestedDevice(String project, int track, int parent, String component,
+            java.util.UUID uuid, boolean atStart) {
+        return arrangementReader.insertNestedDevice(project, track, parent, component, uuid, atStart);
+    }
+
+    public Map<String, Object> nestedDeviceParameters(String project, int track, int parent, String component,
+            int device, Map<String, Double> values) {
+        return arrangementReader.nestedDeviceParameters(project, track, parent, component, device, values);
+    }
+
     public Map<String, Object> deviceChains(int trackIndex) {
         return arrangementReader.deviceChains(trackIndex);
+    }
+
+    public Map<String, Object> listDevicePresetPages(int track, int device) {
+        return arrangementReader.listDevicePresetPages(track, device);
+    }
+
+    public Map<String, Object> editDevicePresetPage(int track, int device, String project, String page,
+            java.util.List<RemotePageMapping> mappings) {
+        return arrangementReader.editDevicePresetPage(track, device, project, page, mappings);
+    }
+
+    public Map<String, Object> createDevicePresetPage(int track, int device, String project, String page,
+            java.util.List<RemotePageMapping> mappings) {
+        return arrangementReader.createDevicePresetPage(track, device, project, page, mappings);
+    }
+
+    public Map<String, Object> fm4Adsr(int track, int device, Integer modulator, Integer operator,
+            Double amount, Map<String, Double> envelopeValues, String projectName) {
+        return arrangementReader.fm4Adsr(track, device, modulator, operator, amount, envelopeValues, projectName);
+    }
+
+    public Map<String, Object> fm4Velocity(int track, int device, Integer modulator, Integer operator,
+            Double amount, String projectName) {
+        return arrangementReader.fm4Velocity(track, device, modulator, operator, amount, projectName);
+    }
+
+    public Map<String, Object> fm4Parameters(int track, int device, Map<String, Double> values, String projectName) {
+        return arrangementReader.fm4Parameters(track, device, values, projectName);
+    }
+
+    public Map<String, Object> fm4Matrix(int track, int device, String source, Integer destination,
+            Float amount, String projectName) {
+        return arrangementReader.fm4Matrix(track, device, source, destination, amount, projectName);
     }
 
     public Map<String, Object> deviceModulators(int trackIndex, int deviceIndex, Integer removeIndex, String projectName) {

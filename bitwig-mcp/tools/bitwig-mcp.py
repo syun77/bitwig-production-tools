@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Discover and call the current local Bitwig MCP tools in a fresh session."""
+
+import argparse
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+
+
+class McpError(Exception):
+    pass
+
+
+class BitwigMcp:
+    def __init__(self, port, timeout):
+        self.url = f"http://127.0.0.1:{port}/mcp"
+        self.timeout = timeout
+        self.headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        self.request_id = 0
+
+    def connect(self):
+        result = self.request("initialize", {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "bitwig-mcp-cli", "version": "1"},
+        })
+        self.headers["MCP-Protocol-Version"] = result["protocolVersion"]
+        self.request("notifications/initialized", {}, notification=True)
+
+    def request(self, method, params, *, notification=False):
+        self.request_id += 1
+        request_id = self.request_id
+        message = {"jsonrpc": "2.0", "method": method, "params": params}
+        if not notification:
+            message["id"] = request_id
+        request = urllib.request.Request(
+            self.url, json.dumps(message).encode(), self.headers, method="POST"
+        )
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            session = response.headers.get("Mcp-Session-Id")
+            if session:
+                self.headers["Mcp-Session-Id"] = session
+            if notification:
+                return None
+            if response.headers.get_content_type() == "text/event-stream":
+                payload = self.read_event(response, request_id)
+            else:
+                payload = json.load(response)
+        if payload.get("id") != request_id:
+            raise McpError("Received an unexpected MCP response")
+        if "error" in payload:
+            raise McpError(payload["error"].get("message", "MCP request failed"))
+        return payload["result"]
+
+    @staticmethod
+    def read_event(response, request_id):
+        data = []
+        for raw_line in response:
+            line = raw_line.decode("utf-8").rstrip("\r\n")
+            if line.startswith("data:"):
+                data.append(line[5:].removeprefix(" "))
+            elif not line and data:
+                payload = json.loads("\n".join(data))
+                if isinstance(payload, dict) and payload.get("id") == request_id:
+                    return payload
+                data.clear()
+        raise McpError("MCP event stream ended before the reply")
+
+    def tools(self):
+        params = {}
+        while True:
+            result = self.request("tools/list", params)
+            yield from result["tools"]
+            cursor = result.get("nextCursor")
+            if not cursor:
+                return
+            params = {"cursor": cursor}
+
+    def close(self):
+        if "Mcp-Session-Id" not in self.headers:
+            return
+        request = urllib.request.Request(self.url, headers=self.headers, method="DELETE")
+        try:
+            with urllib.request.urlopen(request, timeout=min(self.timeout, 2)):
+                pass
+        except (urllib.error.URLError, TimeoutError):
+            pass
+
+
+def connect(port, timeout, wait, required=None):
+    deadline = time.monotonic() + wait
+    while True:
+        client = BitwigMcp(port, timeout)
+        try:
+            client.connect()
+            tools = {entry["name"]: entry for entry in client.tools()}
+            if required is None or required in tools:
+                return client, tools
+            raise McpError(f"{required} is not registered by the running Bitwig extension")
+        except (urllib.error.URLError, TimeoutError, McpError, ValueError, KeyError):
+            client.close()
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(min(0.5, max(0, deadline - time.monotonic())))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=61169)
+    parser.add_argument("--timeout", type=float, default=15)
+    parser.add_argument("--wait", type=float, default=0, help="Seconds to wait for Bitwig or the named tool")
+    actions = parser.add_subparsers(dest="action", required=True)
+    list_parser = actions.add_parser("list", help="List current tool names")
+    list_parser.add_argument("--schema", action="store_true", help="Include full schemas")
+    call_parser = actions.add_parser("call", help="Call a tool from the current tool list")
+    call_parser.add_argument("tool")
+    call_parser.add_argument("arguments", help="JSON object of arguments, or - for stdin")
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535 or not args.timeout > 0 or not args.wait >= 0:
+        parser.error("Specify a valid port, positive timeout, and nonnegative wait")
+    client = None
+    try:
+        if args.action == "call":
+            arguments = json.load(sys.stdin) if args.arguments == "-" else json.loads(args.arguments)
+            if not isinstance(arguments, dict):
+                raise McpError("Tool arguments must be a JSON object")
+        client, tools = connect(args.port, args.timeout, args.wait, getattr(args, "tool", None))
+        if args.action == "list":
+            result = list(tools.values()) if args.schema else sorted(tools)
+        else:
+            result = client.request("tools/call", {"name": args.tool, "arguments": arguments})
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return int(args.action == "call" and result.get("isError", False))
+    except (urllib.error.URLError, TimeoutError, McpError, ValueError, KeyError) as failure:
+        print(str(failure), file=sys.stderr)
+        return 1
+    finally:
+        if client is not None:
+            client.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

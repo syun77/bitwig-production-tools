@@ -1,5 +1,7 @@
 # Bitwig MCP の作業ルール
 
+FM-4 の挿入・音色設計・FX・試聴と保存の確認は [Bitwig MCP で FM-4 の音色を作る](bitwig-mcp-fm4.md) を参照する。
+
 Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bitwig MCP で Spire を操作する](bitwig-mcp-spire.md) を参照する。
 
 ボーカルを採譜して Bitwig に配置する作業は、[ボーカルトラックの MIDI 化](vocal-to-midi.md) の手順に従う。

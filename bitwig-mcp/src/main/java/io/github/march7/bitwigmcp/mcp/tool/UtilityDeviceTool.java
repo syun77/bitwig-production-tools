@@ -10,6 +10,11 @@ import io.github.march7.bitwigmcp.mcp.McpJson;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 
+import io.github.march7.bitwigmcp.common.data.RemotePageMapping;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -19,6 +24,8 @@ import static io.github.march7.bitwigmcp.common.validation.ParameterValidator.va
 
 public final class UtilityDeviceTool {
     private static final Map<String, UUID> MODULATORS = Map.of(
+        "adsr", UUID.fromString("fad02a39-b88e-48da-9c54-8413ae396264"),
+        "expressions", UUID.fromString("dcacb71b-0f1a-4493-8916-bd460eee71d5"),
         "lfo", UUID.fromString("ad947004-f1d3-40a1-bd15-3ec721ee7c65"),
         "segments", UUID.fromString("f892ec59-fe4f-4e32-8951-ee1fa3e941ad"));
 
@@ -30,7 +37,7 @@ public final class UtilityDeviceTool {
               "track_index":{"type":"integer","minimum":0},
               "device_index":{"type":"integer","minimum":0},
               "project_name":{"type":"string","minLength":1},
-              "modulator":{"type":"string","description":"lfo, segments, or a Bitwig modulator UUID"}
+              "modulator":{"type":"string","description":"lfo, segments, expressions, adsr, or a Bitwig modulator UUID"}
             },"required":["action","track_index","device_index"]}
             """, args -> {
                 int track = index(args, "track_index", operation);
@@ -50,7 +57,7 @@ public final class UtilityDeviceTool {
                             try {
                                 id = UUID.fromString(modulator);
                             } catch (IllegalArgumentException error) {
-                                throw invalid(operation, "modulator must be lfo, segments, or a Bitwig modulator UUID");
+                                throw invalid(operation, "modulator must be lfo, segments, expressions, adsr, or a Bitwig modulator UUID");
                             }
                             if (!id.toString().equalsIgnoreCase(modulator)) {
                                 throw invalid(operation, "Use a complete Bitwig modulator UUID");
@@ -88,6 +95,333 @@ public final class UtilityDeviceTool {
                     }
                     default -> throw invalid(operation, "Unknown action");
                 };
+            }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification nestedInsert(ArrangementController arranger,
+            StructuredLogger logger) {
+        String operation = "device_nested_insert";
+        return tool(operation, "Insert a native device by UUID into an explicitly named single device chain and verify the result.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "project_name":{"type":"string","minLength":1},
+              "track_index":{"type":"integer","minimum":0},
+              "parent_device_index":{"type":"integer","minimum":0},
+              "component":{"type":"string","minLength":1,"description":"Chain component from device_chain_list"},
+              "device_uuid":{"type":"string","format":"uuid"},
+              "position":{"type":"string","enum":["start","end"]}
+            },"required":["project_name","track_index","parent_device_index","component","device_uuid","position"]}
+            """, args -> {
+                UUID uuid;
+                try {
+                    uuid = UUID.fromString(validateRequiredString(args, "device_uuid", operation));
+                } catch (IllegalArgumentException e) {
+                    throw invalid(operation, "device_uuid must be a UUID");
+                }
+                String position = validateRequiredString(args, "position", operation);
+                if (!Set.of("start", "end").contains(position)) throw invalid(operation, "Choose start or end");
+                return arranger.insertNestedDevice(validateRequiredString(args, "project_name", operation),
+                    index(args, "track_index", operation), index(args, "parent_device_index", operation),
+                    validateRequiredString(args, "component", operation), uuid, position.equals("start"));
+            }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification nestedParameters(ArrangementController arranger,
+            StructuredLogger logger) {
+        String operation = "device_nested_parameters";
+        return tool(operation, "List or set the stored base parameters of a native device in an explicitly named single chain.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "action":{"type":"string","enum":["list","set"]},
+              "project_name":{"type":"string","minLength":1},
+              "track_index":{"type":"integer","minimum":0},
+              "parent_device_index":{"type":"integer","minimum":0},
+              "component":{"type":"string","minLength":1},
+              "device_index":{"type":"integer","minimum":0,"description":"Index within the nested chain"},
+              "values":{"type":"object","minProperties":1,"maxProperties":64,"additionalProperties":{"type":"number"}}
+            },"required":["action","track_index","parent_device_index","component","device_index"],
+            "if":{"properties":{"action":{"const":"set"}}},"then":{"required":["project_name","values"]},
+            "else":{"not":{"anyOf":[{"required":["project_name"]},{"required":["values"]}]}}}
+            """, args -> {
+                String action = validateRequiredString(args, "action", operation);
+                boolean set = action.equals("set");
+                if (!set && !action.equals("list")) throw invalid(operation, "Choose list or set");
+                String project = set ? validateRequiredString(args, "project_name", operation) : null;
+                Map<String, Double> values = new LinkedHashMap<>();
+                if (set) {
+                    if (!(args.get("values") instanceof Map<?, ?> entries) || entries.isEmpty() || entries.size() > 64) {
+                        throw invalid(operation, "Supply 1–64 parameter values");
+                    }
+                    for (var entry : entries.entrySet()) {
+                        if (!(entry.getKey() instanceof String path) || !(entry.getValue() instanceof Number value)
+                                || !Double.isFinite(value.doubleValue())) {
+                            throw invalid(operation, "Every parameter path must have a finite numeric value");
+                        }
+                        values.put(path, value.doubleValue());
+                    }
+                }
+                return arranger.nestedDeviceParameters(project, index(args, "track_index", operation),
+                    index(args, "parent_device_index", operation), validateRequiredString(args, "component", operation),
+                    index(args, "device_index", operation), values);
+            }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification devicePresetPages(ArrangementController arranger,
+            StructuredLogger logger) {
+        String operation = "device_preset_page_list";
+        return tool(operation, "List preset and factory remote-control pages, slots, and resolved parameter targets.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "track_index":{"type":"integer","minimum":0},
+              "device_index":{"type":"integer","minimum":0}
+            },"required":["track_index","device_index"]}
+            """, args -> {
+                fields(args, operation, "track_index", "device_index");
+                return arranger.listDevicePresetPages(index(args, "track_index", operation),
+                    index(args, "device_index", operation));
+            }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification devicePresetPage(ArrangementController arranger,
+            StructuredLogger logger, boolean edit) {
+        String operation = edit ? "device_preset_page_edit" : "device_preset_page_create";
+        String description = edit
+            ? "Replace or fill only the specified slots on an existing preset-saved remote control page."
+            : "Create a named, preset-saved remote control page with mappings to a native device or its native descendants.";
+        return tool(operation, description, """
+            {"type":"object","additionalProperties":false,"properties":{
+              "track_index":{"type":"integer","minimum":0},
+              "device_index":{"type":"integer","minimum":0},
+              "project_name":{"type":"string","minLength":1},
+              "page_name":{"type":"string","minLength":1,"maxLength":64},
+              "mappings":{"type":"array","minItems":1,"maxItems":8,"items":{
+                "type":"object","additionalProperties":false,"properties":{
+                  "slot":{"type":"integer","minimum":0,"maximum":7},
+                  "label":{"type":"string","minLength":1,"maxLength":32},
+                  "parameter":{"type":"string","minLength":1},
+                  "target_device_uuid":{"type":"string","description":"Optional UUID of a unique native descendant"}
+                },"required":["slot","label","parameter"]
+              }}
+            },"required":["track_index","device_index","project_name","page_name","mappings"]}
+            """, args -> {
+                if (!(args.get("mappings") instanceof List<?> rows) || rows.isEmpty() || rows.size() > 8) {
+                    throw invalid(operation, "Supply one to eight mappings");
+                }
+                List<RemotePageMapping> mappings = new ArrayList<>();
+                var used = new java.util.HashSet<Integer>();
+                for (Object row : rows) {
+                    if (!(row instanceof Map<?, ?> fields) || !(fields.get("slot") instanceof Number slot)
+                            || !(fields.get("label") instanceof String label) || label.isBlank() || label.length() > 32
+                            || !(fields.get("parameter") instanceof String parameter) || parameter.isBlank()) {
+                        throw invalid(operation, "Invalid remote-control mapping");
+                    }
+                    int i = slot.intValue();
+                    if (slot.doubleValue() != i || i < 0 || i > 7 || !used.add(i)) {
+                        throw invalid(operation, "Remote-control slots must be unique integers from 0 to 7");
+                    }
+                    UUID uuid = null;
+                    if (fields.containsKey("target_device_uuid")) {
+                        try {
+                            uuid = UUID.fromString(String.valueOf(fields.get("target_device_uuid")));
+                        } catch (IllegalArgumentException e) {
+                            throw invalid(operation, "Invalid target_device_uuid");
+                        }
+                    }
+                    mappings.add(new RemotePageMapping(i, label, parameter, uuid));
+                }
+                int track = index(args, "track_index", operation);
+                int device = index(args, "device_index", operation);
+                String project = validateRequiredString(args, "project_name", operation);
+                String page = validateRequiredString(args, "page_name", operation);
+                if (page.length() > 64) throw invalid(operation, "page_name must be at most 64 characters");
+                return edit ? arranger.editDevicePresetPage(track, device, project, page, mappings)
+                    : arranger.createDevicePresetPage(track, device, project, page, mappings);
+            }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification deviceInsert(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        String operation = "device_insert";
+        return tool(operation, "Insert a device by its exact ID at the start or end of the selected chain and verify the arranger result.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "track_index":{"type":"integer","minimum":0,"description":"Arranger index of the selected track"},
+              "project_name":{"type":"string","minLength":1},
+              "format":{"type":"string","enum":["bitwig","vst3","clap","vst2"]},
+              "id":{"type":["string","integer"],"description":"Native UUID, 32-digit VST3 hex ID, CLAP ID, or signed VST2 integer"},
+              "expected_name":{"type":"string","minLength":1,"description":"Expected device name from device_chain_list"},
+              "position":{"type":"string","enum":["start","end"]}
+            },"required":["track_index","project_name","format","id","expected_name","position"]}
+            """, args -> {
+                String format = validateRequiredString(args, "format", operation);
+                String position = validateRequiredString(args, "position", operation);
+                if (!Set.of("start", "end").contains(position)) throw invalid(operation, "Choose start or end");
+                Object rawId = args.get("id");
+                String id = rawId == null ? "" : rawId.toString();
+                boolean valid = switch (format) {
+                    case "bitwig" -> id.matches("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+                    case "vst3" -> id.matches("(?i)[0-9a-f]{32}");
+                    case "clap" -> id.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,254}");
+                    case "vst2" -> id.matches("-?[0-9]{1,10}") && Long.parseLong(id) >= Integer.MIN_VALUE
+                        && Long.parseLong(id) <= Integer.MAX_VALUE;
+                    default -> false;
+                };
+                if (!valid) throw invalid(operation, "The ID does not match the chosen device format");
+                return api.insertAtCursor(validateRequiredString(args, "project_name", operation),
+                    index(args, "track_index", operation), format, id,
+                    validateRequiredString(args, "expected_name", operation), position.equals("start"), false,
+                    arranger::deviceChains, operation);
+            }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification fm4Insert(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        String operation = "fm4_insert";
+        return tool(operation, "Insert native FM-4 at the start of the selected empty instrument track and verify its arranger chain.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "track_index":{"type":"integer","minimum":0,"description":"Arranger index of the selected empty instrument track"},
+              "project_name":{"type":"string","minLength":1}
+            },"required":["track_index","project_name"]}
+            """, args -> api.insertFm4AtCursorStart(validateRequiredString(args, "project_name", operation),
+                index(args, "track_index", operation), arranger::deviceChains, operation), logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification fm4Modulation(ArrangementController arranger,
+            StructuredLogger logger, boolean adsr) {
+        String operation = adsr ? "fm4_adsr" : "fm4_velocity";
+        String source = adsr ? "ADSR" : "Expressions Velocity";
+        String schema = """
+            {"type":"object","additionalProperties":false,"properties":{
+              "action":{"type":"string","enum":[%s]},
+              "track_index":{"type":"integer","minimum":0},
+              "device_index":{"type":"integer","minimum":0},
+              "modulator_index":{"type":"integer","minimum":0,"description":"Specify the instance when several are present"},
+              "operator":{"type":"integer","minimum":1,"maximum":4},
+              "amount":{"type":"number","minimum":-1,"maximum":1,"description":"Signed modulation depth. Zero removes the route."},
+              "project_name":{"type":"string","minLength":1}%s
+            },"required":["action","track_index","device_index"]}
+            """.formatted(adsr ? "\"list\",\"set\",\"configure\"" : "\"list\",\"set\"",
+                adsr ? ",\"values\":{\"type\":\"object\",\"minProperties\":1,\"maxProperties\":5,\"additionalProperties\":{\"type\":\"number\"}}" : "");
+        return tool(operation, "List " + source + " routes, or set or remove a route to FM-4 operator Mod."
+                + (adsr ? " Configure ADSR using the native values reported by list." : ""), schema, args -> {
+            int track = index(args, "track_index", operation);
+            int device = index(args, "device_index", operation);
+            Integer modulator = args.containsKey("modulator_index") ? index(args, "modulator_index", operation) : null;
+            int baseFields = modulator == null ? 3 : 4;
+            return switch (validateRequiredString(args, "action", operation)) {
+                case "list" -> {
+                    if (args.size() != baseFields) throw invalid(operation, "list accepts only device and optional modulator indices");
+                    yield adsr ? arranger.fm4Adsr(track, device, modulator, null, null, Map.of(), null)
+                        : arranger.fm4Velocity(track, device, modulator, null, null, null);
+                }
+                case "set" -> {
+                    int operator = index(args, "operator", operation);
+                    if (args.size() != baseFields + 3 || operator < 1 || operator > 4
+                            || !(args.get("amount") instanceof Number amount)
+                            || !Double.isFinite(amount.doubleValue()) || Math.abs(amount.doubleValue()) > 1) {
+                        throw invalid(operation, "Supply operator 1–4 and a finite amount from -1 to 1");
+                    }
+                    String project = validateRequiredString(args, "project_name", operation);
+                    yield adsr ? arranger.fm4Adsr(track, device, modulator, operator, amount.doubleValue(), Map.of(), project)
+                        : arranger.fm4Velocity(track, device, modulator, operator, amount.doubleValue(), project);
+                }
+                case "configure" -> {
+                    if (!adsr || args.size() != baseFields + 2 || !(args.get("values") instanceof Map<?, ?> entries)
+                            || entries.isEmpty() || entries.size() > 5) {
+                        throw invalid(operation, "Supply one to five ADSR values");
+                    }
+                    Map<String, Double> values = new LinkedHashMap<>();
+                    for (var entry : entries.entrySet()) {
+                        if (!(entry.getKey() instanceof String key) || !(entry.getValue() instanceof Number value)
+                                || !Double.isFinite(value.doubleValue())) {
+                            throw invalid(operation, "Every envelope parameter must have a finite numeric value");
+                        }
+                        values.put(key, value.doubleValue());
+                    }
+                    yield arranger.fm4Adsr(track, device, modulator, null, null, values,
+                        validateRequiredString(args, "project_name", operation));
+                }
+                default -> throw invalid(operation, "Unknown action");
+            };
+        }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification fm4Parameters(ArrangementController arranger, StructuredLogger logger) {
+        String operation = "fm4_parameters";
+        return tool(operation, "List FM-4 base parameters or set several by path in one undoable edit. Values use native units.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "action":{"type":"string","enum":["list","set"]},
+              "track_index":{"type":"integer","minimum":0},
+              "device_index":{"type":"integer","minimum":0},
+              "values":{"type":"object","minProperties":1,"maxProperties":64,"additionalProperties":{"type":"number"},
+                "description":"Map of parameter paths to values in the native units returned by list"},
+              "project_name":{"type":"string","minLength":1}
+            },"required":["action","track_index","device_index"]}
+            """, args -> {
+                int track = index(args, "track_index", operation);
+                int device = index(args, "device_index", operation);
+                return switch (validateRequiredString(args, "action", operation)) {
+                    case "list" -> {
+                        fields(args, operation, "action", "track_index", "device_index");
+                        yield arranger.fm4Parameters(track, device, Map.of(), null);
+                    }
+                    case "set" -> {
+                        fields(args, operation, "action", "track_index", "device_index", "values", "project_name");
+                        if (!(args.get("values") instanceof Map<?, ?> entries) || entries.isEmpty() || entries.size() > 64) {
+                            throw invalid(operation, "Supply 1–64 parameter values");
+                        }
+                        Map<String, Double> values = new LinkedHashMap<>();
+                        for (var entry : entries.entrySet()) {
+                            if (!(entry.getKey() instanceof String path) || !(entry.getValue() instanceof Number value)
+                                    || !Double.isFinite(value.doubleValue())) {
+                                throw invalid(operation, "Every parameter path must have a finite numeric value");
+                            }
+                            values.put(path, value.doubleValue());
+                        }
+                        yield arranger.fm4Parameters(track, device, values,
+                            validateRequiredString(args, "project_name", operation));
+                    }
+                    default -> throw invalid(operation, "Unknown action");
+                };
+            }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification fm4Matrix(ArrangementController arranger, StructuredLogger logger) {
+        String operation = "fm4_matrix";
+        return tool(operation, "Read FM-4 matrix amounts or set one source-to-destination cell on an arranger track.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "action":{"type":"string","enum":["list","get","set"]},
+              "track_index":{"type":"integer","minimum":0},
+              "device_index":{"type":"integer","minimum":0},
+              "source":{"type":"string","enum":["OP1","OP2","OP3","OP4","noise"]},
+              "destination":{"type":"integer","minimum":1,"maximum":4,"description":"Destination operator number"},
+              "amount":{"type":"number","minimum":0,"maximum":1,"description":"Normalized matrix amount"},
+              "project_name":{"type":"string","minLength":1}
+            },"required":["action","track_index","device_index"]}
+            """, args -> {
+                int track = index(args, "track_index", operation);
+                int device = index(args, "device_index", operation);
+                String action = validateRequiredString(args, "action", operation);
+                if (action.equals("list")) {
+                    fields(args, operation, "action", "track_index", "device_index");
+                    return arranger.fm4Matrix(track, device, null, null, null, null);
+                }
+                switch (action) {
+                    case "get" -> fields(args, operation, "action", "track_index", "device_index", "source", "destination");
+                    case "set" -> fields(args, operation, "action", "track_index", "device_index", "source", "destination",
+                        "amount", "project_name");
+                    default -> throw invalid(operation, "Unknown action");
+                }
+                String source = validateRequiredString(args, "source", operation);
+                int destination = index(args, "destination", operation);
+                if (!Set.of("OP1", "OP2", "OP3", "OP4", "noise").contains(source) || destination < 1 || destination > 4) {
+                    throw invalid(operation, "Choose a valid source and destination operator 1–4");
+                }
+                if (action.equals("get")) {
+                    return arranger.fm4Matrix(track, device, source, destination, null, null);
+                }
+                if (!(args.get("amount") instanceof Number amount)
+                        || !Double.isFinite(amount.doubleValue()) || amount.doubleValue() < 0 || amount.doubleValue() > 1) {
+                    throw invalid(operation, "amount must be a normalized number from 0 to 1");
+                }
+                return arranger.fm4Matrix(track, device, source, destination, amount.floatValue(),
+                    validateRequiredString(args, "project_name", operation));
             }, logger);
     }
 

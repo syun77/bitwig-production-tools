@@ -16,16 +16,16 @@ import java.nio.file.InvalidPathException;
 
 public final class ProjectLifecycleTool {
     public static final String OPERATION = "project_manage";
-    private static final Set<String> ACTIONS = Set.of("new", "open_dialog", "next", "previous", "save_as_dialog", "open", "save_as");
+    private static final Set<String> ACTIONS = Set.of("new", "open_dialog", "next", "previous", "activate_engine", "save_as_dialog", "open", "save_as");
     private record Request(String project, String action, Path path) {}
 
     public static McpServerFeatures.SyncToolSpecification specification(BitwigApiFacade api, ArrangementController arranger, StructuredLogger logger) {
         var tool = McpSchema.Tool.builder().name(OPERATION)
-            .description("Create a Bitwig project, switch between open projects, open or save to a project file, or request a native dialog.")
+            .description("Create a Bitwig project, switch between open projects, activate the audio engine with readback, open or save to a project file, or request a native dialog.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "project_name":{"type":"string","description":"Current active project name"},
-                  "action":{"type":"string","enum":["new","open_dialog","next","previous","save_as_dialog","open","save_as"]},
+                  "action":{"type":"string","enum":["new","open_dialog","next","previous","activate_engine","save_as_dialog","open","save_as"]},
                   "path":{"type":"string","description":"Absolute .bwproject path for open or save_as"}
                 },"required":["project_name","action"]}
                 """).build();

@@ -1,5 +1,7 @@
 package io.github.march7.bitwigmcp.bitwig;
 
+import io.github.march7.bitwigmcp.common.data.RemotePageMapping;
+
 import io.github.march7.bitwigmcp.common.data.AutomationClipRequest;
 import io.github.march7.bitwigmcp.common.data.MsegCurveRequest;
 import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
@@ -124,8 +126,53 @@ public class BitwigArrangementReader {
 
     private static final String MIDI_IMPORT_OPERATION = "arrangement_import_midi_notes";
 
+    public synchronized Map<String, Object> insertNestedDevice(String project, int track, int parent, String component,
+            java.util.UUID uuid, boolean atStart) {
+        return BitwigNestedDevices.insert(this, project, track, parent, component, uuid, atStart);
+    }
+
+    public Map<String, Object> nestedDeviceParameters(String project, int track, int parent, String component,
+            int device, Map<String, Double> values) {
+        return BitwigNestedDevices.parameters(this, project, track, parent, component, device, values);
+    }
+
     public Map<String, Object> deviceChains(int trackIndex) {
         return BitwigNestedChains.read(this, trackIndex);
+    }
+
+    public Map<String, Object> listDevicePresetPages(int track, int device) {
+        return BitwigDevicePresetPage.list(this, track, device);
+    }
+
+    public Map<String, Object> editDevicePresetPage(int track, int device, String project, String page,
+            List<RemotePageMapping> mappings) {
+        return BitwigDevicePresetPage.edit(this, track, device, project, page, mappings);
+    }
+
+    public Map<String, Object> createDevicePresetPage(int track, int device, String project, String page,
+            List<RemotePageMapping> mappings) {
+        return BitwigDevicePresetPage.create(this, track, device, project, page, mappings);
+    }
+
+    public Map<String, Object> fm4Adsr(int track, int device, Integer modulator, Integer operator,
+            Double amount, Map<String, Double> envelopeValues, String projectName) {
+        return BitwigFm4Modulation.execute(this, BitwigFm4Modulation.Source.ADSR, track, device, modulator, operator,
+            amount, envelopeValues, projectName);
+    }
+
+    public Map<String, Object> fm4Velocity(int track, int device, Integer modulator, Integer operator,
+            Double amount, String projectName) {
+        return BitwigFm4Modulation.execute(this, BitwigFm4Modulation.Source.VELOCITY, track, device, modulator, operator,
+            amount, Map.of(), projectName);
+    }
+
+    public Map<String, Object> fm4Parameters(int track, int device, Map<String, Double> values, String projectName) {
+        return BitwigFm4.parameters(this, track, device, values, projectName);
+    }
+
+    public Map<String, Object> fm4Matrix(int track, int device, String source, Integer destination,
+            Float amount, String projectName) {
+        return BitwigFm4.matrix(this, track, device, source, destination, amount, projectName);
     }
 
     public Map<String, Object> deviceModulators(int trackIndex, int deviceIndex, Integer removeIndex, String projectName) {

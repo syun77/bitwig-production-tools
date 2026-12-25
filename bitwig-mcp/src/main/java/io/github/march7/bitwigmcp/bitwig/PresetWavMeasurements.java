@@ -68,6 +68,78 @@ record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, double d
         }
     }
 
+    record VelocityComparison(VelocityNote weak, VelocityNote strong, Double attackPartialDeltaDb) {}
+    record VelocityNote(int velocity, double attackRmsDbfs, double tailRmsDbfs, double tailDropDb,
+                        Double attackPartialsToFundamentalDb, Double tailPartialsToFundamentalDb) {}
+    private record Window(double rmsDbfs, Double partialsToFundamentalDb) {}
+
+    static VelocityComparison compare(Path path, BitwigPresetAudition.VelocityRecipe recipe) throws IOException {
+        try (var file = new RandomAccessFile(path.toFile(), "r")) {
+            Wave wave = Wave.read(file);
+            double hz = 440 * Math.pow(2, (recipe.midiNote() - 69) / 12.0);
+            VelocityNote weak = measureNote(file, wave, recipe.weakVelocity(), recipe.weakStartSeconds(),
+                recipe.noteDurationSeconds(), hz);
+            VelocityNote strong = measureNote(file, wave, recipe.strongVelocity(), recipe.strongStartSeconds(),
+                recipe.noteDurationSeconds(), hz);
+            Double weakRatio = weak.attackPartialsToFundamentalDb();
+            Double strongRatio = strong.attackPartialsToFundamentalDb();
+            Double delta = weakRatio == null || strongRatio == null ? null : strongRatio - weakRatio;
+            return new VelocityComparison(weak, strong, delta);
+        }
+    }
+
+    private static VelocityNote measureNote(RandomAccessFile file, Wave wave, int velocity, double onset,
+            double duration, double hz) throws IOException {
+        Window attack = window(file, wave, onset + .015, onset + Math.min(.19, duration - .01), hz);
+        if (attack.rmsDbfs() < -70) throw new IOException("Velocity comparison attack is silent");
+        Window tail = window(file, wave, onset + duration + .05, onset + duration + .29, hz);
+        return new VelocityNote(velocity, attack.rmsDbfs(), tail.rmsDbfs(), attack.rmsDbfs() - tail.rmsDbfs(),
+            attack.partialsToFundamentalDb(), tail.partialsToFundamentalDb());
+    }
+
+    private static Window window(RandomAccessFile file, Wave wave, double start, double end, double hz)
+            throws IOException {
+        long from = Math.round(start * wave.rate);
+        long to = Math.round(end * wave.rate);
+        if (to > wave.frames || to <= from) throw new IOException("Velocity comparison window is outside the WAV");
+        int count = (int) (to - from);
+        int stride = 2 * wave.sampleBytes;
+        byte[] data = new byte[count * stride];
+        file.seek(wave.offset + from * stride);
+        file.readFully(data);
+        double sum = 0;
+        double weightSum = 0;
+        double weightedEnergy = 0;
+        double best = 0;
+        for (int cents = -18; cents <= 18; cents += 6) {
+            double step = 2 * Math.PI * hz * Math.pow(2, cents / 1200.0) / wave.rate;
+            double leftRe = 0, leftIm = 0, rightRe = 0, rightIm = 0;
+            for (int i = 0; i < count; i++) {
+                double weight = .5 - .5 * Math.cos(2 * Math.PI * i / (count - 1));
+                double left = pcm(data, i * stride, wave.sampleBytes);
+                double right = pcm(data, i * stride + wave.sampleBytes, wave.sampleBytes);
+                if (cents == -18) {
+                    double energy = (left * left + right * right) / 2;
+                    sum += energy;
+                    weightedEnergy += energy * weight;
+                    weightSum += weight;
+                }
+                double re = weight * Math.cos(step * i);
+                double im = weight * Math.sin(step * i);
+                leftRe += left * re;
+                leftIm += left * im;
+                rightRe += right * re;
+                rightIm += right * im;
+            }
+            best = Math.max(best, leftRe * leftRe + leftIm * leftIm + rightRe * rightRe + rightIm * rightIm);
+        }
+        double total = weightedEnergy / weightSum;
+        double fundamental = Math.min(total, best / (weightSum * weightSum));
+        Double ratio = total < 1e-12 || fundamental < total * 1e-5 ? null
+            : 10 * Math.log10(Math.max(1e-12, (total - fundamental) / fundamental));
+        return new Window(db(Math.sqrt(sum / count)), ratio);
+    }
+
     private static double pcm(byte[] data, int start, int bytes) {
         int value = data[start + bytes - 1];
         for (int index = bytes - 2; index >= 0; index--) {

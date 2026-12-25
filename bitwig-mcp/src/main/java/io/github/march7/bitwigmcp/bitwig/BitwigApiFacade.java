@@ -85,6 +85,9 @@ public class BitwigApiFacade {
     private final Application application;
     private final Logger logger;
     private final CursorDevice cursorDevice;
+    private final InsertionPoint cursorChainStart;
+    private final InsertionPoint cursorChainEnd;
+    private static final UUID FM4_ID = UUID.fromString("7a0a94df-3aa4-4bb5-8e24-2511999871ad");
     private final RemoteControlsPage deviceParameterBank;
     private final TrackBank trackBank;
     private final SceneBankFacade sceneBankFacade;
@@ -163,6 +166,11 @@ public class BitwigApiFacade {
         // Initialize device control - use CursorTrack.createCursorDevice() instead of deprecated host.createCursorDevice()
         this.cursorTrack = host.createCursorTrack(0, 0);
         this.cursorDevice = cursorTrack.createCursorDevice();
+        CursorDevice insertionCursor = cursorTrack.createCursorDevice("bitwig-mcp-insertion-device",
+            "Bitwig MCP Insertion Device", 0, CursorDeviceFollowMode.FOLLOW_SELECTION);
+        var insertionChain = insertionCursor.deviceChain();
+        this.cursorChainStart = insertionChain.startOfDeviceChainInsertionPoint();
+        this.cursorChainEnd = insertionChain.endOfDeviceChainInsertionPoint();
         this.deviceParameterBank = cursorDevice.createCursorRemoteControlsPage(Constants.DEVICE_PARAMETER_COUNT);
         this.targetedClipCursorTrack = host.createCursorTrack(
             "bitwig-mcp-target-clip-track",
@@ -3777,6 +3785,9 @@ public class BitwigApiFacade {
 
     public Map<String, Object> manageProject(String expectedProjectName, String command) {
         String operation = "project_manage";
+        if (command.equals("activate_engine")) {
+            return activateProjectEngine(expectedProjectName, operation);
+        }
         return onActiveProject(expectedProjectName, operation, name -> {
             switch (command) {
                 case "next" -> application.nextProject();
@@ -3788,6 +3799,31 @@ public class BitwigApiFacade {
             }
             return Map.of("previous_project_name", name, "requested", true, "action", command);
         });
+    }
+
+    private Map<String, Object> activateProjectEngine(String project, String operation) {
+        boolean activationRequested = onActiveProject(project, operation, name -> {
+            if (application.hasActiveEngine().get()) return false;
+            application.activateEngine();
+            return true;
+        });
+
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        do {
+            if (onActiveProject(project, operation, name -> application.hasActiveEngine().get())) {
+                return Map.of("action", "activate_engine", "project_name", project,
+                    "audio_engine_active", true, "activation_requested", activationRequested);
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new BitwigApiException(ErrorCode.OPERATION_FAILED, operation,
+                    "Interrupted while verifying the audio engine");
+            }
+        } while (System.nanoTime() < deadline);
+        throw new BitwigApiException(ErrorCode.BITWIG_TIMEOUT, operation,
+            "The audio engine did not become active. Check project_snapshot before retrying.");
     }
 
     private void invokeProjectUiAction(String operation, String... identifiers) {
@@ -4018,6 +4054,63 @@ public class BitwigApiFacade {
             device.modulatorInsertionPoint().insertBitwigDevice(id);
             return Map.of("track_index", trackIndex, "device_index", deviceIndex, "requested", true);
         });
+    }
+
+    public Map<String, Object> insertFm4AtCursorStart(String project, int trackIndex,
+            java.util.function.IntFunction<Map<String, Object>> readChains, String operation) {
+        return insertAtCursor(project, trackIndex, "bitwig", FM4_ID.toString(), "FM-4", true, true, readChains, operation);
+    }
+
+    public synchronized Map<String, Object> insertAtCursor(String project, int trackIndex, String format, String id,
+            String expectedName, boolean atStart, boolean requireEmpty,
+            java.util.function.IntFunction<Map<String, Object>> readChains, String operation) {
+        onActiveProject(project, operation, name -> name);
+        Map<String, Object> before = readChains.apply(trackIndex);
+        if (!(before.get("devices") instanceof List<?> devices) || Boolean.TRUE.equals(before.get("truncated"))) {
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "The target chain could not be read in full");
+        }
+        if (requireEmpty && !devices.isEmpty()) {
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Select an empty instrument track");
+        }
+        int index = atStart ? 0 : devices.size();
+        onActiveProject(project, operation, name -> {
+            if (!cursorTrack.exists().get() || cursorTrack.isGroup().get()
+                    || (requireEmpty && !"Instrument".equalsIgnoreCase(cursorTrack.trackType().get()))
+                    || cursorTrack.position().get() != trackIndex
+                    || !cursorTrack.name().get().equals(before.get("track_name"))) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                    "The selected track must match track_index and support this insertion");
+            }
+            InsertionPoint point = atStart ? cursorChainStart : cursorChainEnd;
+            switch (format) {
+                case "bitwig" -> point.insertBitwigDevice(UUID.fromString(id));
+                case "vst3" -> point.insertVST3Device(id);
+                case "clap" -> point.insertCLAPDevice(id);
+                case "vst2" -> point.insertVST2Device(Integer.parseInt(id));
+                default -> throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Unknown device format");
+            }
+            return name;
+        });
+
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        do {
+            Map<String, Object> chain = readChains.apply(trackIndex);
+            if (chain.get("devices") instanceof List<?> ordered && ordered.size() == devices.size() + 1
+                    && ordered.get(index) instanceof Map<?, ?> device
+                    && device.get("name") instanceof String name && expectedName.equalsIgnoreCase(name)) {
+                onActiveProject(project, operation, current -> current);
+                return Map.of("track_index", trackIndex, "device_index", index, "device_name", name,
+                    "verified", true, "chain", chain);
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new BitwigApiException(ErrorCode.OPERATION_FAILED, operation, "Interrupted while verifying the device");
+            }
+        } while (System.nanoTime() < deadline);
+        throw new BitwigApiException(ErrorCode.BITWIG_TIMEOUT, operation,
+            "The expected device was not confirmed in the target chain. Inspect device_chain_list before retrying.");
     }
 
     public Map<String, Object> insertUtility(String project, int trackIndex, String utility, String operation) {

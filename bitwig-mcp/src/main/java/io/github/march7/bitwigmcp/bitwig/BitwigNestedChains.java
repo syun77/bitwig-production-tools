@@ -31,6 +31,29 @@ final class BitwigNestedChains {
         });
     }
 
+    record Slot(String component, Object raw) {}
+
+    static List<Slot> singleSlots(Object device, ClassLoader loader) throws ReflectiveOperationException {
+        if (!loader.loadClass(CORE + "ahC").isInstance(device)) return List.of();
+        Object contents = invoke(device, "Snn");
+        Class<?> chainType = loader.loadClass(CORE + "TjD");
+        Class<?> containerType = loader.loadClass(CORE + "p3c");
+        List<Slot> slots = new ArrayList<>();
+        for (Object component : asList(invoke(contents, "Pc"))) {
+            if (chainType.isInstance(component)) {
+                slots.add(new Slot((String) invoke(component, "aA_"), component));
+            } else if (containerType.isInstance(component)) {
+                List<Object> contained = new ArrayList<>();
+                invoke(component, "fab", new Class<?>[]{List.class}, contained);
+                if (!loader.loadClass(CORE + "cic").isInstance(component) && !loader.loadClass("sVf").isInstance(component)
+                        && contained.size() == 1 && chainType.isInstance(contained.getFirst())) {
+                    slots.add(new Slot((String) invoke(component, "aA_"), contained.getFirst()));
+                }
+            }
+        }
+        return slots;
+    }
+
     private static final class Inventory {
         private final Class<?> nativeType;
         private final Class<?> chainType;
@@ -84,10 +107,11 @@ final class BitwigNestedChains {
             Object contents = invoke(device, "Snn");
             List<?> components = asList(invoke(contents, "Pc"));
             boolean sawDrum = false;
+            for (Slot slot : singleSlots(device, device.getClass().getClassLoader())) {
+                result.add(chain(slot.raw(), slot.component(), null, false, path, depth));
+            }
             for (Object component : components) {
-                if (chainType.isInstance(component)) {
-                    result.add(chain(component, Objects.toString(invoke(component, "aA_"), ""), null, false, path, depth));
-                } else if (layersType.isInstance(component) || drumType.isInstance(component)) {
+                if (layersType.isInstance(component) || drumType.isInstance(component)) {
                     boolean drum = drumType.isInstance(component);
                     sawDrum |= drum;
                     String id = drum ? "drum_pads" : Objects.toString(invoke(component, "aA_"), "");

@@ -8,6 +8,18 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 
 アレンジャーの一部、ネストされたデバイスチェーンの一覧、Sliced Sampler の編集には Bitwig の内部 API を使います。Bitwig Studio の更新後は検証用プロジェクトで動作を確認してください。PNG を返す2ツールは `java.desktop` を必要とするため、同モジュールを含まない macOS 版 Bitwig の同梱 Java では利用できません。
 
+## 実行中のツール一覧を再取得
+
+Codex 側のツール一覧は接続中のセッションに残ることがあります。`tools/bitwig-mcp.py` は、呼び出すたびにローカルの Bitwig MCP に新規接続して `tools/list` を取得します。拡張を差し替えて Bitwig を再起動したあと、既存の Codex セッションから新しいツールを確認・実行できます。
+
+```bash
+python3 tools/bitwig-mcp.py list
+python3 tools/bitwig-mcp.py list --schema
+python3 tools/bitwig-mcp.py --wait 10 call device_preset_page_list '{"track_index":0,"device_index":0}'
+```
+
+`--wait` は起動とツール登録を待つ上限秒数です。ツールの実行要求は自動で再送しません。引数に `-` を渡すと標準入力から JSON を読み込みます。接続先はループバックの `127.0.0.1` で、既定ポートは61169です。
+
 ## 実装済み API
 
 このリポジトリの Bitwig MCP が `tools/list` で公開するツールです。
@@ -18,6 +30,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 | --- | --- |
 | `project_snapshot` | プロジェクト名、オーディオエンジンの状態、再生位置、テンポ、拍子、プロジェクトパラメーター、選択中のトラックやデバイスを確認する。 |
 | `project_manage` | 新規作成、タブ切り替え、ファイルを指定したオープン・別名保存、Open／Save As ダイアログを呼び出す。 |
+| `project_manage` の `activate_engine` | `project_name` の一致を確認してアクティブなプロジェクトのエンジンを有効化する。`audio_engine_active: true` を読み戻してから成功を返す。 |
 | `project_save` | 指定名とアクティブなプロジェクト名が一致する場合に、Bitwig の保存操作を呼び出す。 |
 | `project_undo`、`project_redo` | 指定名と一致するプロジェクトで、Bitwig の編集履歴を1件戻す・やり直す。 |
 | `transport_start`、`transport_stop` | 再生を開始・停止する。 |
@@ -54,7 +67,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 | `arrangement_event_expression` | MIDI ノートのゲイン、パン、移調、ティンバー、プレッシャーと、オーディオイベントのゲインカーブのポイントを読む・置き換える。 |
 | `arrangement_export_midi` | プロジェクト全体、または指定したノートクリップを新規 MIDI ファイルに書き出す。 |
 | `arrangement_export_audio` | 指定拍範囲のマスターまたは Bitwig のステムを24ビット WAVで書き出す。 |
-| `preset_audition` | 試聴 MIDI で外部楽器の .bwpreset を試験レンダーし、変更分の WAV と測定 JSON を保存する。既存 WAV の取り込みにも対応。 |
+| `preset_audition` | 試聴 MIDI で標準楽器・外部楽器の .bwpreset を試験レンダーし、変更分の WAV と測定 JSON を保存する。既存 WAV の取り込みにも対応。 |
 | `preset_description_update` | 既存 .bwpreset の説明だけをプレビューまたは一括更新する。 |
 | `arrangement_read_note_range` | 指定したトラックの小節範囲を読み、ノートを重ねて比較できるピアノロール画像と範囲情報を返す。 |
 
@@ -110,12 +123,22 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `sample_index_search` | 用途に合うサンプルの順位、選定理由、絶対パスを返す。 |
 | `browser_panel_search` | 右側のブラウザーパネルで検索し、カテゴリ・タグなどで絞り込む。候補名とフィルターの選択肢を取得する。 |
 | `browser_search` | トラックの挿入ブラウザーで検索し、カテゴリ・作者・タグで絞り込む。絞り込み候補も取得できる。 |
+| `device_nested_insert` | 選択状態に依存せず、親デバイスの単一 FX チェーンへ標準デバイスを UUID で挿入して照合する。 |
+| `device_nested_parameters` | 指定したネスト済み標準デバイスの基準値を一覧・一括設定し、実際に保存される値を読み戻す。 |
 | `device_chain_list` | アレンジャートラックのメインチェーンと、Bitwig内蔵コンテナ配下のチェーン・デバイスを再帰的に取得する。 |
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
 | `drum_machine` | Bitwig 標準 Drum Machine の挿入、パッドの一覧・設定、空パッドへのサンプル／内蔵デバイスの読み込み。 |
 | `utility_device` | トラックのチェーン末尾へ Tool／Tuner／Sampler を挿入し、Tuner の検出音名・周波数・セント偏差・信頼度を読み取る。 |
 | `device_modulators` | デバイスにモジュレーターを挿入し、モジュレーション出力の名前・値・マッピング有無を一覧取得する。 |
 | `arrangement_device_modulators` | アレンジャーのメインチェーンにあるデバイスのモジュレーター本体を一覧取得・削除する。 |
+| `device_preset_page_list` | デバイスページの名前、編集可否、スロットと割り当て先を取得する。 |
+| `device_preset_page_edit` | 既存のプリセットページで、指定したノブだけを追加・差し替えする。 |
+| `device_preset_page_create` | ネイティブデバイスにプリセット保存可能なリモートページを作成し、自身や子デバイスのパラメーターを最大8ノブに割り当てる。 |
+| `device_insert` | 選択中のトラックの先頭または末尾へ、Bitwig／VST3／CLAP／VST2 デバイスを ID 指定で追加し、読み戻す。 |
+| `fm4_insert` | 選択中の空インストゥルメントトラックに FM-4 を UUID で挿入し、チェーンの読み戻しで確認する。 |
+| `fm4_velocity` | Expressions の Velocity を FM-4 の OP Mod に割り当て、深さの取得・更新・削除を行う。 |
+| `fm4_parameters` | FM-4 の基準値を一覧取得し、周波数比、レベル、ADSR などをまとめて設定する。 |
+| `fm4_matrix` | FM-4 の変調マトリクス20セルを一覧取得し、変調元と変調先を指定して個別に読み書きする。 |
 | `plugin_parameters` | 外部プラグインの公開パラメーターを一覧取得し、パスで個別の取得と設定を行う。リモートコントロールへの割り当ては不要。 |
 | `drum_pad_sample` | Drum Machine パッドの既存 Single Sampler が参照する素材の取得と差し替え。 |
 | `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |
@@ -166,6 +189,44 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 `track_control` の `move` では `anchor_track_index` に基準トラックを指定します。`before`／`after` は基準トラックと同じ親の直前／直後、`inside` は基準グループ内の末尾へ移動します。移動後はアレンジャーのトラック番号を取得し直してください。
 
 アレンジャーオートメーションの `list_parameters` は `track_index` と `device_index` から利用できるパラメーターのパスを取得します。`list` は全点または `beat` に一致する点を返します。`update` には対象の `beat` と、変更する `new_beat`、`value`、`shape`（`linear`／`hold`）、`curvature` を渡します。内蔵デバイスの真偽値・選択式パラメーターは `hold` で編集します。ミュートは0が解除、1が有効です。最初のポイントを追加したとき、Bitwig が0拍に初期値を補う場合があります。
+
+`device_preset_page_create` はメインチェーンのネイティブデバイスを `track_index` と `device_index` で指定し、`project_name`、`page_name`、`mappings` を受け取ります。各マッピングには0〜7の `slot`、表示用の `label`、ネイティブの `parameter` パスを指定します。子デバイスを指す場合は `target_device_uuid` を渡し、同じ UUID が子チェーンに1台だけある必要があります。同名のページが既にある場合はエラーになります。`device_manage/select_page` と `get_device_details` で確認でき、`device_preset_save` に含まれます。
+
+`device_preset_page_list` はファクトリーページとプリセットページを列挙し、`editable` で編集対象を区別します。空スロットにも番号があります。ネイティブの割り当て先を解決できるときは、パラメーターパスと、子デバイスなら UUID と名前を返します。`device_preset_page_edit` は既存の編集可能なページ名と、変更するスロットだけを `mappings` に渡します。同じパラメーターの再指定でラベルだけを変更することもできます。変更をプリセットに含めるには、編集後に `device_preset_save` を使います。
+
+`device_nested_insert` と `device_nested_parameters` は `device_chain_list` の `track_index`、親の `parent_device_index` と `component` で単一チェーンを指定します。FM-4 の出力スロットは `FX` です。挿入では `device_uuid` と `position` を指定し、同一 UUID がそのチェーンにある場合は重複を拒否します。パラメーター操作ではチェーン内の `device_index` を指定します。`list` が返す `value` と同じ内部単位を `set` に渡してください。Reverb の `CONTENTS/MIX` は 0〜1 で、0.14 が14%です。変更は Bitwig の Undo／Redo とプリセット保存に対応します。
+
+`device_insert` は、選択中のトラックにデバイスを直接追加します。`track_index` はアレンジャー番号で、`position` は `start` または `end` です。`format` と `id` には、`bitwig` の UUID、`vst3` の32桁16進 ID、`clap` の文字列 ID、または `vst2` の32ビット整数 ID を指定します。チェーン内のデバイス数が1つ増え、指定位置の表示名が `expected_name` と一致した場合に `verified: true` を返します。タイムアウト時は、再試行前に `device_chain_list` で挿入結果を確認してください。
+
+```json
+{"project_name":"My Project","track_index":0,"format":"bitwig","id":"0815cd9e-3a31-4429-a268-dabd952a3b68","expected_name":"Note Transpose","position":"start"}
+```
+
+`fm4_insert` は、選択中の空インストゥルメントトラックのアレンジャー番号 `track_index` と `project_name` を受け取ります。X-Touch Mini と同じ、選択追従カーソルのデバイスチェーン先頭への UUID 挿入を使います。`device_chain_list` と同じ読み取り処理で先頭に FM-4 が1台だけあることを確認すると、`verified: true` とチェーンを返します。確認がタイムアウトした場合は `device_chain_list` で状態を確認してから再試行してください。
+
+`fm4_velocity` はアレンジャーのメインチェーンにある FM-4 を対象にします。Expressions がなければ、`device_modulators` の `insert` で `modulator: "expressions"` を指定します。`fm4_velocity` の `list` は Expressions の番号と、Velocity から OP Mod への割り当てを返します。複数の Expressions がある場合は、設定時に `modulator_index` を指定します。
+
+```json
+{"action":"set","project_name":"My Project","track_index":0,"device_index":0,"operator":2,"amount":0.65}
+```
+
+`amount` は −1〜1 の変調深さです。0 は対象の割り当てを削除します。正の深さで強い打鍵ほど FM を強めるには、その OP から発音側への交点を `fm4_matrix` で設定し、OP Mod の基準値に上方向の余裕を持たせます。割り当ては Undo／Redo とプリセット保存に対応します。
+
+`fm4_parameters` は、アレンジャーの `track_index` とメインチェーンの `device_index` で FM-4 を指定します。`list` は現在の基準値、設定範囲、Bitwig の表示値を返します。`set` には `project_name` と `values`（パスから値へのオブジェクト）を渡します。全値を事前検証し、一括変更をひとつの Undo にまとめます。
+
+```json
+{"action":"set","project_name":"My Project","track_index":0,"device_index":0,"values":{"CONTENTS/OP2_RATIO":2,"CONTENTS/OP2_MOD":0.35,"CONTENTS/AEG_DECAY":0.6}}
+```
+
+設定には `list` の `value` と同じ内部単位を使います。周波数比は倍率、Hz オフセットは Hz、ADSR は 0〜1、オン／オフは 1／0 です。出力レベルなど、一部の項目は表示と単位が異なるので `display_value` も確認してください。エレピの音色設計では、`fm4_matrix` で変調元と変調先を設定し、`fm4_parameters` で周波数比・出力・音量エンベロープを調整してから、`device_preset_save` で保存できます。
+
+`fm4_matrix` はアレンジャーの `track_index` とメインチェーンの `device_index` で FM-4 を指定します。`list` は全20セル、`get` は指定した1セルを返します。`set` は指定したセルを変更し、結果を返します。`source` は `OP1`〜`OP4` または `noise`、`destination` は変調先のオペレーター番号1〜4です。`amount` は0〜1で、Bitwig のマトリクス表示の0〜100に対応します。
+
+```json
+{"action":"set","project_name":"My Project","track_index":0,"device_index":0,"source":"OP2","destination":1,"amount":0.625}
+```
+
+Bitwig 6.2 Beta 3 の内部モデルを使用します。変更は Bitwig の Undo／Redo に入ります。20セルの個別変更、他セルの保持、画面と保存プリセットへの反映を確認済みです。
 
 `plugin_parameters` はアレンジャー上の `track_index` とメインチェーンの `device_index` を指定します。一覧の `parameter` を追加すると個別に読み取り、さらに `value`（0〜1）を渡すと設定後の値を返します。プラグインがロード済みである必要があり、公開パラメーターがなければ空の一覧を返します。同じパスが `arrangement_track_automation` の `list_parameters` に現れる場合は、アレンジャーオートメーションの編集にも使えます。直接設定は、検証したプラグインで Bitwig の Undo 履歴に入りませんでした。
 
@@ -223,7 +284,7 @@ Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Sin
 - `load_sample` は `note` と絶対パスの `sample_path`、`insert_device` は `note` と内蔵デバイスの `device_uuid` を渡します。いずれも空パッドが対象です。
 - `set_pad` は `note` と `control`、`value` を渡します。`name` は文字列、`mute`／`solo`／`active` は真偽値、`volume`／`pan` は0〜1です。編集応答の `requested` は Bitwig への要求を示します。反映は `list` で確認できます。
 
-`device_modulators` は `list_tracks` の `track_index` と `get_device_details` のデバイス番号を使います。`insert` には追加で `project_name` と `modulator`（`lfo`、`segments`、または内蔵モジュレーターの UUID）を渡し、結果は `list_sources` で確認できます。Tool／Tuner とモジュレーターの挿入時に返る `requested` は Bitwig への要求を示します。モジュレーション出力値はオーディオエンジンの状態に従い、一覧は先頭128出力までです。
+`device_modulators` は `list_tracks` の `track_index` と `get_device_details` のデバイス番号を使います。`insert` には追加で `project_name` と `modulator`（`lfo`、`segments`、`expressions`、または内蔵モジュレーターの UUID）を渡し、結果は `list_sources` で確認できます。Tool／Tuner とモジュレーターの挿入時に返る `requested` は Bitwig への要求を示します。モジュレーション出力値はオーディオエンジンの状態に従い、一覧は先頭128出力までです。
 
 `arrangement_device_modulators` の `list` は `mseg_curve` と同じアレンジャーの `track_index` と `device_index` を使用します。グループを含む場合は `list_tracks` と番号が異なることがあります。`delete` には `project_name` と一覧から取得した `modulator_index` を渡します。`source_index` は出力の番号、`modulator_index` はモジュレーター本体の番号です。
 
@@ -316,6 +377,10 @@ JDK 21 を用意し、このディレクトリで実行します。
 成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **syun77**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。
 
 
+### FM-4 の OP Mod に ADSR を割り当てる
+
+`device_modulators` の `action: "insert"` と `modulator: "adsr"` で FM-4 に ADSR を追加します。`fm4_adsr` の `list` はエンベロープと各 OP Mod への割り当てを返します。`configure` の `values` には、`list` に表示される `ATTACK`、`DECAY`、`SUSTAIN`、`RELEASE`、`DEPTH` を同じ単位で指定します。`set` では `operator` (1–4) と `amount` (−1〜1、0で解除) を指定します。複数の ADSR がある場合は `modulator_index` で対象を選び、変更時は `project_name` を指定します。
+
 ### プリセット試聴の試験出力と差分レンダー
 
 `preset_audition` を `action: "start"` で実行します。レンダーには空のデバイスチェーンと試聴 MIDI を持つ単一の楽器トラックを用意し、専用プロジェクトをアクティブにしてください。音量が大きいプリセットを試験に含め、必要に応じてトラックの音量オートメーションで一定の余裕を確保します。
@@ -341,6 +406,7 @@ JDK 21 を用意し、このディレクトリで実行します。
 ```
 
 - レンダー対象の先頭から最大 `pilot_count` 件を試験出力します。24-bit ステレオ PCM、指定サンプルレート、無音とピークを確認し、失敗すると後続のレンダーを止めます。合格した試験出力は成果物として再利用します。拍はアレンジャー先頭、`note_off_seconds` は個々の WAV の先頭が0です。
+- 弱打と強打を比較する場合は、同じ MIDI ノート番号と長さの単音を弱打、強打の順に配置します。弱打のノートオフから強打まで少なくとも0.3秒空け、長い余韻のある音色はさらに間隔を取ります。項目の `velocity_comparison` に `midi_note`、`weak_velocity`、`strong_velocity`、WAV 先頭を0とした両打鍵の時刻 `weak_start_seconds` と `strong_start_seconds`、共通の `note_duration_seconds` を指定します。この指定は既存の MIDI または WAV の測定区間を定義します。結果は各打鍵の RMS、基音に対する部分音の比率、ノートオフ後の減衰と弱強差を含みます。測定区間だけの変更では WAV を再利用します。
 - 項目ごとに `existing_wav` を指定すると、同じレンダー条件で作成された手元の WAV を最初の登録時に取り込めます。同じ名称のキャッシュがあれば、プリセットの音色データ・区間・サンプルレート・リビジョンと WAV の整合性を検証します。既存 WAV を指定したまま再実行しても、変更済みプリセットに古い WAV を再登録することはありません。
 - MIDI・テンポ・トラック設定・プラグイン環境を変えたら `render_revision` も更新してください。対応する Bitwig プリセット形式では、シリアライズされたデバイスと埋め込みリソースで差分を判定します。説明やタグだけの変更では既存の WAV と測定値を再利用します。未対応のファイル形式ではファイル全体を比較します。`note_off_seconds` の変更は WAV を再利用して再測定します。
 - 旧キャッシュは、プリセット全体の照合値が一致すれば自動移行します。説明・タグを更新済みの場合は、項目の `legacy_preset_path` に更新前のバックアップを指定できます。旧キャッシュの照合値とバックアップ全体が一致し、現在の音色データがバックアップと一致する場合に限り既存 WAV を引き継ぎます。

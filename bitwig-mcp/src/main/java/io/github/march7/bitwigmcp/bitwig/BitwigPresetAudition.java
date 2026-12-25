@@ -31,14 +31,19 @@ public final class BitwigPresetAudition {
     private final BitwigApiFacade facade;
     private Job latest;
 
-    public record Item(Path preset, double startBeat, double endBeat, double noteOffSeconds, Path existingWav, Path legacyPreset) {}
+    public record Item(Path preset, double startBeat, double endBeat, double noteOffSeconds, Path existingWav,
+                       Path legacyPreset, VelocityRecipe velocityComparison) {}
+    public record VelocityRecipe(int midiNote, int weakVelocity, int strongVelocity, double weakStartSeconds,
+                                 double strongStartSeconds, double noteDurationSeconds) {}
     public record Request(String project, String renderRevision, Path cache, int pilotCount, int sampleRate,
                           double maxPeakDbfs, List<Item> items) {}
     private record Plan(Item item, PresetRenderDigest digest, String fingerprint, Path record, Path wav) {}
     record Entry(String fingerprint, String source, String presetSha256, String wavSha256, String wav,
                  String renderRevision, double startBeat, double endBeat, double noteOffSeconds,
-                 int measurementVersion, PresetWavMeasurements measurements, String presetAudioSha256) {}
-    public record Result(String source, String status, String phase, String record, String detail) {}
+                 int measurementVersion, PresetWavMeasurements measurements, String presetAudioSha256,
+                 VelocityRecipe velocityRecipe, PresetWavMeasurements.VelocityComparison velocityComparison) {}
+    public record Result(String source, String status, String phase, String record, String detail,
+                         PresetWavMeasurements.VelocityComparison velocityComparison) {}
 
     public BitwigPresetAudition(BitwigArrangementReader reader, BitwigPresetExport presets, BitwigApiFacade facade) {
         this.reader = reader;
@@ -69,10 +74,10 @@ public final class BitwigPresetAudition {
                 if (job.cancel) break;
                 Plan plan = plan(request, cache, item);
                 if (reuse(request, plan)) {
-                    job.add(plan, "reused", "");
+                    job.add(plan, "reused", "", comparison(plan));
                 } else if (item.existingWav() != null && !Files.exists(plan.record, LinkOption.NOFOLLOW_LINKS)) {
                     adopt(request, plan);
-                    job.add(plan, "imported", "");
+                    job.add(plan, "imported", "", comparison(plan));
                 } else {
                     renders.add(plan);
                 }
@@ -87,9 +92,9 @@ public final class BitwigPresetAudition {
                         Plan plan = renders.get(index);
                         try {
                             render(request, target, plan);
-                            job.add(plan, "rendered", "");
+                            job.add(plan, "rendered", "", comparison(plan));
                         } catch (Exception error) {
-                            job.add(plan, "failed", message(error));
+                            job.add(plan, "failed", message(error), null);
                             throw error;
                         }
                     }
@@ -141,11 +146,13 @@ public final class BitwigPresetAudition {
         var measurements = entry.measurements;
         boolean remeasure = measurements == null || entry.measurementVersion != MEASUREMENT_VERSION
             || entry.noteOffSeconds != plan.item.noteOffSeconds();
+        boolean compareAgain = !java.util.Objects.equals(entry.velocityRecipe(), plan.item.velocityComparison())
+            || (plan.item.velocityComparison() != null && entry.velocityComparison() == null);
         if (remeasure) measurements = measure(request, plan, wav);
         else validate(request, measurements);
 
         PresetRenderDigest current = checkedPreset(plan);
-        if (remeasure || !sameRender || !current.fileSha256().equals(entry.presetSha256)
+        if (remeasure || compareAgain || !sameRender || !current.fileSha256().equals(entry.presetSha256)
                 || !plan.item.preset().toString().equals(entry.source)) {
             writeEntry(request, plan, wav, wavDigest, current, measurements);
         }
@@ -185,7 +192,7 @@ public final class BitwigPresetAudition {
             Path wav;
             PresetWavMeasurements measurements;
             try {
-                waitForPlugin(target, device);
+                waitForInstrument(target, device);
                 Map<String, Object> result = BitwigAudioExport.export(reader,
                     new AudioExportRequest(request.project(), true, staging.resolve("stems"),
                         plan.item.startBeat(), plan.item.endBeat()), target, device);
@@ -214,15 +221,19 @@ public final class BitwigPresetAudition {
         }
     }
 
-    private void waitForPlugin(BitwigPresetExport.Target target, Object device) throws Exception {
+    private void waitForInstrument(BitwigPresetExport.Target target, Object device) throws Exception {
         for (int attempt = 0; attempt < 50; attempt++) {
             boolean ready = reader.readProject(OPERATION, (project, note, group) -> {
                 if (target.document() != invoke(project, "getTarget")) throw invalid("The active project changed");
                 var loader = device.getClass().getClassLoader();
-                if (!BitwigPluginParameters.isPlugin(loader, device)) {
-                    throw invalid("Use a .bwpreset containing one external instrument");
+                if (BitwigPluginParameters.isPlugin(loader, device)) {
+                    return BitwigPluginParameters.paths(device).length > 0;
                 }
-                return BitwigPluginParameters.paths(device).length > 0;
+                if (loader.loadClass("com.bitwig.flt.document.core.master.device.ahC").isInstance(device)
+                        && invoke(device, "LmQ") instanceof Enum<?> type && type.name().equals("NOTE_TO_AUDIO")) {
+                    return true;
+                }
+                throw invalid("Use a .bwpreset containing one native or external instrument");
             });
             if (ready) return;
             Thread.sleep(100);
@@ -263,7 +274,9 @@ public final class BitwigPresetAudition {
             PresetRenderDigest current, PresetWavMeasurements measurements) throws IOException {
         var entry = new Entry(plan.fingerprint, plan.item.preset().toString(), current.fileSha256(), wavDigest,
             wav.toString(), request.renderRevision(), plan.item.startBeat(), plan.item.endBeat(),
-            plan.item.noteOffSeconds(), MEASUREMENT_VERSION, measurements, current.audioSha256());
+            plan.item.noteOffSeconds(), MEASUREMENT_VERSION, measurements, current.audioSha256(),
+            plan.item.velocityComparison(), plan.item.velocityComparison() == null ? null
+                : PresetWavMeasurements.compare(wav, plan.item.velocityComparison()));
         Path temporary = Files.createTempFile(plan.record.getParent(), ".measurement-", ".json");
         try {
             Files.writeString(temporary, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(entry));
@@ -284,6 +297,11 @@ public final class BitwigPresetAudition {
             stream.transferTo(OutputStream.nullOutputStream());
             return PresetRenderDigest.hex(stream.getMessageDigest());
         }
+    }
+
+    private static PresetWavMeasurements.VelocityComparison comparison(Plan plan) throws IOException {
+        if (plan.item.velocityComparison() == null) return null;
+        return JSON.readValue(Files.readString(plan.record), Entry.class).velocityComparison();
     }
 
     private static String message(Throwable error) {
@@ -309,9 +327,10 @@ public final class BitwigPresetAudition {
             this.total = total;
         }
 
-        synchronized void add(Plan plan, String status, String detail) {
+        synchronized void add(Plan plan, String status, String detail,
+                PresetWavMeasurements.VelocityComparison comparison) {
             counts.merge(status, 1, Integer::sum);
-            results.add(new Result(plan.item.preset().toString(), status, phase, plan.record.toString(), detail));
+            results.add(new Result(plan.item.preset().toString(), status, phase, plan.record.toString(), detail, comparison));
         }
 
         synchronized Map<String, Object> report(int offset) {
