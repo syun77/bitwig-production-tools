@@ -3,19 +3,12 @@ package io.github.march7.bitwigmcp.mcp.tool;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
+import io.github.march7.bitwigmcp.features.presets.SpireWorkspace;
 import io.github.march7.bitwigmcp.mcp.McpErrorHandler;
 import io.github.march7.bitwigmcp.mcp.McpJson;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
-import org.sqlite.JDBC;
-import org.sqlite.SQLiteConfig;
-import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -65,7 +58,7 @@ public final class SpirePresetTool {
         var results = new ArrayList<Map<String, Object>>();
         int total = 0;
         // Stream one SQLite snapshot, applying Unicode-aware literal substring filters before paging.
-        try (var connection = openWorkspace(OPERATION);
+        try (var connection = SpireWorkspace.open(SpireWorkspace.SETTINGS, OPERATION);
              var statement = connection.prepareStatement("""
                  SELECT p.name, d.path, p.filename, d.is_factory
                  FROM vst_preset AS p JOIN vst_dir_tree AS d ON d.id = p.dir_id
@@ -117,7 +110,7 @@ public final class SpirePresetTool {
     record Favorite(String name, String filename) {}
 
     static List<Favorite> favorites(String folder, boolean factory, String operation) throws SQLException {
-        try (var database = openWorkspace(operation);
+        try (var database = SpireWorkspace.open(SpireWorkspace.SETTINGS, operation);
              var query = database.prepareStatement("""
                  SELECT p.name, p.filename
                  FROM vst_preset AS p JOIN vst_dir_tree AS d ON d.id = p.dir_id
@@ -132,37 +125,6 @@ public final class SpirePresetTool {
             }
             return favorites;
         }
-    }
-
-    private static Connection openWorkspace(String operation) throws SQLException {
-        Path database = workspace().resolve("workspace.db");
-        if (!Files.isRegularFile(database)) {
-            throw new BitwigApiException(ErrorCode.RESOURCE_UNAVAILABLE, operation,
-                "Spire workspace.db was not found in its configured workspace");
-        }
-        var config = new SQLiteConfig();
-        config.setReadOnly(true);
-        config.setBusyTimeout(1000);
-        return new JDBC().connect("jdbc:sqlite:" + database.toUri(), config.toProperties());
-    }
-
-    private static Path workspace() {
-        Path settings = Path.of(System.getProperty("user.home"),
-            "Library", "Application Support", "RevealSound", "spire_config.json");
-        try {
-            var directory = JsonMapper.shared().readTree(Files.readString(settings)).path("workspace_dir");
-            if (directory.isString()) {
-                Path path = Path.of(directory.asString());
-                if (path.isAbsolute()) {
-                    return path;
-                }
-            }
-        } catch (IOException | InvalidPathException | tools.jackson.core.JacksonException e) {
-            throw new BitwigApiException(ErrorCode.RESOURCE_UNAVAILABLE, OPERATION,
-                "Could not read the Spire workspace setting", e);
-        }
-        throw new BitwigApiException(ErrorCode.RESOURCE_UNAVAILABLE, OPERATION,
-            "The Spire workspace_dir setting must contain an absolute path");
     }
 
     private static String string(Map<String, Object> args, String field, String fallback) {

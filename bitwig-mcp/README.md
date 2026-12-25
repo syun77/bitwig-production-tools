@@ -143,6 +143,9 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `drum_pad_sample` | Drum Machine パッドの既存 Single Sampler が参照する素材の取得と差し替え。 |
 | `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |
 | `device_preset_save` | アレンジャートラックのメインチェーンにあるデバイスを、サンプルを埋め込んだ新規 `.bwpreset` に保存する。 |
+| `preset_index` | 7音源の .bwpreset と Serum 2・Spire・Hive・Sylenth1 のネイティブ索引を差分更新し、音源別の件数と警告を確認する。 |
+| `preset_search` | 名前、バンク、分類、タグ、説明、試聴測定値のタグを横断検索する。 |
+| `preset_preview` | 検索 ID を使って試聴 WAV を生成・測定し、日本語説明を取得する。 |
 | `spire_preset_list` | macOS の Spire ライブラリで Factory Sounds と User Library のプリセットを絞り込み、一覧取得する。 |
 | `serum2_preset_list` | macOS の Serum 2 ネイティブプリセットを名前とフォルダで絞り込み、一覧取得する。 |
 | `spire_favorite_sync` | Spire の指定フォルダーのお気に入りを Bitwig の対応する Spire CLAP プリセットの Favorites に追加する。 |
@@ -151,6 +154,83 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `arrangement_track_automation` | トラックの音量・パン・ミュート、またはメインチェーンで列挙できるパラメーターを対象に、指定拍のポイント取得・追加・移動・削除とカーブ設定を行う。値は0〜1。 |
 | `arrangement_automation_clip` | アレンジャーのトラック音量・パンのオートメーションクリップを一覧取得・作成・削除し、クリップ内のポイントを一括で差し替え、同じレーンでエイリアス作成・独立化を行う。 |
 | `automation_ramp_parameter` | リモートコントロール、トラック音量、パンを指定時間で変化させる。必要に応じてアレンジャーのオートメーション書き込みを有効にできる。 |
+
+#### 外部音源の横断プリセット検索
+
+初回とプリセットの追加・変更・削除後に `refresh` を実行します。引数なしの `preset_index` は `status` と同じです。
+
+```bash
+python3 tools/bitwig-mcp.py call preset_index '{"action":"refresh"}'
+python3 tools/bitwig-mcp.py call preset_index '{"action":"status"}'
+python3 tools/bitwig-mcp.py call preset_search '{"category":"パッド","diverse":true,"limit":5}'
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["Spire"],"bank":"Nhato","query":"lead melodic"}'
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["Serum 2","Hive"],"category":"Pluck","prefer":["bright","wide"]}'
+python3 tools/bitwig-mcp.py call preset_search '{"format":"native","category":"パッド","diverse":true,"limit":5}'
+python3 tools/bitwig-mcp.py call preset_search '{"format":"serumpreset","bank":"Factory/Lead"}'
+python3 tools/bitwig-mcp.py call preset_search '{"format":"spire","library":"user","bank":"Nhato"}'
+python3 tools/bitwig-mcp.py call preset_search '{"format":"h2p","category":"Pad","query":"soft attack"}'
+python3 tools/bitwig-mcp.py call preset_search '{"format":"bwpreset","category":"Pad"}'
+```
+
+旧版から更新した場合も、最初に一度 `refresh` を実行します。保存版の ID は維持されます。`format` の既定値 `all` は以下の全形式、`native` は下4行を対象にします。同じ音色でも保存形式や取得元が違えば別件です。`by_format` で内訳を確認できます。
+
+| format | 対象 | 取得元と識別情報 |
+|---|---|---|
+| `bwpreset` | Serum 2、Spire、VPS Avenger、Hive、ZENOLOGY、Xpand!2、Sylenth1 | `~/Documents/Bitwig Studio/Library/Presets` の各音源フォルダー。Bitwig 用の絶対パス `preset_path` を返す |
+| `serumpreset` | Serum 2 | `serum2_preset_list` と同じ標準フォルダー。ファイル名、内部名、作者、タグ、説明を取得。`native_path` を返す |
+| `spire` | Spire | `spire_preset_list` と同じ読み取り専用の workspace.db。音色 ID `spire_id`、お気に入り、User のファイル名を返す |
+| `h2p` | Hive | `/Library/Audio/Presets/u-he/Hive` と `~/Library/Audio/Presets/u-he/Hive`。バンク、作者、分類、特徴、説明、操作ヒントと `native_path` を返す |
+| `fxb` | Sylenth1 | `~/Library/Application Support/LennarDigital/Sylenth1/SoundBanks` 以下の .fxb。バンクの `native_path` と1始まりの `bank_slot` を返す |
+
+Sylenth1 では `plugins: ["Sylenth1"]` で保存版とバンク内の音色をまとめて検索できます。確認済みの FBCh 3031（非圧縮）と3045（圧縮）を対象にし、空欄、Init、初期値と同じパラメーターの枠、一部の見出しを除外します。バンク名が FactoryBank で始まるものを factory とします。この判定と分類は推定です。非対応バンクは更新結果の `errors` を確認してください。
+
+元ファイルは読み取り専用です。ファイルはサイズと更新時刻、Spire は DB の一覧情報を比較し、`~/.bitwig-mcp/preset-index.sqlite3` を更新します。検索中にプラグインやプロジェクトを操作しません。ネイティブの検索結果は直接読み込み未対応です。
+
+- `library` は Serum 2 の `factory`・`packs`・`user`、Spire の `factory`・`user`、Sylenth1 の `factory`・`user`、Hive の `system`・`user` に絞れます。既定の `all` 以外を指定すると保存版は対象外です。
+- `category_source` は明示された分類が `metadata`、フォルダー由来が `folder`、名前の略号からの推定が `prefix`、不明なら空文字です。Hive は複数分類の親・子のいずれにも一致します。Serum 2 で内部名がファイル名と異なる場合は `embedded_name` に入ります。
+- `indexed` が false なら初回更新が必要です。`by_plugin` は音源別件数、`unavailable` は利用できない取得元です。保存版は音源名、ネイティブは `serum2`、`spire`、`hive`、`hive_user`、`sylenth1` で示します。走査失敗時は該当音源の前回データを保持し、復旧後に再走査します。更新結果の `changed` は新規・再解析、`reused` は再利用、`deleted` は索引からの削除件数です。メタデータを読めないファイルも名前とフォルダーで検索でき、`warnings` に理由別件数を返します。
+- `query` は空白区切りの全語を名前、音源、フォルダー、バンク、作者、音色分類、タグ、説明から部分一致で探します。`bank` はバンクまたは相対フォルダーの部分一致です。`plugins` は指定音源のいずれかに絞ります。`category` は表記ゆれを吸収した完全一致です。例として Pluck、Plucks、PL、プラックが同じ分類です。
+- `prefer` はメタデータにある語を優先し、見つからない語を `unconfirmed` に返します。検索時は保存済みの測定タグと日本語説明も参照します。`diverse` が true なら同点内で音源を分散します。`limit` は既定20、最大100で、続きは `next_offset` を `offset` に指定します。
+- `presets` の各項目に取得元と相対パス（バンク内はスロットを含む）または Spire の音色 ID に基づく ID、分類、タグ、説明、検索語の一致箇所 `matches` を返します。ファイルを移動すると ID が変わります。`load_verified` は未検証のため false です。
+
+[設計と検証時の集計](tools/PRESET_SEARCH.md) も参照してください。
+
+#### 検索結果の試聴と日本語説明
+
+`preset_search` の `id` を `preset_preview` に渡します。試聴可能な音色には `has_preview`、`preview_wav`、`description_ja`、`audio_tags`、`render_revision` が付きます。元の説明 `description` とプリセットファイルは変更しません。登録数は `preset_index` の `preview_count` で確認できます。
+
+```bash
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["Sylenth1"],"format":"fxb","bank":"FactoryBank1","category":"Lead"}'
+python3 tools/bitwig-mcp.py call preset_search '{"has_preview":true,"audio_tags":["slow_attack","wide"],"limit":5}'
+python3 tools/bitwig-mcp.py call preset_search '{"has_preview":true,"query":"余韻が長い","render_revision":"c4-80-140-v1"}'
+python3 tools/bitwig-mcp.py call preset_preview '{"action":"get","preset_id":"検索結果のID"}'
+```
+
+**新規レンダー**には `format: "bwpreset"` の ID を使います。空のデバイスチェーンを持つ楽器トラック1本の専用プロジェクトに試聴 MIDI を用意し、エンジンを有効にします。以下は140 BPM、0拍から MIDI 60、velocity 80 の単音を4拍保持し、12拍まで書き出す例です。ノートオフは WAV 先頭からの秒数です。
+
+```bash
+python3 tools/bitwig-mcp.py call preset_preview '{"action":"start","preset_ids":["検索結果のID"],"project_name":"Preset Preview C4","render_revision":"c4-80-140-v1","start_beat":0,"end_beat":12,"note_off_seconds":1.7142857142857142}'
+python3 tools/bitwig-mcp.py call preset_preview '{"action":"status","job_id":"返されたジョブID","offset":0}'
+```
+
+- 一度に最大2,048件を指定できます。先頭の新規出力から最大3件を試験出力し、既定で44.1 kHz・24-bit ステレオ、ピーク −70〜−1 dBFS を検査します。`sample_rate` と `max_peak_dbfs` で変更できます。失敗時は後続を停止します。処理中はプロジェクトを切り替えず、必要なら `action: "cancel"` と `job_id` を指定します。従来の `preset_audition` と同じジョブ管理を使います。
+- `~/.bitwig-mcp/preset-previews` に音色ごとに WAV と測定 JSON を保存します。MIDI・テンポ・音量やプラグイン設定が変わったら `render_revision` を更新します。ファイル変更で検索結果から試聴が外れたら、再索引後に同条件で再実行します。音色本体と条件が一致すれば WAV を再利用します。
+- **既存 WAV** は対応が分かる音色だけ、ネイティブを含む任意の ID に `analyze` で関連付けられます。ステレオ整数 PCM 16/24/32-bit、120秒以内が対象です。元 WAV を参照するため移動すると再登録が必要です。Spire の DB 行や音色名が変わらない設定変更は自動検出できません。
+- **既存の試聴キャッシュ** は `import_cache` で指定ディレクトリ直下の `preset_audition` 測定 JSON を検査し、索引内の保存版と音色本体、WAV の照合値が一致したものを再測定します。各 ID の検索に使う試聴は直近の登録1件です。`get` は WAV の照合値も確認して詳細を返します。
+
+```bash
+python3 tools/bitwig-mcp.py call preset_preview '{"action":"analyze","preset_id":"検索結果のID","wav_path":"/absolute/path/take.wav","render_revision":"single-v1","note_off_seconds":1.0}'
+python3 tools/bitwig-mcp.py call preset_preview '{"action":"import_cache","cache_directory":"/absolute/path/measurements"}'
+```
+
+日本語説明は測定結果を次の基準で文章化します。音高や演奏方法で変わるため、比較時は同じ `render_revision` に絞ります。`audio_tags` は指定した全タグを必要とし、`prefer` は一致を優先します。
+
+| 測定 | タグと判定 |
+|---|---|
+| 発音開始から最初の約550 ms 内の最大 RMS の80%まで | 40 ms 以下は `fast_attack`、180 ms 以上は `slow_attack`、間は `medium_attack` |
+| エネルギー比が最大の帯域 | 20–180 Hz は `low`、180–800 Hz は `low_mid`、800–3500 Hz は `high_mid`、3500 Hz 以上は `high` |
+| 左右差と和の比 | −18 dB 未満は `narrow`、−6 dB 未満まで `moderate_width`、0 dB まで `wide`、0 dB 超は `side_dominant` |
+| ノートオフ後の余韻 | 0.25秒以下は `short_release`、1秒以上は `long_release`、間は `medium_release`。測定末尾まで続く場合は `release_truncated` と下限値を返す |
 
 #### Spire のプリセット検索
 
@@ -371,10 +451,10 @@ Bitwig が案内する公開 API のドキュメントは、アプリ内の Dash
 JDK 21 を用意し、このディレクトリで実行します。
 
 ```sh
-./gradlew test bwextension
+./gradlew --settings-file local.settings.gradle.kts test bwextension
 ```
 
-成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **syun77**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。
+このリポジトリのサブディレクトリでは、独立した Git ルートを要求するリリース用 Nyx を使わず、ローカル設定でビルドします。成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew --settings-file local.settings.gradle.kts installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **syun77**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。
 
 
 ### FM-4 の OP Mod に ADSR を割り当てる

@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, double durationSeconds,
+public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, double durationSeconds,
         double peakDbfs, double rmsDbfs, double sideMidDb, double onsetSeconds,
         double attackSeconds, double releaseSeconds, boolean releaseReachesEnd, List<Double> bandEnergyRatios) {
     private static final int FFT_SIZE = 2048;

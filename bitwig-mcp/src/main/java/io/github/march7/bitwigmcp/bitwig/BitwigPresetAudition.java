@@ -51,11 +51,19 @@ public final class BitwigPresetAudition {
         this.facade = facade;
     }
 
-    public synchronized Map<String, Object> start(Request request) {
+    public interface Listener {
+        void ready(Path preset, PresetPreview preview) throws Exception;
+    }
+
+    public Map<String, Object> start(Request request) {
+        return start(request, null);
+    }
+
+    public synchronized Map<String, Object> start(Request request, Listener listener) {
         if (latest != null && latest.state.equals("running")) throw invalid("A preset audition is already running");
         var job = new Job(request.items().size());
         latest = job;
-        Thread.ofVirtual().name("Bitwig MCP preset audition").start(() -> run(request, job));
+        Thread.ofVirtual().name("Bitwig MCP preset audition").start(() -> run(request, job, listener));
         return job.report(0);
     }
 
@@ -65,19 +73,21 @@ public final class BitwigPresetAudition {
         return latest.report(offset);
     }
 
-    private void run(Request request, Job job) {
+    private void run(Request request, Job job, Listener listener) {
         try {
             Path cache = Files.createDirectories(request.cache()).toRealPath();
             List<Plan> renders = new ArrayList<>();
             job.phase = "cache";
             for (Item item : request.items()) {
                 if (job.cancel) break;
-                Plan plan = plan(request, cache, item);
+                // Keep the original preset_audition layout. ID-driven jobs isolate identical filenames.
+                Path directory = listener == null ? cache : Files.createDirectories(cache.resolve(token(item.preset().toString())));
+                Plan plan = plan(request, directory, item);
                 if (reuse(request, plan)) {
-                    job.add(plan, "reused", "", comparison(plan));
+                    completed(job, plan, "reused", listener);
                 } else if (item.existingWav() != null && !Files.exists(plan.record, LinkOption.NOFOLLOW_LINKS)) {
                     adopt(request, plan);
-                    job.add(plan, "imported", "", comparison(plan));
+                    completed(job, plan, "imported", listener);
                 } else {
                     renders.add(plan);
                 }
@@ -92,7 +102,7 @@ public final class BitwigPresetAudition {
                         Plan plan = renders.get(index);
                         try {
                             render(request, target, plan);
-                            job.add(plan, "rendered", "", comparison(plan));
+                            completed(job, plan, "rendered", listener);
                         } catch (Exception error) {
                             job.add(plan, "failed", message(error), null);
                             throw error;
@@ -292,16 +302,22 @@ public final class BitwigPresetAudition {
         return PresetRenderDigest.hex(hash);
     }
 
-    private static String digest(Path path) throws IOException {
+    static String digest(Path path) throws IOException {
         try (var stream = new DigestInputStream(Files.newInputStream(path), PresetRenderDigest.sha256())) {
             stream.transferTo(OutputStream.nullOutputStream());
             return PresetRenderDigest.hex(stream.getMessageDigest());
         }
     }
 
-    private static PresetWavMeasurements.VelocityComparison comparison(Plan plan) throws IOException {
-        if (plan.item.velocityComparison() == null) return null;
-        return JSON.readValue(Files.readString(plan.record), Entry.class).velocityComparison();
+    private static void completed(Job job, Plan plan, String status, Listener listener) throws Exception {
+        Entry entry = listener != null || plan.item.velocityComparison() != null
+            ? JSON.readValue(Files.readString(plan.record), Entry.class) : null;
+        if (listener != null) {
+            var preview = new PresetPreview(entry.wav(), PresetPreview.stamp(Path.of(entry.wav())), entry.wavSha256(),
+                entry.renderRevision(), entry.noteOffSeconds(), "audition", entry.measurements());
+            listener.ready(plan.item.preset(), preview);
+        }
+        job.add(plan, status, "", entry == null ? null : entry.velocityComparison());
     }
 
     private static String message(Throwable error) {

@@ -1,0 +1,156 @@
+package io.github.march7.bitwigmcp.features.presets;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.io.ByteArrayOutputStream;
+import java.util.zip.DeflaterOutputStream;
+import java.nio.file.*;
+import java.util.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class NativeIndexTest {
+    @TempDir Path home;
+    private Path serum, hive, user, workspace, database;
+    private PresetIndex index;
+
+    @BeforeEach void setup() throws Exception {
+        serum = Files.createDirectories(home.resolve("serum"));
+        hive = Files.createDirectories(home.resolve("hive-system"));
+        user = Files.createDirectories(home.resolve("hive-user"));
+        workspace = home.resolve("workspace.db");
+        database = home.resolve("index.db");
+        var settings = Files.writeString(home.resolve("config.json"), "{\"workspace_dir\":\"" + home + "\"}");
+        try (var db = new org.sqlite.JDBC().connect("jdbc:sqlite:" + workspace, new Properties());
+             var statement = db.createStatement()) {
+            statement.executeUpdate("CREATE TABLE vst_preset(id, name, filename, dir_id, is_favorite)");
+            statement.executeUpdate("CREATE TABLE vst_dir_tree(id, path, is_factory)");
+            statement.executeUpdate("INSERT INTO vst_dir_tree VALUES(1,'Leads',1),(2,'Custom',0)");
+            statement.executeUpdate("INSERT INTO vst_preset VALUES(7,'LD Sun','sun.spf2',1,0),(9,'LD Sun','sun.spf2',2,1)");
+        }
+        index = new PresetIndex(home, database, new NativeIndex(serum, hive, user, settings, Files.createDirectories(home.resolve("banks"))));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String,Object>> find(String format, String library, String category, String query) throws Exception {
+        return (List<Map<String,Object>>) index.search(new PresetSearch(query, category, List.of(), "", format,
+            library, List.of(), false, 50, 0, null, "", List.of())).get("presets");
+    }
+
+    @Test void serumHeaderAndFallback() throws Exception {
+        byte[] json = """
+            {"presetName":"Hidden Title","presetAuthor":"Composer","tags":["Airy","Soft"],"presetDescription":"明るい"}
+            """.getBytes(StandardCharsets.UTF_8);
+        var data = ByteBuffer.allocate(17 + json.length).order(ByteOrder.LITTLE_ENDIAN);
+        data.put("XferJson\0".getBytes(StandardCharsets.US_ASCII)).putLong(json.length).put(json);
+        var folder = Files.createDirectories(serum.resolve("Factory/Bass/Sub"));
+        Files.write(folder.resolve("Sun.SerumPreset"), data.array());
+        Files.write(serum.resolve("PD Sky.serumpreset"), data.putLong(9, Long.MAX_VALUE).array());
+        index.refresh();
+        var item = find("serumpreset", "factory", "ベース", "Composer Airy 明るい Hidden").getFirst();
+        assertEquals("Hidden Title", item.get("embedded_name"));
+        assertEquals("folder", item.get("category_source"));
+        assertTrue(item.containsKey("native_path"));
+        assertFalse(item.containsKey("preset_path"));
+        assertTrue(find("native", "user", "Pad", "Sky").getFirst().containsKey("warning"));
+    }
+
+    @Test void hiveCategoriesAndDistinctSources() throws Exception {
+        for (Path root : List.of(hive, user)) Files.writeString(root.resolve("Moon.h2p"), """
+            /*@Meta
+            Bank:
+            'Night'
+            Categories:
+            'Pads:Airy, Keys:Plucks'
+            Character:
+            'Soft'
+            Usage:
+            'Wheel'
+            */
+            #ignore=Hidden
+            """);
+        index.refresh();
+        var items = find("h2p", "all", "パッド", "Night Soft Wheel");
+        assertEquals(2, items.size());
+        assertNotEquals(items.getFirst().get("id"), items.getLast().get("id"));
+        assertEquals(1, find("native", "system", "プラック", "Moon").size());
+        assertTrue(find("native", "all", "", "Hidden").isEmpty());
+        Files.delete(user.resolve("Moon.h2p"));
+        assertEquals(1, index.refresh().get("deleted"));
+        assertEquals(1, find("h2p", "all", "", "").size());
+    }
+
+    @Test void spireReadOnlyAndOfflineRecovery() throws Exception {
+        byte[] before = Files.readAllBytes(workspace);
+        index.refresh();
+        var factory = find("spire", "factory", "Lead", "Sun").getFirst();
+        var custom = find("spire", "user", "リード", "Custom").getFirst();
+        assertEquals("9", custom.get("spire_id"));
+        assertEquals(true, custom.get("favorite"));
+        assertEquals("prefix", custom.get("category_source"));
+        assertNotEquals(factory.get("id"), custom.get("id"));
+        assertFalse(factory.containsKey("native_path"));
+        assertArrayEquals(before, Files.readAllBytes(workspace));
+        Path moved = Files.move(workspace, home.resolve("offline"));
+        assertTrue(find("spire", "all", "", "").isEmpty());
+        assertEquals(0, index.refresh().get("deleted"));
+        assertFalse(Files.exists(workspace));
+        Files.move(moved, workspace);
+        assertEquals(2, index.refresh().get("reused"));
+    }
+
+    @Test void upgradePreservesSavedIdAndIsolatesMissingRoot() throws Exception {
+        Path saved = Files.createDirectories(home.resolve("Spire"));
+        Files.writeString(saved.resolve("LD Sun.bwpreset"), "old");
+        new PresetIndex(home, database).refresh();
+        var previous = find("all", "all", "", "").getFirst();
+        index.refresh();
+        assertEquals(3, find("all", "all", "", "Sun").size());
+        assertEquals(previous, find("bwpreset", "all", "", "").getFirst());
+        Files.move(saved, home.resolve("offline"));
+        index.refresh();
+        assertEquals(2, find("native", "all", "", "").size());
+        assertTrue(find("bwpreset", "all", "", "").isEmpty());
+    }
+
+    @Test void sylenthCompressedAndPlainWithDuplicateNamesAndEmptySlots() throws Exception {
+        for (int version : List.of(3031, 3045)) {
+            int count = version == 3031 ? 243 : 244;
+            int stride = count * 4 + 36;
+            var programs = ByteBuffer.allocate(20 + 512 * stride).order(ByteOrder.LITTLE_ENDIAN);
+            programs.putInt(0x73796c31).putInt(version).putInt(512).putInt(count).putInt(0);
+            for (int slot : List.of(1, 512)) {
+                int start = 20 + (slot - 1) * stride;
+                programs.putFloat(start, .25f);
+                programs.position(start + count * 4).put("PD Sky".getBytes(StandardCharsets.UTF_8));
+            }
+            programs.position(20 + stride + count * 4).put("Init".getBytes(StandardCharsets.UTF_8));
+            programs.position(20 + 2 * stride + count * 4).put("Credits".getBytes(StandardCharsets.UTF_8));
+            var bytes = new ByteArrayOutputStream();
+            if (version == 3045) {
+                bytes.write(programs.array(), 0, 8);
+                try (var deflate = new DeflaterOutputStream(bytes)) { deflate.write(programs.array()); }
+            } else bytes.write(programs.array());
+            var file = ByteBuffer.allocate(160 + bytes.size());
+            file.putInt(0x43636e4b).putInt(file.capacity() - 8).putInt(0x46424368).putInt(1)
+                .putInt(0x73796c31).putInt(1).putInt(512);
+            file.position(156).putInt(bytes.size()).put(bytes.toByteArray());
+            Files.write(home.resolve("banks/FactoryBank" + version + ".fxb"), file.array());
+        }
+        Files.writeString(home.resolve("banks/bad.fxb"), "bad");
+        for (String plugin : PresetIndex.PLUGINS) Files.createDirectories(home.resolve(plugin));
+        var result = index.refresh();
+        assertEquals(Set.of("sylenth1/bad.fxb"), ((Map<?,?>) result.get("errors")).keySet());
+        var hits = find("fxb", "factory", "パッド", "Sky");
+        assertEquals(4, hits.size());
+        assertEquals(4, hits.stream().map(h -> h.get("id")).distinct().count());
+        assertEquals(List.of(1, 512), hits.stream().map(h -> (Integer) h.get("bank_slot")).distinct().sorted().toList());
+        assertTrue(hits.stream().allMatch(h -> Files.exists(Path.of((String) h.get("native_path")))));
+        assertEquals(6, index.refresh().get("reused"));
+    }
+}

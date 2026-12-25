@@ -3,6 +3,9 @@ package io.github.march7.bitwigmcp.bitwig;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.nio.charset.StandardCharsets;
 
 final class BitwigPresetFile {
@@ -32,6 +35,21 @@ final class BitwigPresetFile {
             return new Layout(device, resources);
         } catch (NumberFormatException error) {
             return null;
+        }
+    }
+
+    static byte[] metadataRegion(Path file) throws IOException {
+        try (var input = Files.newInputStream(file)) {
+            byte[] header = BitwigPresetFile.readHeader(input);
+            var layout = BitwigPresetFile.layout(header, Files.size(file));
+            if (layout == null || layout.deviceOffset() > 1_048_576) {
+                throw new IOException("Unsupported Bitwig metadata region");
+            }
+            int offset = layout.deviceOffset();
+            byte[] region = Arrays.copyOf(header, offset);
+            int read = input.readNBytes(region, header.length, region.length - header.length);
+            if (read != region.length - header.length) throw new IOException("Incomplete preset header");
+            return region;
         }
     }
 

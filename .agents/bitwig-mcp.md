@@ -39,3 +39,13 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - `preset_description_update` は `FloatDeviceContentsFileFormat` の読み書きにより一時コピーで説明欄を更新し、残りのメタデータ・デバイス本体の一致を検査する。既存のメタデータ領域に収まる場合だけ元ファイルへ同じ inode のまま書き込む。6.2 Beta 3 の Nhato CLAP でブラウザー1件・タグ・Favorites維持と、複数のコピーで preview/apply/再実行/不一致拒否を確認。
 
 - Bitwig 6.2 Beta 3 の Favorites は `mw.Daj().zXc()`。UI スレッド `nf.DkT(Runnable)` で `oh.DkT(rkz)` で既存登録を確認し、`oh.EsT(rkz)` で追加する。Nhato 25件を追加し、ブラウザーの Favorites で25件と、保存済みコレクションの既存491項目の保持を確認した。
+
+- 外部音源の .bwpreset で音色の用途を調べる場合は `preset_category` を参照する。6音源の保存版で `device_category` が Synth でも、音色分類には Pad、Lead、Pluck、Plucks などが入っていた。[横断検索の設計案](../bitwig-mcp/tools/PRESET_SEARCH.md) を参照。
+
+- サブディレクトリで Nyx が Git ルートを認識できない場合、JDK 21 と `./gradlew --settings-file local.settings.gradle.kts test bwextension` でリリース処理を除いてビルドできる。
+- `preset_index` は初回と変更後に `{"action":"refresh"}` を呼ぶ。`preset_search` は `category` を正規化して完全一致、`query` は複数の項目をまたいで全語一致。6音源の保存版で実機検証済み。[利用手順](../bitwig-mcp/README.md#外部音源の横断プリセット検索) を参照。
+
+- ネイティブ対応後の `preset_search` は既定で保存版を含む全形式を検索する。`format: "native"` は Serum 2・Spire・Hive、`format: "bwpreset"` は保存版に限定する。Bitwig の replace_preset に渡せる preset_path は保存版だけ。Serum 2 の XferJson は先頭9バイトの識別子と8バイトのリトルエンディアン長に続く JSON を読む。Hive の Categories は親子をコロン、複数項目をカンマで区切る場合がある。Spire は読み取り専用で p.id を使い、ファイル名が同じ別バンクの音色を区別する。
+
+- `preset_preview` の start は専用の空チェーンで保存版の検索 ID を試聴し、同名別フォルダーも別キャッシュにする。MIDI 60・velocity 80・140 BPM・4拍保持・0〜12拍の条件は `note_off_seconds: 1.7142857142857142`。実機で4音源の WAV と再利用、空チェーン復帰を確認。比較は同じ render_revision に絞る。測定末尾まで続く余韻は release_truncated で下限値を示す。既存 preset_audition キャッシュの取り込みは import_cache。[操作例](../bitwig-mcp/README.md#検索結果の試聴と日本語説明) を参照。
+- Sylenth1 の SoundBanks にある FBCh（syl1）では3031が非圧縮、3045が zlib 圧縮で、確認した17バンクは各512スロット。format=fxb の native_path はバンク本体で、bank_slot が1始まりの音色位置。単体 .bwpreset と分けて扱う。

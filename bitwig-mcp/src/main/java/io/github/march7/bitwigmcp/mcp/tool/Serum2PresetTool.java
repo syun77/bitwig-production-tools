@@ -3,6 +3,7 @@ package io.github.march7.bitwigmcp.mcp.tool;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
+import io.github.march7.bitwigmcp.features.presets.NativePresets;
 import io.github.march7.bitwigmcp.mcp.McpErrorHandler;
 import io.github.march7.bitwigmcp.mcp.McpJson;
 import io.modelcontextprotocol.server.McpServerFeatures;
@@ -22,9 +23,6 @@ import java.util.Set;
 public final class Serum2PresetTool {
     private static final String OPERATION = "serum2_preset_list";
     private static final String EXTENSION = ".serumpreset";
-    private static final Path PRESETS = Path.of(
-        "/Library/Audio/Presets/Xfer Records/Serum 2 Presets/Presets");
-
     public static McpServerFeatures.SyncToolSpecification specification(StructuredLogger logger) {
         var tool = McpSchema.Tool.builder().name(OPERATION)
             .description("List local macOS Serum 2 native presets by name or folder without modifying the library.")
@@ -39,7 +37,7 @@ public final class Serum2PresetTool {
         return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
             .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation(OPERATION,
                 request.arguments() == null ? Map.of() : request.arguments(), logger,
-                Serum2PresetTool::parse, query -> list(PRESETS, query))).build();
+                Serum2PresetTool::parse, query -> list(NativePresets.SERUM, query))).build();
     }
 
     static Query parse(Map<String, Object> args, String operation) {

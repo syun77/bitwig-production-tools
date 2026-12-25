@@ -62,7 +62,7 @@ public final class BitwigPresetDescription {
     private static void updateOne(Format format, String comment, Path file, Map<?, ?> original, boolean apply)
             throws ReflectiveOperationException, IOException {
         var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        byte[] before = metadataRegion(file);
+        byte[] before = BitwigPresetFile.metadataRegion(file);
         Path stage = Files.createTempFile("bitwig-preset-description-", ".bwpreset");
         try {
             Files.copy(file, stage, StandardCopyOption.REPLACE_EXISTING);
@@ -70,7 +70,7 @@ public final class BitwigPresetDescription {
             format.setComment.invoke(null, edited, comment);
             format.write.invoke(format.writer, stage.toFile(), edited);
             Map<?, ?> verified = format.read(stage);
-            byte[] after = metadataRegion(stage);
+            byte[] after = BitwigPresetFile.metadataRegion(stage);
             if (!format.comment(verified).equals(comment) || !otherMetadataMatches(original, verified)) {
                 throw new IOException("Bitwig did not preserve all other metadata");
             }
@@ -98,21 +98,6 @@ public final class BitwigPresetDescription {
             throw new IOException("Use an absolute path to an existing .bwpreset file");
         }
         return path.toRealPath();
-    }
-
-    private static byte[] metadataRegion(Path file) throws IOException {
-        try (var input = Files.newInputStream(file)) {
-            byte[] header = BitwigPresetFile.readHeader(input);
-            var layout = BitwigPresetFile.layout(header, Files.size(file));
-            if (layout == null || layout.deviceOffset() > 1_048_576) {
-                throw new IOException("Unsupported Bitwig metadata region");
-            }
-            int offset = layout.deviceOffset();
-            byte[] region = Arrays.copyOf(header, offset);
-            int read = input.readNBytes(region, header.length, region.length - header.length);
-            if (read != region.length - header.length) throw new IOException("Incomplete preset header");
-            return region;
-        }
     }
 
     private static boolean payloadMatches(Path file, Path stage, int offset) throws IOException {

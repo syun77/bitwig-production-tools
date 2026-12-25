@@ -1,5 +1,9 @@
 package io.github.march7.bitwigmcp.bitwig;
 
+import io.github.march7.bitwigmcp.features.presets.*;
+import io.github.march7.bitwigmcp.common.error.BitwigApiException;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,6 +43,62 @@ class PresetWavMeasurementsTest {
         byte[] data = Files.readAllBytes(file);
         Files.write(file, java.util.Arrays.copyOf(data, data.length - 6));
         assertThrows(IOException.class, () -> PresetWavMeasurements.read(file, 0.5));
+    }
+
+    @Test void describesTruncatedReleaseWithoutClaimingExactLength() {
+        var m = new PresetWavMeasurements(44100, 24, 44100, 1, -6, -15, -4, 0, .3, .6, true,
+            List.of(.05, .1, .15, .7));
+        var result = new PresetPreview("", "", "", "test", .4, "manual", m).describe();
+        assertEquals(List.of("slow_attack", "high", "wide", "release_truncated"), result.tags());
+        assertTrue(result.text().contains("0.60秒以上"));
+        assertTrue(result.text().contains("高域"));
+    }
+
+    @Test void linksAudioAndInvalidatesChangedFiles() throws Exception {
+        var index = new PresetIndex(directory, directory.resolve("db"));
+        var source = Files.writeString(Files.createDirectories(directory.resolve("Spire")).resolve("A.bwpreset"), "one");
+        var previews = new PresetPreviews(index, null);
+        index.refresh();
+        var all = new PresetSearch("", "", List.of(), "", "all", "all", List.of(), false, 10, 0, null, "", List.of());
+        String id = (String) ((Map<?,?>) ((List<?>) index.search(all).get("presets")).getFirst()).get("id");
+        Path wav = writeWave(true);
+        previews.analyze(id, wav, "rev", .5);
+        assertEquals("manual", previews.get(id).get("origin"));
+        var measured = new PresetSearch("立ち上がりが速い", "", List.of(), "", "all", "all",
+            List.of(), false, 10, 0, true, "rev", List.of("short_release", "side_dominant"));
+        assertEquals(1, index.search(measured).get("total"));
+        assertEquals(1, index.refresh().get("preview_count"));
+        Files.writeString(wav, "broken");
+        assertThrows(BitwigApiException.class, () -> previews.get(id));
+        assertEquals(0, index.search(measured).get("total"));
+        previews.analyze(id, writeWave(true), "rev", .5);
+        Files.writeString(source, "different");
+        assertEquals(0, index.search(measured).get("total"));
+        assertEquals(0, index.refresh().get("preview_count"));
+    }
+
+    @Test void importsVerifiedAuditionAndRejectsChangedAudio() throws Exception {
+        var index = new PresetIndex(directory, directory.resolve("db"));
+        var source = Files.writeString(Files.createDirectories(directory.resolve("Hive")).resolve("One.bwpreset"), "one");
+        index.refresh();
+        var audition = new BitwigPresetAudition(null, null, null);
+        var previews = new PresetPreviews(index, audition);
+        var item = new BitwigPresetAudition.Item(source, 0, 2, .5, writeWave(true), null, null);
+        Path cache = directory.resolve("cache");
+        var request = new BitwigPresetAudition.Request("scratch", "rev", cache, 1, RATE, -1, List.of(item));
+        var report = audition.start(request);
+        for (int i = 0; i < 200 && "running".equals(report.get("state")); i++) {
+            Thread.sleep(10);
+            report = audition.status((String) report.get("job_id"), 0, false);
+        }
+        assertEquals("completed", report.get("state"), report.toString());
+        assertEquals(1, previews.importCache(cache).get("imported"));
+        assertEquals(1, previews.importCache(cache).get("reused"));
+        try (var paths = Files.list(cache)) {
+            Files.writeString(paths.filter(p -> p.toString().endsWith(".wav")).findFirst().orElseThrow(), "broken");
+        }
+        assertEquals(1, previews.importCache(cache).get("failed"));
+        assertEquals(0, index.status().get("preview_count"));
     }
 
     private Path writeWave(boolean audible) throws IOException {

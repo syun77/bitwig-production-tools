@@ -596,3 +596,30 @@
 
 - 完了。Serum 2 標準ライブラリを読み取り専用で検索する `serum2_preset_list` を追加。名前・フォルダの部分一致とページングに対応。
 - Gradle の既存18テストに合格。拡張をインストールし、Bitwig 再起動後の `tools/list` に登録を確認。稼働 MCP で746件を100件×7ページと46件に分けて取得し、実ファイルの相対パスと完全一致。Factory/Lead の54件も照合済み。
+
+## 外部音源の横断プリセット検索の検討（完了）
+
+- 6音源の検索範囲・試聴・適用と試作条件を bitwig-mcp/tools/PRESET_SEARCH.md に整理し、.agents/bitwig-mcp.md に分類の違いを追記した。
+- find と Python の読み取り専用集計で保存版1,066件、音色分類あり1,065件、Pad 109件を確認。初回の一律 Synth はデバイス分類。Python で設計案の相対リンクと JSON を確認。git diff --check 成功。
+- 検討の残件・障害なし。実装と実機ロードは対象外。試作時は保存版の読み取りと分類検索から開始する。
+
+## 横断プリセット検索フェーズ1（完了）
+
+- 6音源の .bwpreset を索引化する preset_index と preset_search を実装。PresetMetadata、PresetIndex、PresetSearch、PresetLibraryTool、PresetLibraryToolTest を追加。BitwigPresetDescription と BitwigPresetFile のヘッダー処理を共通化し、McpServerManager に登録。README と tools/PRESET_SEARCH.md に参考仕様の全語一致、バンク、再走査を記載。
+- JDK 21 を一時取得。通常設定は Nyx の Git ルート判定で失敗したため local.settings.gradle.kts を追加。./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功。合成テスト4件を含む全22件成功。git diff --check 成功。
+- 旧拡張を BitwigMCP.bwextension.before-preset-search.backup に保存し、配置後に cmp 一致。初回索引 1,066 件、警告なし。Bitwig を起動し tools/bitwig-mcp.py で list、preset_index refresh（全件再利用）・status、preset_search（パッド109件で先頭4音源、プラック44件、Nhato 内 lead melodic 8件）を確認。プロジェクト編集なし。
+- 残件・障害なし。今後は音源固有形式の拡張を検討。コミット・プッシュなし。
+
+## 横断プリセット検索フェーズ2（完了）
+
+- NativeIndex、NativePresets、SpireWorkspace を追加し PresetIndex、PresetSearch、PresetLibraryTool と既存 Serum2PresetTool・SpirePresetTool を更新。保存版の索引と ID を維持し、ネイティブ専用テーブル、形式・ライブラリ指定、分類根拠、内部名検索を追加。README と tools/PRESET_SEARCH.md を更新。
+- NativeIndexTest・PresetLibraryToolTest を含め JDK 21 で ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension が26件全合格。索引コピーで移行・再走査を確認。git diff --check 成功。
+- 旧拡張と旧索引を before-native-search 名でバックアップして配置。通常終了の AppleScript が -128 を返したがプロセス停止を確認後に起動。tools/bitwig-mcp.py で実機登録・全件再利用・既存ツールの件数・Spire DB の前後一致を確認。保存版1,066件、Serum 2 746件、Spire 1,527件、Hive 2,492件、計5,831件。ネイティブのパッド701件、Factory/Lead 54件、Nhato 128件、Hive Pad soft attack 223件。
+- 残件・障害なし。ネイティブ音色の読み込みと試聴生成は対象外。コミット・プッシュなし。
+
+## 横断プリセット検索フェーズ3・Sylenth1（完了）
+
+- BitwigPresetAudition、PresetWavMeasurements、PresetPreview、PresetPreviews、PreviewStore、PresetIndex、PresetSearch、PresetLibraryTool、PresetPreviewTool、McpServerManager を追加・更新。検索 ID からの試聴、キャッシュ検証、測定に基づく日本語説明と絞り込みを実装。SylenthBank、NativeIndex、NativePresets 等で Sylenth1 保存版・FXB を追加し README、tools/PRESET_SEARCH.md に記載。
+- NativeIndexTest と PresetWavMeasurementsTest を拡張。初回 FXB テストの未作成フォルダー警告を合成環境で修正後、JDK 21 の ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension が30件全合格。git diff --check 成功。
+- 拡張・索引を before-preview、before-sylenth1 名でバックアップ。通常終了コマンドは -128 を返したが再起動後の新しい MCP ツール登録と実行を確認。専用プロジェクトをローカル .bitwig-mcp/preview-projects に新規作成し、単音の配置、保存、4音源の書き出し・再利用・空チェーン復帰を確認。測定キャッシュ128件を照合し、再索引で試聴132件を維持。Sylenth1 は保存版567件と17バンクの3,610件。実機の全10,008件再利用、README 検索例11件、4件の WAV 照合と日本語説明一致を確認。
+- 実装の残件・障害なし。全件レンダーと音源独自形式の直接ロードは対象外。コミット・プッシュなし。

@@ -1,0 +1,225 @@
+package io.github.march7.bitwigmcp.features.presets;
+
+import io.github.march7.bitwigmcp.bitwig.PresetMetadata;
+
+import io.github.march7.bitwigmcp.bitwig.PresetPreview;
+import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.*;
+
+public final class PresetIndex {
+    public static final List<String> PLUGINS = List.of("Serum 2", "Spire", "VPS Avenger", "Hive", "ZENOLOGY", "Xpand!2", "Sylenth1");
+    private final Path library;
+    private final Path database;
+    private final NativeIndex nativeIndex;
+
+    public PresetIndex(Path library, Path database) {
+        this(library, database, null);
+    }
+
+    PresetIndex(Path library, Path database, NativeIndex nativeIndex) {
+        this.nativeIndex = nativeIndex;
+        this.library = library.toAbsolutePath();
+        this.database = database.toAbsolutePath();
+    }
+
+    public static PresetIndex local() {
+        Path home = Path.of(System.getProperty("user.home"));
+        return new PresetIndex(home.resolve("Documents/Bitwig Studio/Library/Presets"),
+            home.resolve(".bitwig-mcp/preset-index.sqlite3"),
+            new NativeIndex(NativePresets.SERUM, Path.of("/Library/Audio/Presets/u-he/Hive"),
+                home.resolve("Library/Audio/Presets/u-he/Hive"), SpireWorkspace.SETTINGS,
+                home.resolve("Library/Application Support/LennarDigital/Sylenth1/SoundBanks")));
+    }
+
+    record Entry(String plugin, String relative, String stamp, PresetMetadata meta,
+                 NativeIndex.Source source, String locator, NativePresets.Info info) {
+        Entry(String plugin, String relative, String stamp, PresetMetadata meta) {
+            this(plugin, relative, stamp, meta, null, relative, null);
+        }
+
+        String id() { return UUID.nameUUIDFromBytes(relative.getBytes(StandardCharsets.UTF_8)).toString(); }
+        String version() {
+            return format().equals("spire") ? String.join("\0", info.library(), info.folder(), info.name(), info.filename()) : stamp;
+        }
+        Path nativePath() {
+            return source.path().resolve(format().equals("fxb") ? info.filename() : locator);
+        }
+        void checkFile(Path library) throws IOException {
+            if (format().equals("spire")) return;
+            Path file = source == null ? library.resolve(locator) : nativePath();
+            if (!stamp.equals(PresetPreview.stamp(file))) throw new IOException("Source changed. Refresh preset_index");
+        }
+        String format() { return source == null ? "bwpreset" : source.format(); }
+        String root() { return source == null ? plugin : source.key(); }
+    }
+    record Snapshot(Map<String, Entry> entries, Set<String> offline, Map<String, PresetPreview> previews) {
+        Snapshot(Map<String, Entry> entries, Set<String> offline) { this(entries, offline, Map.of()); }
+    }
+
+    private Connection open() throws SQLException {
+        return new org.sqlite.JDBC().connect("jdbc:sqlite:" + database, new Properties());
+    }
+
+    synchronized Snapshot snapshot() throws SQLException {
+        if (!Files.exists(database)) return new Snapshot(Map.of(), Set.copyOf(PLUGINS));
+        try (Connection db = open()) {
+            return read(db);
+        }
+    }
+
+    private Snapshot read(Connection db) throws SQLException {
+        var snapshot = saved(db);
+        if (nativeIndex != null) nativeIndex.read(db, snapshot.entries(), snapshot.offline());
+        snapshot.entries().values().removeIf(entry -> snapshot.offline().contains(entry.root()));
+        return new Snapshot(snapshot.entries(), snapshot.offline(), PreviewStore.read(db, snapshot.entries(), library));
+    }
+
+    private Snapshot saved(Connection db) throws SQLException {
+        Map<String, Entry> entries = new HashMap<>();
+        Set<String> offline = new TreeSet<>(PLUGINS);
+        try (var statement = db.createStatement();
+             var rows = statement.executeQuery("SELECT * FROM roots LEFT JOIN presets USING(plugin)")) {
+            while (rows.next()) {
+                String plugin = rows.getString("plugin");
+                if (rows.getBoolean("online")) offline.remove(plugin);
+                String relative = rows.getString("relative");
+                if (relative != null) entries.put(relative, new Entry(plugin, relative, rows.getString("stamp"),
+                    new PresetMetadata(rows.getString("category"), rows.getString("tags"), rows.getString("comment"),
+                        rows.getString("device"), rows.getString("warning"))));
+            }
+        }
+        for (String plugin : PLUGINS) if (!Files.isDirectory(library.resolve(plugin))) offline.add(plugin);
+        return new Snapshot(entries, offline);
+    }
+
+    private void scan(String plugin, Map<String, Entry> previous, Map<String, Entry> current) throws IOException {
+        Path directory = library.resolve(plugin).toRealPath();
+        if (!Files.isDirectory(directory)) throw new IOException("Missing preset directory");
+        Files.walkFileTree(directory, new SimpleFileVisitor<>() {
+            @Override public FileVisitResult visitFile(Path path, BasicFileAttributes attributes) {
+                if (attributes.isRegularFile() && path.toString().toLowerCase(Locale.ROOT).endsWith(".bwpreset")) {
+                    String relative = Path.of(plugin).resolve(directory.relativize(path)).toString();
+                    String stamp = attributes.size() + "/" + attributes.lastModifiedTime();
+                    Entry old = previous.get(relative);
+                    current.put(relative, old != null && stamp.equals(old.stamp()) && old.meta().warning().isEmpty()
+                        ? old : new Entry(plugin, relative, stamp, PresetMetadata.read(path)));
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    public synchronized Map<String, Object> refresh() throws SQLException, IOException {
+        Files.createDirectories(database.getParent());
+        try (Connection db = open(); var statement = db.createStatement()) {
+            db.setAutoCommit(false);
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS roots(plugin TEXT PRIMARY KEY, online INTEGER)");
+            statement.executeUpdate("""
+                CREATE TABLE IF NOT EXISTS presets(relative TEXT PRIMARY KEY, plugin TEXT, stamp TEXT,
+                    category TEXT, tags TEXT, comment TEXT, device TEXT, warning TEXT)
+                """);
+            var previous = saved(db).entries();
+            int changed = 0, reused = 0, deleted = 0;
+            Map<String, String> errors = new TreeMap<>();
+            try (var root = db.prepareStatement("INSERT OR REPLACE INTO roots VALUES(?,?)");
+                 var put = db.prepareStatement("INSERT OR REPLACE INTO presets VALUES(?,?,?,?,?,?,?,?)");
+                 var remove = db.prepareStatement("DELETE FROM presets WHERE relative=?")) {
+                for (String plugin : PLUGINS) {
+                    Map<String, Entry> current = new HashMap<>();
+                    try {
+                        scan(plugin, previous, current);
+                    } catch (IOException | SecurityException e) {
+                        errors.put(plugin, e.toString());
+                    }
+                    root.setString(1, plugin);
+                    root.setBoolean(2, !errors.containsKey(plugin));
+                    root.executeUpdate();
+                    if (errors.containsKey(plugin)) continue;
+                    for (Entry entry : current.values()) {
+                        if (previous.get(entry.relative()) == entry) {
+                            reused++;
+                            continue;
+                        }
+                        var meta = entry.meta();
+                        int i = 1;
+                        for (String value : List.of(entry.relative(), plugin, entry.stamp(), meta.category(),
+                                meta.tags(), meta.comment(), meta.deviceId(), meta.warning())) put.setString(i++, value);
+                        put.executeUpdate();
+                        changed++;
+                    }
+                    for (Entry old : previous.values()) {
+                        if (old.plugin().equals(plugin) && !current.containsKey(old.relative())) {
+                            remove.setString(1, old.relative());
+                            deleted += remove.executeUpdate();
+                        }
+                    }
+                }
+            }
+            if (nativeIndex != null) {
+                var nativeCounts = nativeIndex.refresh(db, errors);
+                changed += nativeCounts.changed();
+                reused += nativeCounts.reused();
+                deleted += nativeCounts.deleted();
+            }
+            var result = summary(read(db));
+            result.put("changed", changed);
+            result.put("reused", reused);
+            result.put("deleted", deleted);
+            result.put("errors", errors);
+            db.commit();
+            return result;
+        }
+    }
+
+    public synchronized Map<String, Object> status() throws SQLException {
+        return summary(snapshot());
+    }
+
+    private Map<String, Object> summary(Snapshot snapshot) {
+        var result = new LinkedHashMap<String, Object>();
+        Map<String, Integer> counts = new TreeMap<>(), warnings = new TreeMap<>();
+        for (String plugin : PLUGINS) if (!snapshot.offline().contains(plugin)) counts.put(plugin, 0);
+        Map<String, Integer> formats = new TreeMap<>();
+        for (Entry entry : snapshot.entries().values()) {
+            if (snapshot.offline().contains(entry.root())) continue;
+            formats.merge(entry.format(), 1, Integer::sum);
+            counts.merge(entry.plugin(), 1, Integer::sum);
+            if (!entry.meta().warning().isEmpty()) warnings.merge(entry.meta().warning(), 1, Integer::sum);
+        }
+        result.put("total", counts.values().stream().mapToInt(Integer::intValue).sum());
+        result.put("by_plugin", counts);
+        result.put("by_format", formats);
+        result.put("unavailable", snapshot.offline());
+        result.put("warnings", warnings);
+        result.put("preview_count", snapshot.previews().size());
+        result.put("indexed", Files.exists(database));
+        return result;
+    }
+
+    Path library() { return library; }
+    Path cache() { return database.resolveSibling("preset-previews"); }
+
+    synchronized void store(Map<Entry, PresetPreview> previews) throws SQLException, IOException {
+        if (previews.isEmpty()) return;
+        for (var entry : previews.keySet()) entry.checkFile(library);
+        try (var db = open()) {
+            db.setAutoCommit(false);
+            PreviewStore.put(db, previews);
+            db.commit();
+        }
+    }
+
+    public synchronized Map<String, Object> search(PresetSearch query) throws SQLException {
+        var snapshot = snapshot();
+        var result = query.search(library, snapshot.entries().values(), snapshot.previews());
+        result.put("unavailable", snapshot.offline());
+        result.put("indexed", Files.exists(database));
+        return result;
+    }
+}
