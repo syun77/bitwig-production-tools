@@ -6,7 +6,13 @@ import java.text.Normalizer;
 import java.util.*;
 
 public record PresetSearch(String query, String category, List<String> plugins, String bank, String format, String collection,
+                           List<String> prefer, boolean diverse, int limit, int offset, Boolean hasPreview, String revision, List<String> audioTags,
+                           PresetSimilarity similarity) {
+    public PresetSearch(String query, String category, List<String> plugins, String bank, String format, String collection,
                            List<String> prefer, boolean diverse, int limit, int offset, Boolean hasPreview, String revision, List<String> audioTags) {
+        this(query, category, plugins, bank, format, collection, prefer, diverse, limit, offset, hasPreview, revision, audioTags, null);
+    }
+
     public static String fold(String value) {
         return Normalizer.normalize(value, Normalizer.Form.NFKC).strip().toLowerCase(Locale.ROOT);
     }
@@ -46,9 +52,10 @@ public record PresetSearch(String query, String category, List<String> plugins, 
         return false;
     }
 
-    private record Hit(String plugin, int score, Map<String, Object> output) {}
+    private record Hit(String plugin, double similarity, int score, Map<String, Object> output) {}
 
     Map<String, Object> search(Path library, Collection<PresetIndex.Entry> entries, Map<String, PresetPreview> previews) {
+        var reference = similarity == null ? null : similarity.resolve(entries, previews);
         var terms = Arrays.stream(fold(query).split("(?U)\\s+")).filter(s -> !s.isBlank()).distinct().toList();
         var hits = new ArrayList<Hit>();
         Map<String, Integer> counts = new TreeMap<>();
@@ -62,6 +69,14 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             var preview = previews.get(entry.relative());
             if (hasPreview != null && hasPreview != (preview != null)) continue;
             if (!revision.isBlank() && (preview == null || !revision.equals(preview.revision()))) continue;
+            PresetSimilarity.Match match = null;
+            if (reference != null) {
+                if (!PresetSimilarity.usable(preview) || entry.id().equals(similarity.id())) continue;
+                if (similarity.otherPluginsOnly() && entry.plugin().equals(reference.plugin())) continue;
+                boolean compatible = reference.compatible(preview);
+                if (similarity.sameRecipe() && !compatible) continue;
+                match = PresetSimilarity.compare(reference, preview, compatible);
+            }
             var audio = preview == null ? null : preview.describe();
             if (!audioTags.isEmpty() && (audio == null || !audio.tags().containsAll(audioTags))) continue;
             var meta = entry.meta();
@@ -148,16 +163,26 @@ public record PresetSearch(String query, String category, List<String> plugins, 
                 item.put("audio_tags", audio.tags());
                 item.put("render_revision", preview.revision());
             }
+            if (match != null) {
+                item.put("similarity", match.score());
+                item.put("feature_distances", match.distances());
+                item.put("same_recipe", match.sameRecipe());
+            }
             item.put("load_verified", false);
             if (!meta.warning().isEmpty()) item.put("warning", meta.warning());
-            hits.add(new Hit(entry.plugin(), score, item));
+            hits.add(new Hit(entry.plugin(), match == null ? 0 : match.score(), score, item));
             formats.merge(entry.format(), 1, Integer::sum);
             counts.merge(entry.plugin(), 1, Integer::sum);
         }
-        hits.sort(Comparator.comparingInt(Hit::score).reversed()
+        hits.sort(Comparator.comparingDouble(Hit::similarity).reversed()
+            .thenComparing(Comparator.comparingInt(Hit::score).reversed())
             .thenComparing(h -> h.output().get("id").toString()));
         if (diverse) interleave(hits);
         var result = new LinkedHashMap<String, Object>();
+        if (reference != null) {
+            result.put("reference", Map.of("id", similarity.id(), "plugin", reference.plugin(),
+                "render_revision", reference.preview().revision(), "preview_wav", reference.preview().wav()));
+        }
         result.put("total", hits.size());
         result.put("by_plugin", counts);
         result.put("by_format", formats);
@@ -188,7 +213,8 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             int end = start;
             Map<String, Integer> ranks = new HashMap<>();
             Map<Hit, Integer> order = new IdentityHashMap<>();
-            while (end < hits.size() && hits.get(end).score() == hits.get(start).score()) {
+            while (end < hits.size() && hits.get(end).similarity() == hits.get(start).similarity()
+                    && hits.get(end).score() == hits.get(start).score()) {
                 Hit hit = hits.get(end++);
                 order.put(hit, ranks.merge(hit.plugin(), 1, Integer::sum));
             }

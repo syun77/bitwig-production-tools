@@ -125,6 +125,9 @@ class PresetLibraryToolTest {
         }
         for (var bad : List.of(Map.<String,Object>of("limit", 1.5), Map.<String,Object>of("plugins", List.of("invalid")),
                 Map.<String,Object>of("format", "wav"), Map.<String,Object>of("library", "none"),
+                Map.<String,Object>of("similar_to", " "), Map.<String,Object>of("same_recipe", false),
+                Map.<String,Object>of("similar_to", "id", "other_plugins_only", 1),
+                Map.<String,Object>of("similar_to", "id", "has_preview", false),
                 Map.<String,Object>of("offset", -1), Map.<String,Object>of("typo", true)))
             assertThrows(BitwigApiException.class, () -> PresetLibraryTool.parse(bad, "preset_search"));
     }

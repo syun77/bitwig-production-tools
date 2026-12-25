@@ -76,7 +76,7 @@ public class BitwigMcpExtension extends ControllerExtension implements ConfigCha
             ServletHolder mcpServlet = mcpServerManager.createMcpServlet(MCP_ENDPOINT_PATH);
 
             // Start Jetty server with the MCP servlet
-            jettyServerManager.startServer(mcpServlet, MCP_ENDPOINT_PATH);
+            jettyServerManager.startServer(mcpServlet, MCP_ENDPOINT_PATH, mcpServerManager.auditionServlet());
         } catch (Throwable t) {
             logger.error("Failed to create MCP servlet or start server", t);
             try {
@@ -116,7 +116,7 @@ public class BitwigMcpExtension extends ControllerExtension implements ConfigCha
             ServletHolder mcpServlet = mcpServerManager.createMcpServlet(MCP_ENDPOINT_PATH);
 
             // Restart Jetty server with the MCP servlet
-            jettyServerManager.restartServer(mcpServlet, MCP_ENDPOINT_PATH);
+            jettyServerManager.restartServer(mcpServlet, MCP_ENDPOINT_PATH, mcpServerManager.auditionServlet());
         } catch (Throwable t) {
             logger.error("Failed to create MCP servlet or restart server", t);
         } finally {

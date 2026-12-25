@@ -50,7 +50,7 @@ public class JettyServerManager {
      * @param endpointPath The endpoint path for the servlet, or null if no servlet provided
      * @throws Exception if the server fails to start
      */
-    public void startServer(ServletHolder mcpServlet, String endpointPath) throws Exception {
+    public void startServer(ServletHolder mcpServlet, String endpointPath, ServletHolder audition) throws Exception {
         if (jettyServer != null && jettyServer.isRunning()) {
             logger.info("Bitwig MCP Server is already running");
             return;
@@ -76,6 +76,7 @@ public class JettyServerManager {
         // Register servlet if provided
         if (mcpServlet != null && endpointPath != null) {
             contextHandler.addServlet(mcpServlet, endpointPath);
+            contextHandler.addServlet(audition, "/audition");
             this.currentEndpointPath = endpointPath;
         }
 
@@ -116,7 +117,7 @@ public class JettyServerManager {
      * @param endpointPath The endpoint path for the servlet, or null if no servlet provided
      * @throws Exception if the server fails to restart
      */
-    public void restartServer(ServletHolder mcpServlet, String endpointPath) throws Exception {
+    public void restartServer(ServletHolder mcpServlet, String endpointPath, ServletHolder audition) throws Exception {
         logger.info("Bitwig MCP Extension: Beginning graceful server restart");
 
         // Stop the current server if running
@@ -130,7 +131,7 @@ public class JettyServerManager {
 
         // Start the server with new configuration
         logger.info("Bitwig MCP Extension: Starting server with updated configuration");
-        startServer(mcpServlet, endpointPath);
+        startServer(mcpServlet, endpointPath, audition);
 
         logger.info("Bitwig MCP Extension: Server restart completed successfully");
     }

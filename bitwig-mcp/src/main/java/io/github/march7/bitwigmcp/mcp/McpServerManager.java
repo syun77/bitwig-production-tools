@@ -89,6 +89,10 @@ public class McpServerManager {
     private final BitwigMcpExtensionDefinition extensionDefinition;
     private final ControllerHost controllerHost;
 
+    private ServletHolder auditionServlet;
+
+    public ServletHolder auditionServlet() { return auditionServlet; }
+
     private HttpServletStreamableServerTransportProvider transportProvider;
 
     // Reusable controllers - initialized once during first start
@@ -187,6 +191,7 @@ public class McpServerManager {
 
         var sampleIndex = SampleIndex.local();
         var presetIndex = PresetIndex.local();
+        auditionServlet = new ServletHolder(new AuditionServlet(bitwigApiFacade, presetIndex));
         McpServer.sync(this.transportProvider)
             .serverInfo("Bitwig MCP", extensionDefinition.getVersion())
             .capabilities(McpSchema.ServerCapabilities.builder()

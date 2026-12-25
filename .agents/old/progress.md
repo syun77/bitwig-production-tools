@@ -623,3 +623,22 @@
 - NativeIndexTest と PresetWavMeasurementsTest を拡張。初回 FXB テストの未作成フォルダー警告を合成環境で修正後、JDK 21 の ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension が30件全合格。git diff --check 成功。
 - 拡張・索引を before-preview、before-sylenth1 名でバックアップ。通常終了コマンドは -128 を返したが再起動後の新しい MCP ツール登録と実行を確認。専用プロジェクトをローカル .bitwig-mcp/preview-projects に新規作成し、単音の配置、保存、4音源の書き出し・再利用・空チェーン復帰を確認。測定キャッシュ128件を照合し、再索引で試聴132件を維持。Sylenth1 は保存版567件と17バンクの3,610件。実機の全10,008件再利用、README 検索例11件、4件の WAV 照合と日本語説明一致を確認。
 - 実装の残件・障害なし。全件レンダーと音源独自形式の直接ロードは対象外。コミット・プッシュなし。
+
+## 保存済み1,633件のカテゴリ別試聴と測定（完了）
+
+- 専用プロジェクト Category Auditions をローカルに作成。140 BPM、音量0.38固定。33分類と未分類1件を24種類の試聴条件で書き出した。打楽器の範囲確認を含む26クリップのノートを照合した。作業前の索引、再開スクリプト batch.py、確認用 check_batch.py と catalog.py、MIDI、試聴一覧 auditions.html、測定と説明 auditions.json、verification.json は ~/.bitwig-mcp/category-auditions に保存した。音声は ~/.bitwig-mcp/preset-previews に保存し、元プリセットは変更していない。
+- BitwigPresetAudition、PresetPreviews、PresetPreviewTool、README に任意の settle_ms を追加。JDK 21、./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功、旧拡張を before-settle.backup に退避して導入。通常終了の AppleScript は -128 を返したが再起動後に実機で登録と動作を確認。Serum 2 のタイムアウトは再試行し、Xpand!2 全件を1秒待機で録り直した。打楽器6件を発音マップに応じて調整。ティンパニ2件は強弱3段階で再試行。末尾到達8件を30拍に延長し、うち2件は60拍で測定完了。
+- Bitwig MCP preset_index refresh、preset_search と catalog.py で確認。保存版1,633件、未試聴0件、元音色とWAV照合・形式・長さ・測定・説明のエラー0件、重複波形0件、余韻の末尾到達0件。44.1 kHz・24 bitステレオ、約3.01 GB。専用プロジェクト保存・空チェーン確認。HTML全音声リンク、node --check、git diff --check 成功。音量の正規化は行わず同一フェーダー条件を保持。コミット・プッシュは行っていない。
+- 残件・障害なし。試聴一覧を再生成する場合は bitwig-mcp で python3 ~/.bitwig-mcp/category-auditions/catalog.py を実行する。
+
+## フェーズ4 類似プリセット検索（完了）
+
+- PresetSimilarity、PresetSearch、PresetLibraryTool、PresetSimilarityTest、PresetLibraryToolTest、README、tools/PRESET_SEARCH.md を追加・更新。測定済みの基準音から別音源の候補を帯域・立ち上がり・余韻・左右差で順位付け。
+- JDK 21 で ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功。32件成功。索引コピーに対する全基準音の検証で1,591件は同条件、42件は条件解除で別音源の候補を確認。
+- before-similarity.backup へ退避後に導入。終了要求は -128 だったが通常再起動後に tools/bitwig-mcp.py list --schema と preset_index、preset_search で確認。1,633件、Serum 2 のパッドから別音源175件、Xpand!2 絞り込み、条件解除時に自身を除く1,632件を確認。git diff --check 成功。聴感による重みの調整は未実施。残作業・障害なし。再検証は README の類似検索例を使用。コミット・プッシュなし。
+
+## フェーズ5 試聴一覧の類似検索と比較（完了）
+
+- bitwig-mcp/tools/audition/{build.py,index.html,similarity.js,test.js} と README に実装・手順を追加。ローカルの catalog.py と auditions.html は .before-phase5 に退避して更新。JSON と WAV は保持。
+- node tools/audition/test.js、node --check、git diff --check 成功。全1,633件の測定と相対 WAV パスを照合。全件を基準にして同条件候補なし42件、条件を広げると全件に別音源候補あり。
+- 消音したテスト用 Chrome で幅1160と390、Serum 2 のパッドから175件、最上位0.921、音声の再生位置、A→B 自動遷移、候補変更とキー操作、一覧復帰、0件から条件解除を確認。聴感評価は未実施。障害・残作業なし。再生成は bitwig-mcp で python3 tools/audition/build.py。コミット・プッシュなし。

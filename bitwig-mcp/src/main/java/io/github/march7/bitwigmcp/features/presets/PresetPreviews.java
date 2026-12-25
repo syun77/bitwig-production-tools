@@ -29,7 +29,7 @@ public final class PresetPreviews {
     }
 
     public Map<String, Object> start(List<String> ids, String project, String revision, double from, double to,
-                                      double off, int rate, double peak) throws Exception {
+                                      double off, int rate, double peak, int settleMs) throws Exception {
         var snapshot = index.snapshot();
         Map<Path, PresetIndex.Entry> targets = new LinkedHashMap<>();
         var requested = Set.copyOf(ids);
@@ -44,7 +44,7 @@ public final class PresetPreviews {
         targets.forEach((path, entry) -> paths.put(entry.id(), path));
         var items = ids.stream().map(id ->
             new BitwigPresetAudition.Item(paths.get(id), from, to, off, null, null, null)).toList();
-        var request = new BitwigPresetAudition.Request(project, revision, index.cache(), 3, rate, peak, items);
+        var request = new BitwigPresetAudition.Request(project, revision, index.cache(), 3, rate, peak, items, settleMs);
         return audition.start(request, (path, preview) -> index.store(Map.of(targets.get(path), preview)));
     }
 

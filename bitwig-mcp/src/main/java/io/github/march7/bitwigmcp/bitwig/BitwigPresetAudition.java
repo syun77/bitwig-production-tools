@@ -36,7 +36,12 @@ public final class BitwigPresetAudition {
     public record VelocityRecipe(int midiNote, int weakVelocity, int strongVelocity, double weakStartSeconds,
                                  double strongStartSeconds, double noteDurationSeconds) {}
     public record Request(String project, String renderRevision, Path cache, int pilotCount, int sampleRate,
-                          double maxPeakDbfs, List<Item> items) {}
+                          double maxPeakDbfs, List<Item> items, int settleMs) {
+        public Request(String project, String renderRevision, Path cache, int pilotCount, int sampleRate,
+                       double maxPeakDbfs, List<Item> items) {
+            this(project, renderRevision, cache, pilotCount, sampleRate, maxPeakDbfs, items, 0);
+        }
+    }
     private record Plan(Item item, PresetRenderDigest digest, String fingerprint, Path record, Path wav) {}
     record Entry(String fingerprint, String source, String presetSha256, String wavSha256, String wav,
                  String renderRevision, double startBeat, double endBeat, double noteOffSeconds,
@@ -203,6 +208,8 @@ public final class BitwigPresetAudition {
             PresetWavMeasurements measurements;
             try {
                 waitForInstrument(target, device);
+                // A plug-in may still restart its processing after exposing parameters.
+                if (request.settleMs() > 0) Thread.sleep(request.settleMs());
                 Map<String, Object> result = BitwigAudioExport.export(reader,
                     new AudioExportRequest(request.project(), true, staging.resolve("stems"),
                         plan.item.startBeat(), plan.item.endBeat()), target, device);

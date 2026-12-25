@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bitwig • プリセット試聴</title>
+<style>
+:root{color-scheme:dark;--ink:#edf2f6;--dim:#a0afbd;--line:#303a46;--a:#78e3ce;--b:#ffc594;--panel:#19212c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#10151d;color:var(--ink);font:14px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,.dock{width:min(1160px,94%);margin:auto}
+main{padding:32px 0 200px}
+header,.bar,.controls,.filters,nav,.pair,.options{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,.bar,nav{justify-content:space-between}
+h1{font-size:26px;margin:0;font-weight:650}
+small,summary,.bar,label,#now{color:var(--dim);font-size:13px}
+small{display:block}
+strong,#count,a,.play{color:var(--a)}
+button,input,select{font:inherit;color:inherit;accent-color:var(--a);min-width:0}
+button,input[type=search],select{border:1px solid #394758;background:var(--panel);border-radius:8px;padding:8px 13px}
+button,select,summary,label,input[type=range]{cursor:pointer}
+button:hover:enabled,select:hover{border-color:var(--a);color:var(--a)}
+button:disabled{opacity:.44;cursor:default}
+:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.filters{margin:20px 0 14px;gap:8px}
+#q{flex:1;min-width:210px}
+.options{margin:18px 0;background:#1a2931;border-left:3px solid var(--a);border-radius:6px;padding:12px}
+.options b{margin-right:auto;overflow-wrap:anywhere}
+.options label{color:var(--ink)}
+ul{padding:0;margin:12px 0;list-style:none}
+li{display:grid;grid-template-columns:42px minmax(180px,1fr) minmax(240px,1.65fr) 118px;gap:16px;align-items:center;padding:15px 10px;border-top:1px solid var(--line)}
+li:hover{background:#171e28}
+li.chosen{box-shadow:inset 3px 0 var(--b);background:#282526}
+li.playing{background:#183237}
+li b,.slot b{display:block;font-size:15px;overflow-wrap:anywhere}
+.play{border-radius:50%;width:40px;height:40px;padding:0}
+summary{margin-top:4px;width:fit-content}
+details{font-size:13px;color:#c6d3dc;overflow-wrap:anywhere}
+.score{color:var(--b);font-weight:650;text-align:center;margin-bottom:4px}
+.warn{color:var(--b)}
+.load{color:var(--a);padding:7px 10px;border-color:#386564}
+.actions{display:grid;gap:5px}
+.load:disabled{color:var(--dim)}
+.actions button{width:100%;padding:7px}
+#empty{text-align:center;padding:30px 0}
+footer{position:fixed;bottom:0;left:0;right:0;background:#161f2a;border-top:1px solid #425061;box-shadow:0 -12px 32px #0003;padding:14px 0;z-index:2}
+.pair{margin-bottom:12px;flex-wrap:nowrap;align-items:stretch}
+.slot{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border-color:#385d5b;text-align:left;background:#183135;color:var(--a)}
+.slot span{min-width:0}
+.slot b,.slot small,#now{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.slot b{color:var(--ink)}
+.slot em{font:600 19px system-ui;font-style:normal;white-space:nowrap}
+#B{background:#322a27;border-color:#694f3f;color:var(--b)}
+.slot.active{border-color:currentColor!important;box-shadow:inset 0 0 0 1px currentColor}
+.controls{flex-wrap:nowrap}
+#now{flex:1}
+#seek{flex:1.4;width:100%}
+#volume{width:95px}
+.controls label{display:flex;align-items:center;gap:6px}
+#clock{font-size:12px;color:var(--dim)}
+#toggle{min-width:70px}
+#help{margin:8px 0}
+@media(max-width:790px){
+main{padding-top:16px}h1{font-size:21px}li{grid-template-columns:40px 1fr 105px;gap:8px;padding:12px 6px}
+.info{grid-column:2/-1;grid-row:2}.actions{grid-column:3;grid-row:1}.filters>*{flex:1}#q{flex-basis:100%}
+.filters select{padding:7px 3px}#clear{flex:none;padding:7px;font-size:12px}.controls,.pair{gap:6px;flex-wrap:wrap}
+#now{flex-basis:100%}.slot{flex-basis:45%;gap:6px;padding:6px}.slot em{font-size:14px}
+.slot b{font-size:13px}.slot small{font-size:11px}#sequence{padding:5px 9px}
+#volume{width:66px}#seek{min-width:52px}#clock{font-size:11px}footer{padding:8px 0}
+.controls label{font-size:12px}.pair{margin-bottom:6px}.options{gap:7px}.options b{width:100%}
+}
+</style>
+<main>
+<header><h1>プリセット試聴</h1><small id="total"></small></header>
+<section class="options" id="compare" hidden>
+  <b id="refName"></b>
+  <label><input type="checkbox" id="other" checked> 別の音源のみ</label>
+  <label><input type="checkbox" id="strict" checked> 同じ試聴MIDIのみ</label>
+  <button id="back">一覧に戻る</button>
+</section>
+<div class="filters">
+  <input id="q" type="search" placeholder="音色名・バンク・日本語説明で検索" aria-label="検索">
+  <select id="plugin" aria-label="音源"><option value="">全音源</option></select>
+  <select id="cat" aria-label="カテゴリ"><option value="">全カテゴリ</option></select>
+  <select id="trait" aria-label="測定タグ"><option value="">音の特徴</option></select>
+  <button id="clear">絞り込み解除</button>
+</div>
+<div class="bar" id="loads" hidden><div>選択トラックへ読み込み</div><div><button class="load" id="loadA">A を Bitwig へ ↗</button> <button class="load" id="loadB">B を Bitwig へ ↗</button></div></div>
+<div class="bar"><strong id="count" aria-live="polite"></strong><small id="hint"></small></div>
+<div id="empty" hidden><p id="reason"></p><button id="broaden">試聴条件を広げる</button></div>
+<ul id="results"></ul>
+<nav><button id="prev">前のページ</button><span id="page"></span><button id="next">次のページ</button></nav>
+</main>
+<footer>
+<div class="dock">
+  <div class="pair" hidden id="pair">
+    <button class="slot" id="A" aria-keyshortcuts="a"></button>
+    <button class="slot" id="B" aria-keyshortcuts="b"></button>
+    <button id="sequence">▶ A → B</button>
+    <label title="RMS が大きい方だけ音量を下げます"><input type="checkbox" id="match" checked> RMS を揃える</label>
+  </div>
+  <div class="controls">
+    <div id="now" role="status">▶ で試聴できます。小さめの音量からお試しください。</div>
+    <button id="toggle" disabled>再生</button>
+    <input type="range" id="seek" aria-label="再生位置" value="0" min="0" max="1" step=".01" disabled>
+    <span id="clock">0.0 / 0.0 s</span>
+    <label>音量<input type="range" id="volume" min="0" max="1" step=".01" value=".25"></label>
+    <a id="wav" target="_blank" rel="noopener" hidden>WAV</a>
+  </div>
+  <audio id="audio" preload="none"></audio>
+</div>
+</footer>
+<script>
+'use strict';
+/*SIMILARITY*/
+const rows = /*DATA*/;
+const $ = id => document.getElementById(id);
+const filters = ['q','plugin','cat','trait'].map($);
+const [q,plugin,cat,trait] = filters;
+const audio = $('audio'), list = $('results'), size = 40;
+let ref=null, candidate=null, current=null, saved=null, page=0, queued=null, serial=0;
+const fold = s => s.normalize('NFKC').toLowerCase();
+const node = (tag,text='',cls='') => {
+  const el=document.createElement(tag);
+  el.textContent=text;
+  el.className=cls;
+  return el;
+};
+$('total').textContent='全 '+rows.length.toLocaleString()+' 件　 /　140 BPM　 /　44.1 kHz・24 bit';
+const labels={fast_attack:'立ち上がりが速い',medium_attack:'立ち上がり中程度',slow_attack:'立ち上がりが遅い',short_release:'余韻が短い',medium_release:'余韻中程度',long_release:'余韻が長い',release_truncated:'末尾まで持続',wide:'広がりが大きい',moderate_width:'左右差中程度',narrow:'左右差が小さい',side_dominant:'差成分が優勢',low:'低域が最大',low_mid:'中低域が最大',high_mid:'中高域が最大',high:'高域が最大'};
+for (const select of [plugin,cat,trait]) {
+  const values=rows.flatMap(r=>select===plugin?r.plugin:select===cat?r.category:r.audio_tags);
+  for (const v of [...new Set(values)].sort()) select.add(new Option(select===trait?labels[v]||v:v,v));
+}
+for (const r of rows) r.search=fold([r.name,r.plugin,r.category,r.bank,r.description_ja,...r.audio_tags].join(' '));
+new ResizeObserver(()=>document.querySelector('main').style.paddingBottom=document.querySelector('footer').offsetHeight+35+'px').observe(document.querySelector('footer'));
+
+function gain(row) {
+  if (!ref || !candidate || !$('match').checked) return 1;
+  const rms=r=>r.measurements.rmsDbfs;
+  return 10**((Math.min(rms(ref),rms(candidate))-rms(row))/20);
+}
+function volume() {
+  audio.volume=Number($('volume').value)*(current?gain(current):1);
+}
+$('volume').oninput=volume;
+$('match').onchange=volume;
+
+function clock() {
+  const duration=Number.isFinite(audio.duration)?audio.duration:0;
+  $('seek').disabled=!duration;
+  $('seek').max=duration||1;
+  $('seek').value=audio.currentTime;
+  $('clock').textContent=audio.currentTime.toFixed(1)+' / '+duration.toFixed(1)+' s';
+}
+audio.ontimeupdate=audio.ondurationchange=clock;
+$('seek').oninput=()=>audio.currentTime=Number($('seek').value);
+
+function highlight() {
+  const active=!audio.paused && !audio.ended;
+  $('toggle').textContent=active?'一時停止':'再生';
+  $('toggle').disabled=!current;
+  $('sequence').textContent=queued?'■ 中止':'▶ A → B';
+  $('A').classList.toggle('active',active && current===ref);
+  $('B').classList.toggle('active',active && current===candidate);
+  for (const li of list.children) {
+    li.classList.toggle('playing',active && li.dataset.id===current?.id);
+    li.classList.toggle('chosen',li.dataset.id===candidate?.id);
+  }
+}
+audio.onplay=audio.onpause=highlight;
+function stop() {
+  ++serial;
+  audio.pause();
+  queued=current=null;
+  audio.removeAttribute('src');
+  audio.load();
+  $('wav').hidden=true;
+  $('now').textContent=ref?'A / B キーで先頭から試聴':'▶ で試聴できます';
+  highlight();
+  clock();
+}
+function play(row, next=null, resume=false) {
+  const token=++serial;
+  queued=next;
+  current=row;
+  if (!resume) {
+    audio.pause();
+    audio.src=row.wav;
+  }
+  volume();
+  $('wav').hidden=false;
+  $('wav').href=row.wav;
+  $('now').textContent=(ref?(row===ref?'A　':'B　'):'')+row.plugin+' / '+row.name;
+  audio.play().catch(()=>{
+    if (token!==serial) return;
+    queued=null;
+    $('now').textContent='再生できません。WAV リンクを確認してください。';
+    highlight();
+  });
+  highlight();
+}
+audio.onended=()=>{
+  if (queued && audio.ended) play(queued);
+  else highlight();
+};
+$('toggle').onclick=()=>{
+  if (!audio.paused) { ++serial; audio.pause(); }
+  else if (current) play(current,queued,!audio.ended);
+};
+$('sequence').onclick=()=>queued?stop():play(ref,candidate);
+$('A').onclick=()=>play(ref);
+$('B').onclick=()=>play(candidate);
+document.addEventListener('keydown',e=>{
+  if (!ref || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('input[type=search],select')) return;
+  if (e.key.toLowerCase()==='a') play(ref);
+  if (e.key.toLowerCase()==='b' && candidate) play(candidate);
+});
+function bindLoad(button,row) {
+  button.disabled=!row?.wavSha256;
+  button.title=button.disabled?'保存版の試聴データが必要です':row.name+' の読み込み先を別画面で確認';
+  button.onclick=()=>{
+    const url=new URL('http://127.0.0.1:/*PORT*//audition');
+    url.searchParams.set('id',row.id);
+    url.searchParams.set('wav',row.wavSha256);
+    ++serial;
+    audio.pause();
+    queued=null;
+    highlight();
+    $('now').textContent='確認画面が開かない場合は Bitwig MCP の起動とポップアップ設定を確認してください。';
+    window.open(url.href,'_blank','popup,noopener,noreferrer,width=550,height=640');
+  };
+}
+function showPair() {
+  for (const [key,row] of [['A',ref],['B',candidate]]) {
+    bindLoad($('load'+key),row);
+    const slot=$(key), label=node('span');
+    label.append(node('b',row?.name||'候補なし'),node('small',row?row.plugin+' / '+row.category+' ・ '+row.measurements.rmsDbfs.toFixed(1)+' dB RMS':'条件を変更してください'));
+    slot.disabled=!row;
+    slot.title=row?row.name+' を先頭から再生':'';
+    slot.replaceChildren(node('em','▶ '+key),label);
+  }
+  $('sequence').disabled=$('match').disabled=!candidate;
+  highlight();
+}
+
+function compare(row) {
+  if (!ref) {
+    saved={values:filters.map(e=>e.value),page,y:scrollY};
+    $('strict').checked=$('other').checked=true;
+  }
+  ref=row;
+  $('refName').textContent='A　'+row.plugin+' / '+row.name;
+  $('loads').hidden=$('pair').hidden=$('compare').hidden=false;
+  filters.forEach(e=>e.value='');
+  page=0;
+  draw();
+  scrollTo(0,0);
+}
+$('back').onclick=()=>{
+  ref=candidate=null;
+  $('loads').hidden=$('pair').hidden=$('compare').hidden=true;
+  filters.forEach((e,i)=>e.value=saved.values[i]);
+  page=saved.page;
+  stop();
+  draw();
+  scrollTo(0,saved.y);
+};
+function details({row:r,spectrum,attack,release,stereo}) {
+  const m=r.measurements, d=node('details');
+  d.append(node('summary','測定値と試聴条件'+(ref?'・基準音との差':'')));
+  const db=x=>x.toFixed(1);
+  d.append(node('div','ピーク '+db(m.peakDbfs)+' dBFS　RMS '+db(m.rmsDbfs)+' dBFS　Side/Mid '+db(m.sideMidDb)+' dB'),
+    node('div','低域 → 高域　'+m.bandEnergyRatios.map(x=>db(x*100)).join(' / ')+' %'),node('small',r.revision));
+  if (ref) {
+    const fixed=x=>x.toFixed(3);
+    d.append(node('div','差（0 で一致）　帯域 '+fixed(spectrum)+'　立ち上がり '+fixed(attack)+'　余韻 '+fixed(release)+'　左右 '+fixed(stereo)));
+  }
+  return d;
+}
+function result(hit) {
+  const r=hit.row, li=node('li'), button=node('button',ref?'▶ B':'▶','play');
+  li.dataset.id=r.id;
+  button.setAttribute('aria-label',r.name+' を'+(ref?'候補 B として':'')+'試聴');
+  button.onclick=()=>{
+    if (ref) {candidate=r;showPair();}
+    play(r);
+  };
+  const name=node('div'), info=node('div',r.description_ja,'info'), actions=node('div','','actions');
+  name.append(node('b',r.name),node('small',r.plugin+' / '+r.category),node('small',r.bank));
+  if (ref && !hit.same) name.append(node('small','異なる試聴条件','warn'));
+  info.append(details(hit));
+  if (ref) actions.append(node('div','類似度 '+hit.score.toFixed(3),'score'));
+  const find=node('button',ref?'基準に変更':'類似を探す');
+  find.disabled=!usable(r);
+  find.onclick=()=>compare(r);
+  const load=node('button','Bitwig へ ↗','load');
+  bindLoad(load,r);
+  actions.append(find,load);
+  li.append(button,name,info,actions);
+  list.append(li);
+}
+function draw() {
+  const words=fold(q.value).trim().split(/\s+/);
+  const filtered=rows.filter(r=>(!plugin.value||r.plugin===plugin.value) && (!cat.value||r.category===cat.value)
+    && (!trait.value||r.audio_tags.includes(trait.value)) && words.every(w=>r.search.includes(w)));
+  const hits=ref?rank(filtered,ref,$('other').checked,$('strict').checked):filtered.map(row=>({row}));
+  const visible=hits.slice(page*size,(page+1)*size);
+  if (ref) {
+    stop();
+    candidate=visible[0]?.row||null;
+    showPair();
+  }
+  list.replaceChildren();
+  visible.forEach(result);
+  highlight();
+  $('count').textContent=(ref?'類似度順　':'')+hits.length.toLocaleString()+' 件';
+  $('hint').textContent=ref?'▶ B で候補を選択して再生　 /　A・B キーで聴き比べ':'「類似を探す」で基準音を選択';
+  $('empty').hidden=hits.length>0;
+  $('reason').textContent=ref?'候補がありません。絞り込みや比較条件を変更してください。':'該当する音色がありません。';
+  $('broaden').hidden=!ref||!$('strict').checked;
+  $('prev').disabled=page===0;
+  $('next').disabled=(page+1)*size>=hits.length;
+  $('page').textContent=(hits.length?page+1:0)+' / '+Math.ceil(hits.length/size);
+}
+for (const e of [...filters,$('other'),$('strict')]) e.oninput=()=>{page=0;draw();};
+$('broaden').onclick=()=>{$('strict').checked=false;page=0;draw();};
+$('clear').onclick=()=>{filters.forEach(e=>e.value='');page=0;draw();};
+for (const [id,n] of [['prev',-1],['next',1]]) $(id).onclick=()=>{page+=n;draw();scrollTo(0,0);};
+draw();
+</script>
+</html>

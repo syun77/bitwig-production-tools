@@ -38,6 +38,7 @@ public final class PresetPreviewTool {
                   "wav_path":{"type":"string"},"cache_directory":{"type":"string"},
                   "start_beat":{"type":"number","minimum":0},"end_beat":{"type":"number","minimum":0},
                   "note_off_seconds":{"type":"number","minimum":0,"maximum":120},
+                  "settle_ms":{"type":"integer","default":0,"minimum":0,"maximum":10000,"description":"Delay before offline export after instrument initialization"},
                   "sample_rate":{"type":"integer","default":44100,"minimum":8000,"maximum":384000},
                   "max_peak_dbfs":{"type":"number","default":-1,"minimum":-60,"maximum":-0.1},
                   "job_id":{"type":"string"},"offset":{"type":"integer","minimum":0}
@@ -72,7 +73,7 @@ public final class PresetPreviewTool {
             }
             case "start" -> {
                 allow(args, "preset_ids", "project_name", "render_revision", "start_beat", "end_beat",
-                    "note_off_seconds", "sample_rate", "max_peak_dbfs");
+                    "note_off_seconds", "sample_rate", "max_peak_dbfs", "settle_ms");
                 if (!(args.get("preset_ids") instanceof List<?> ids) || ids.isEmpty() || ids.size() > 2048
                     || ids.stream().anyMatch(id -> !(id instanceof String s) || s.isBlank())
                     || new HashSet<>(ids).size() != ids.size()) throw invalid("Expected distinct preset_ids");
@@ -82,7 +83,8 @@ public final class PresetPreviewTool {
                 yield previews.start(ids.stream().map(String.class::cast).toList(), text(args, "project_name"),
                     text(args, "render_revision"), from, to, number(args.get("note_off_seconds"), 0, 120),
                     integer(args.getOrDefault("sample_rate", 44100), 8000, 384000),
-                    number(args.getOrDefault("max_peak_dbfs", -1), -60, -.1));
+                    number(args.getOrDefault("max_peak_dbfs", -1), -60, -.1),
+                    integer(args.getOrDefault("settle_ms", 0), 0, 10000));
             }
             default -> throw invalid("Unknown preview action");
         };

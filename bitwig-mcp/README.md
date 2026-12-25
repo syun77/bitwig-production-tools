@@ -144,7 +144,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |
 | `device_preset_save` | アレンジャートラックのメインチェーンにあるデバイスを、サンプルを埋め込んだ新規 `.bwpreset` に保存する。 |
 | `preset_index` | 7音源の .bwpreset と Serum 2・Spire・Hive・Sylenth1 のネイティブ索引を差分更新し、音源別の件数と警告を確認する。 |
-| `preset_search` | 名前、バンク、分類、タグ、説明、試聴測定値のタグを横断検索する。 |
+| `preset_search` | 名前、バンク、分類、タグ、説明、試聴測定値のタグを横断検索する。`similar_to` で類似音色を探す。 |
 | `preset_preview` | 検索 ID を使って試聴 WAV を生成・測定し、日本語説明を取得する。 |
 | `spire_preset_list` | macOS の Spire ライブラリで Factory Sounds と User Library のプリセットを絞り込み、一覧取得する。 |
 | `serum2_preset_list` | macOS の Serum 2 ネイティブプリセットを名前とフォルダで絞り込み、一覧取得する。 |
@@ -213,7 +213,7 @@ python3 tools/bitwig-mcp.py call preset_preview '{"action":"start","preset_ids":
 python3 tools/bitwig-mcp.py call preset_preview '{"action":"status","job_id":"返されたジョブID","offset":0}'
 ```
 
-- 一度に最大2,048件を指定できます。先頭の新規出力から最大3件を試験出力し、既定で44.1 kHz・24-bit ステレオ、ピーク −70〜−1 dBFS を検査します。`sample_rate` と `max_peak_dbfs` で変更できます。失敗時は後続を停止します。処理中はプロジェクトを切り替えず、必要なら `action: "cancel"` と `job_id` を指定します。従来の `preset_audition` と同じジョブ管理を使います。
+- 一度に最大2,048件を指定できます。先頭の新規出力から最大3件を試験出力し、既定で44.1 kHz・24-bit ステレオ、ピーク −70〜−1 dBFS を検査します。`sample_rate` と `max_peak_dbfs` で変更できます。プラグインの初期化直後にエンジンが再起動する音色は、`settle_ms`（既定0、最大10000）でパラメーター検出後から書き出し開始までの待ち時間を指定できます。失敗時は後続を停止します。処理中はプロジェクトを切り替えず、必要なら `action: "cancel"` と `job_id` を指定します。従来の `preset_audition` と同じジョブ管理を使います。
 - `~/.bitwig-mcp/preset-previews` に音色ごとに WAV と測定 JSON を保存します。MIDI・テンポ・音量やプラグイン設定が変わったら `render_revision` を更新します。ファイル変更で検索結果から試聴が外れたら、再索引後に同条件で再実行します。音色本体と条件が一致すれば WAV を再利用します。
 - **既存 WAV** は対応が分かる音色だけ、ネイティブを含む任意の ID に `analyze` で関連付けられます。ステレオ整数 PCM 16/24/32-bit、120秒以内が対象です。元 WAV を参照するため移動すると再登録が必要です。Spire の DB 行や音色名が変わらない設定変更は自動検出できません。
 - **既存の試聴キャッシュ** は `import_cache` で指定ディレクトリ直下の `preset_audition` 測定 JSON を検査し、索引内の保存版と音色本体、WAV の照合値が一致したものを再測定します。各 ID の検索に使う試聴は直近の登録1件です。`get` は WAV の照合値も確認して詳細を返します。
@@ -231,6 +231,37 @@ python3 tools/bitwig-mcp.py call preset_preview '{"action":"import_cache","cache
 | エネルギー比が最大の帯域 | 20–180 Hz は `low`、180–800 Hz は `low_mid`、800–3500 Hz は `high_mid`、3500 Hz 以上は `high` |
 | 左右差と和の比 | −18 dB 未満は `narrow`、−6 dB 未満まで `moderate_width`、0 dB まで `wide`、0 dB 超は `side_dominant` |
 | ノートオフ後の余韻 | 0.25秒以下は `short_release`、1秒以上は `long_release`、間は `medium_release`。測定末尾まで続く場合は `release_truncated` と下限値を返す |
+
+#### 音響特徴量で類似プリセットを探す
+
+基準音を検索し、結果の `id` を `similar_to` に渡します。既定では同じ試聴条件で測定した別プラグインの候補を類似度順に返します。再レンダリングや索引更新は不要です。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["Serum 2"],"category":"Pad","has_preview":true,"limit":5}'
+python3 tools/bitwig-mcp.py call preset_search '{"similar_to":"基準音のID","limit":5}'
+python3 tools/bitwig-mcp.py call preset_search '{"similar_to":"基準音のID","plugins":["Spire","Hive"],"category":"パッド"}'
+python3 tools/bitwig-mcp.py call preset_search '{"similar_to":"基準音のID","same_recipe":false,"limit":5}'
+```
+
+- `same_recipe` は既定で true。試聴リビジョンとノートオフ時刻を照合します。カテゴリ別試聴 cat140 の v1 では読み込み待ち `-xp1000` と余韻延長 `-tail30` を同じ演奏と扱います。候補が少ない場合は false で範囲を広げられます。結果の `same_recipe: false` は音域やリズムの違いが順位に影響し得る候補です。
+- `other_plugins_only: false` で同じ音源も含めます。基準音自身は常に除外します。`plugins`、`category`、`audio_tags`、`render_revision`（完全一致）などは候補だけに適用します。文字列の関連度と `diverse` は音響スコアが同点のときに使います。
+- 基準音と候補には有効な試聴、4帯域の比率、末尾で途切れていない余韻が必要です。基準音が無効ならエラーを返し、無効な候補は除外します。
+- `similarity` は 0〜1 で、大きいほど測定値が近いことを示します。`feature_distances` は各項目の差で、0 が一致です。`reference.preview_wav` と各候補の `preview_wav` で聴き比べられます。録音レベルはそろえていないため音量に注意してください。
+
+#### 試聴一覧で類似音を聴き比べる
+
+カテゴリ別試聴の測定済み `auditions.json` と WAV からローカルの HTML を生成します。Bitwig の起動やウェブサーバーは不要です。
+
+```sh
+python3 tools/audition/build.py
+open ~/.bitwig-mcp/category-auditions/auditions.html
+```
+
+1. 一覧で基準にしたい音色の「類似を探す」を押します。元の絞り込みは一時解除され、基準音 A と最上位の候補 B が画面下に固定されます。
+2. 「▶ B」で候補を選んで再生します。画面下の A・B ボタンまたはキーボードの A・B で先頭から聴けます。「A → B」は続けて再生します。RMS 補正は大きい方の再生音量だけを下げます。聴感上の音量には差が残るため、小さめの音量から試してください。
+3. 「測定値と試聴条件」で各特徴量の差を確認できます。候補が少なければ「同じ試聴MIDIのみ」を外します。「基準に変更」で候補を新しい基準にでき、「一覧に戻る」で最初の検索に戻ります。
+
+一覧は生成時点の記録です。測定や WAV が変わったら JSON も更新してから再生成します。別の JSON を使う場合は `python3 tools/audition/build.py /path/to/auditions.json` で同じ場所に HTML を出力します。WAV はローカル絶対パスを JSON に記録し、生成後は HTML と WAV の相対位置を保ちます。類似度の合成テストは `node tools/audition/test.js` で実行できます。
 
 #### Spire のプリセット検索
 

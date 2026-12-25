@@ -49,3 +49,9 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 - `preset_preview` の start は専用の空チェーンで保存版の検索 ID を試聴し、同名別フォルダーも別キャッシュにする。MIDI 60・velocity 80・140 BPM・4拍保持・0〜12拍の条件は `note_off_seconds: 1.7142857142857142`。実機で4音源の WAV と再利用、空チェーン復帰を確認。比較は同じ render_revision に絞る。測定末尾まで続く余韻は release_truncated で下限値を示す。既存 preset_audition キャッシュの取り込みは import_cache。[操作例](../bitwig-mcp/README.md#検索結果の試聴と日本語説明) を参照。
 - Sylenth1 の SoundBanks にある FBCh（syl1）では3031が非圧縮、3045が zlib 圧縮で、確認した17バンクは各512スロット。format=fxb の native_path はバンク本体で、bank_slot が1始まりの音色位置。単体 .bwpreset と分けて扱う。
+
+- `preset_preview` で外部音源を連続試聴する場合、プラグインのパラメーターが見えてもロード直後の書き出しでタイムアウトや打鍵の欠落が起こり得る。今回の環境では Serum 2 に `settle_ms: 600` を指定した後の172件で再発なし。Xpand!2 は `settle_ms: 1000` で初回の無音・先頭欠落があった6件の先頭発音を確認。待ち条件を変えて再試行するときは render_revision を更新する。打楽器は音域依存なので短音で発音キーを探し、ティンパニは強弱を変えて比較する。余韻が末尾まで続く音色は後続の打鍵を含まないよう確認し、範囲を広げて再測定する。
+
+- `preset_search` の `similar_to` は測定済み ID を使い、既定で別音源・同じ試聴条件を返す。cat140 の v1 は MIDI 指紋とノートオフが一致すれば読み込み待ち -xp1000 と余韻延長 -tail30 を許容する。別音源がない場合のみ `same_recipe: false` で範囲を広げられる。明示した render_revision は完全一致のまま。[利用例](../bitwig-mcp/README.md#音響特徴量で類似プリセットを探す) を参照。
+
+- 試聴一覧の更新は bitwig-mcp で `python3 tools/audition/build.py`。ローカルの auditions.json の丸め前の値を使い、WAV は HTML 基準の相対リンクで参照する。PresetSimilarity.java の変更時は tools/audition/similarity.js との一致も確認する。[比較手順](../bitwig-mcp/README.md#試聴一覧で類似音を聴き比べる) を参照。

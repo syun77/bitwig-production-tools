@@ -215,6 +215,23 @@ public final class PresetIndex {
         }
     }
 
+    public record AuditionFile(String plugin, Path path, String stamp) {}
+
+    public synchronized AuditionFile auditionFile(String id, String wavHash) throws SQLException, IOException {
+        var data = snapshot();
+        for (var entry : data.entries().values()) {
+            if (entry.info() != null || !entry.id().equals(id)) continue;
+            var take = data.previews().get(entry.relative());
+            if (take == null || !take.wavSha256().equals(wavHash)) break;
+            Path file = library.resolve(entry.relative()).normalize();
+            if (!file.startsWith(library) || !file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bwpreset"))
+                break;
+            entry.checkFile(library);
+            return new AuditionFile(entry.plugin(), file, entry.stamp());
+        }
+        throw new IOException("Stale audition");
+    }
+
     public synchronized Map<String, Object> search(PresetSearch query) throws SQLException {
         var snapshot = snapshot();
         var result = query.search(library, snapshot.entries().values(), snapshot.previews());

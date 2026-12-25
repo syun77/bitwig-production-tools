@@ -116,6 +116,7 @@ public class BitwigApiFacade {
     private final Map<String, BrowserFilterItemBank> popupFilters;
     private final CursorTrack browserCursorTrack;
     private final RemoteControlsPage projectParameterBank;
+    private final SelectedPresetTarget presetTarget;
     private final List<DeviceBank> trackDeviceBanks;
     private final Project project;
     private final Browser deviceBrowser;
@@ -165,6 +166,7 @@ public class BitwigApiFacade {
 
         // Initialize device control - use CursorTrack.createCursorDevice() instead of deprecated host.createCursorDevice()
         this.cursorTrack = host.createCursorTrack(0, 0);
+        this.presetTarget = new SelectedPresetTarget(cursorTrack);
         this.cursorDevice = cursorTrack.createCursorDevice();
         CursorDevice insertionCursor = cursorTrack.createCursorDevice("bitwig-mcp-insertion-device",
             "Bitwig MCP Insertion Device", 0, CursorDeviceFollowMode.FOLLOW_SELECTION);
@@ -4053,6 +4055,25 @@ public class BitwigApiFacade {
             Device device = resolveDevice(trackIndex, null, deviceIndex, null, operation).device();
             device.modulatorInsertionPoint().insertBitwigDevice(id);
             return Map.of("track_index", trackIndex, "device_index", deviceIndex, "requested", true);
+        });
+    }
+
+    public record PresetSlot(String name, String type, String preset) {}
+    public record PresetTarget(String project, String channel, int position, String track, String type,
+                               List<PresetSlot> chain, int index, boolean replace) {}
+
+    public PresetTarget selectedPresetTarget(PresetTarget expected, String path) {
+        String op = "audition_load";
+        return onActiveProject(expected == null ? getProjectName() : expected.project(), op, project -> {
+            if (!application.hasActiveEngine().get())
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, op, "オーディオエンジンを有効にしてください。");
+            try {
+                if (expected == null) return presetTarget.read(project);
+                presetTarget.load(expected, path);
+                return expected;
+            } catch (IllegalStateException e) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, op, e.getMessage());
+            }
         });
     }
 
