@@ -16,8 +16,6 @@
 - 最終見直しと検証：起点ディレクトリとショートカットのパスを明記した。実装、テスト、手動検証手順、ライセンスは移行元の Git HEAD と一致。Python テスト 9 件、全 3 件の JavaScript 構文チェック、Markdown 相対リンク、両リポジトリの `git diff --check` が通過。
 - 残り：Bitwig と Synthesizer V の実機操作は [手動検証手順](midi-copy/docs/manual-test.md) を参照。コミットとプッシュは未実施。移行元 README の GitHub リンクは統合先の公開後に有効になる。
 
-## フェーズ6 HTML から選択トラックへ読み込み
+## Safari の試聴一覧が空になる報告
 
-- 目的・完了条件：試聴一覧から選んだ保存版を選択トラックに読み込み、対象変更を検出し、テストと専用プロジェクトで確認。既存差分は維持。次は選択と挿入 API の調査。
-- 設計：Jetty のループバック確認画面に ID と試聴ハッシュだけを渡す。選択追従バンクでチャンネル ID とデバイス構成を再検証。BitwigApiFacade、SelectedPresetTarget、PresetIndex、Jetty 起動処理を変更。次は確認画面とビルド。
-- ビルドと追加テスト（AuditionServletTest・SelectedPresetTargetTest）成功。tools/audition/build.py、index.html に行ごとと A/B のリンクを追加。次は退避・更新・再起動と専用プロジェクト確認。
+- Safari と WKWebView で保存済み HTML を直接開くと全1,633件、Safari で piano は91件。元の画面では総件数がなく、初期化未完了と整合するが原因は再現できず未特定。初期化エラーと JavaScript 無効時の案内を追加済み。再発時は実際に開いたパス・開き方と表示された診断を照合する。

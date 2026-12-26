@@ -642,3 +642,62 @@
 - bitwig-mcp/tools/audition/{build.py,index.html,similarity.js,test.js} と README に実装・手順を追加。ローカルの catalog.py と auditions.html は .before-phase5 に退避して更新。JSON と WAV は保持。
 - node tools/audition/test.js、node --check、git diff --check 成功。全1,633件の測定と相対 WAV パスを照合。全件を基準にして同条件候補なし42件、条件を広げると全件に別音源候補あり。
 - 消音したテスト用 Chrome で幅1160と390、Serum 2 のパッドから175件、最上位0.921、音声の再生位置、A→B 自動遷移、候補変更とキー操作、一覧復帰、0件から条件解除を確認。聴感評価は未実施。障害・残作業なし。再生成は bitwig-mcp で python3 tools/audition/build.py。コミット・プッシュなし。
+
+## フェーズ6 HTML から選択トラックへ読み込み（完了）
+
+- BitwigMcpExtension、JettyServerManager、McpServerManager、AuditionServlet、PresetIndex、BitwigApiFacade、SelectedPresetTarget、対応テスト、tools/audition/{build.py,index.html}、README を変更。選択トラックとメインチェーンを照合し、試聴済み保存版を追加または置換。HTML と拡張は before-phase6.backup に退避して導入。通常終了要求は -128、再起動後の登録を確認。
+- JDK 21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 全34件成功。node tools/audition/test.js、生成版の node --check、全1,633件のボタン処理と ID・ハッシュの照合、git diff --check 成功。
+- Master の拒否を確認。画面クリックでは選択が変わらず、専用 Category Auditions 内で create_track した Inst 2 を使用。確認ページの GET・POST で Hive の AZ 2015 を追加、Serum 2 の PD - Saddie に置換。各回に device_chain_list で照合し project_undo 3回で元の3トラックと空チェーンに復帰。ブラウザーのポップアップ実操作は未検証。残作業・障害なし。再確認は README の選択トラック手順を参照。エージェントによるコミット・プッシュなし。
+
+## フェーズ7 試聴一覧のお気に入り（完了）
+
+- tools/audition の build.py、favorites.js、index.html、test.js と bitwig-mcp/README.md を更新。プリセット ID でブラウザに保存し、星による登録・解除、限定表示、比較、JSON 退避・追加取り込みに対応。Bitwig の登録内容は変更しない。
+- node tools/audition/test.js、node --check、git diff --check 成功。一時プロファイルの Chrome で保存後に再起動し、登録復元・同音源比較・候補解除・一覧復帰・0件表示・異音源比較を確認。既存 HTML を .before-phase7.backup に退避して python3 tools/audition/build.py で更新し、全1,633件の埋め込みデータと WAV リンクを照合。再生成は bitwig-mcp で同コマンド。残作業・障害なし。コミットとプッシュなし。
+
+## フェーズ8 試聴一覧と Bitwig Favorites 双方向同期（完了）
+
+- BitwigPresetFavorites、PresetIndex、FavoriteSync、AuditionServlet、McpServerManager、JettyServerManager、favorite-sync.html、対応テスト、tools/audition の index.html・favorites.js・test.js、README を変更。手動で確認し、初回は和集合、以降は前回登録状態から追加・解除を判断。照合できない項目は保持。
+- JDK 21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 全35件成功。node tools/audition/test.js、生成 HTML の node --check、git diff --check 成功。拡張と一覧を before-phase8.backup に退避して更新。専用プロジェクト Category Auditions を保存し Bitwig を再起動。
+- 実機で全1,633件を照合、217件登録。未登録 Hive 1件で追加・解除と双方への反映を検査し、元の217件の一致、再同期の変更0件、確定再利用拒否、無効 ID 除外を確認。別途、一時 Chrome と模擬サーバーで一覧と確認画面の通信と保存完了を検証。普段のブラウザへの同期は実施していない。残作業・障害なし。再検証は README の同期手順を参照。コミット・プッシュなし。
+
+## フェーズ9 コレクション分類と双方向同期（完了）
+
+- BitwigPresetCollections、BitwigPresetFavorites、AuditionServlet、FavoriteSync、favorite-sync.html、関連テスト、tools/audition の collections.js・build.py・index.html・test.js、README を変更。多重所属・絞り込み・比較・分類 JSON・通常コレクションごとの手動同期を実装。旧版は before-phase9.backup に退避して導入。
+- 初回実機で省略した JSON 真偽値に対し HTTP 409 を確認。Boolean に修正し回帰テスト追加。JDK 21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 全38件、node tools/audition/test.js、生成 HTML の node --check、git diff --check 成功。Chrome 一時環境と模擬サーバーで複数所属、比較、両側の作成フローと星同期を確認。
+- 再起動後、実機で通常コレクションの列挙、1,633件照合、未所属の Hive 1件による追加・解除双方向、差分0、予約名・重複拒否を確認。通常コレクションの保存ファイルは元とバイト一致、Favorites 217件の集合も不変。新規作成は実機プレビューまで、確定は模擬ネイティブでテスト。実ユーザーの分類の一括同期は実行せず。残作業・障害なし。再検証は README 参照。コミット・プッシュなし。
+
+## フェーズ10 コレクションの改名・削除と双方向同期
+
+- 目的・完了条件：分類と同期履歴を保った改名、確認付き削除、両方向の変更検出と衝突防止を実装・検証。前回差分確認済み。
+- 本体の通常コレクションで改名 on.DkT(String)、削除 mw.EsT(on) とファイル参照を javap で確認。同期単位を1件とし、照合不能時は明示選択、変更前バックアップと再検査を行う。
+- Java 側にプレビュー・再検査とバックアップ付き変更処理を追加。Gradle test bwextension 成功。HTML 側に改名・削除待ち・復元と対応履歴を追加。
+- 確認画面と履歴テスト追加。node tools/audition/test.js、Gradle test bwextension、1633件 HTML 一時生成と git diff --check 成功。
+- 一時コレクションで改名後の所属・識別情報保持、重複拒否、削除、バックアップ2件、既存状態不変、Favorites 217件を確認。Chrome で従来の3経路成功。Bitwig 先行改名時の表示順位と追加テストを調整済み。
+- 完了。bitwig-mcp の tools/audition/{index.html,collections.js,test.js}、BitwigPresetCollections.java とテスト、FavoriteSync.java、favorite-sync.html、README.md を更新。最終版の Gradle test bwextension 39件成功、node tools/audition/test.js と git diff --check 成功。隔離 Chrome で両方向の改名と削除4経路をモック検証。拡張・HTML を退避後に配備・再起動し、実機の一時コレクションで改名・削除と既存状態保持を再確認。残作業・障害なし。コミット・プッシュなし。
+
+## フェーズ11 全コレクションの一括双方向同期
+
+- 目的・完了条件　既存の単体同期を保ち、両側の通常コレクション全体を列挙・プレビューし、一括確定と競合保留・再検証を実装する。前回記録と差分を照合済み。
+- tools/audition の一覧・ストアに一括の保存確認を追加。favorite-sync.html で両側の分類を照合し、確定直前に FavoriteSync が返す対象 ID と統合結果を再比較する。
+- Node テストの変数名重複を修正し node tools/audition/test.js、Gradle test bwextension 39件、git diff --check 成功。
+- 最初の実機混合テストでは7件中5件成功、Bitwigでの削除・新規作成同時発生の2件を安全側で保留。既存データ不変。曖昧な2件は既定オフ、別の分類と確認した場合に選択できるよう調整。
+- 更新画面と実機で混合7件の双方向一括処理成功、所属確認と既存状態不変を確認。別テストでプレビュー後の変更を模擬し0件で停止。README.md 更新、Node と git diff --check 成功。
+- 完了。bitwig-mcp/tools/audition/{index.html,collections.js,test.js}、FavoriteSync.java、favorite-sync.html、README.md を更新。バックアップ後に最終版を配備・再起動し preset_search の接続確認。隔離 Chrome と本体でテスト用7件の一括処理・所属・片付けを再確認。既存コレクション不変、試聴 1633 件、Favorites 217 件。残作業とブロッカーなし。コミット・プッシュなし。
+
+## フェーズ12 お気に入りと全コレクションの一括双方向同期
+
+- 目的・完了条件　お気に入りと通常コレクションを同じ画面で確認・選択し、一括で双方向に反映。個別同期と削除確認を保ち、混合・単独・変更検出を検証する。前回進捗と差分を照合済み。
+- tools/audition/index.html と favorite-sync.html を変更。お気に入りを専用経路で先に同期し、コレクションと別々の基準・対象で検査保存する。混合・空・保留・旧経路の Node テストと HTML 1633件生成、git diff --check 成功。
+- Gradle test bwextension 成功。隔離 Chrome で混合・お気に入り単独・お気に入り選択解除・再照合不一致停止の4ケース成功。README.md に操作方法を追記。
+- 完了。bitwig-mcp/tools/audition/{index.html,test.js}、src/main/resources/favorite-sync.html、README.md を更新。バックアップ後、拡張と1633件 HTML を配備し再起動。Java 39件、Node、git diff --check、隔離 Chrome で従来の個別3経路も通過。実機と隔離 HTML でお気に入り217件の取り込みと検証用コレクション7件を同時に確定し成功8件。検証用分類を片付け、既存の所属・お気に入りIDに変化なし。残作業・障害なし。コミット・プッシュなし。
+
+## フェーズ13 お気に入りと全コレクションの自動双方向同期
+
+- 目的・完了条件　明示開始したセッションでお気に入り・通常コレクションの変更を繰り返し双方向に反映。競合と削除を保留し、停止・切断復帰と手動同期の互換性を検証する。進捗と実差分を確認済み。
+- Safari で検索結果が出ないとの追加報告。件数も空のため初期化エラーを疑い、標準 WebKit の隔離テストで確認中。自動同期の一覧側の開始・停止・スナップショット更新と Java の変更検出を追加。
+- macOS 標準 WKWebView と Safari 実機で配備済み HTML の初期化が成功。Safari の piano 検索は91件。画像の空欄は再現できず原因未特定。無効時案内と初期化エラー表示を追加する。
+- サーバー画面に開始確認・単一実行ロック・30秒間隔の照合・中断・再試行を追加。自動削除は行わず、名前の照合不能も保留。Safari の無効時案内と初期化失敗表示を追加。
+- 更新後の WKWebView で piano 検索表示と file の送信元 null を確認。Gradle test bwextension、Node テスト成功。隔離 Chrome 4巡で通信エラー後の再試行・変更なし時の保存省略・削除保留・停止を確認。
+- README.md に自動同期と Safari の確認手順を追記。初回実機テストは8項目中7更新・削除1保留。テスト側が同じ照合結果を2回読んで停止したため、完了時刻の変化を待って再検証中。
+- 実機の反復検証で検証スクリプトの初回限定条件（お気に入り空）を修正。2巡目は保存済みの217件と一致することを確認する。手動一括の4ケース、Node、Java 39件、差分チェック成功。
+- 完了。bitwig-mcp の tools/audition/{index.html,test.js}、favorite-sync.html、BitwigPresetCollections.java とテスト、FavoriteSync.java、README.md を更新。実機で隔離した一覧と本体の自動同期を2巡確認（31秒差、初回7更新、次回3更新、削除1件保留）。停止と所属確認成功。検証用データ片付け後も通常1件・Favorites 217件不変。配備済み HTML を WKWebView で再確認。コミット・プッシュなし。

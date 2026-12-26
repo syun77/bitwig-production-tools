@@ -76,7 +76,7 @@ public class JettyServerManager {
         // Register servlet if provided
         if (mcpServlet != null && endpointPath != null) {
             contextHandler.addServlet(mcpServlet, endpointPath);
-            contextHandler.addServlet(audition, "/audition");
+            contextHandler.addServlet(audition, "/audition/*");
             this.currentEndpointPath = endpointPath;
         }
 

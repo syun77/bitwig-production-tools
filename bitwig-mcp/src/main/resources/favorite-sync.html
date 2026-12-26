@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bitwig • お気に入り同期</title>
+<style>
+body{background:#10151d;color:#edf2f6;font:15px/1.65 system-ui;margin:5vh auto;width:min(92%,640px)}
+h1{font-size:23px;overflow-wrap:anywhere}select{max-width:100%;padding:10px;color:white;background:#19212c;border-radius:8px;font:inherit;margin:4px 0 12px}strong{color:#78e3ce}small{color:#acbbc9}
+#changes{max-height:45vh;overflow:auto;margin:14px 0}
+section{border-radius:10px;background:#19212c;padding:10px 16px;margin-bottom:8px}
+h2{font-size:16px;margin:0;color:#78e3ce}.remove{color:#ffc594}
+div{overflow-wrap:anywhere}button{cursor:pointer;font:inherit;padding:9px 16px;border:0;border-radius:8px;background:#78e3ce;color:#10151d}
+#close{background:#303a46;color:white}button:disabled{opacity:.5}
+</style>
+<strong>Bitwig Studio　⇄　試聴一覧</strong>
+<h1>お気に入りの同期</h1>
+<p id="status" role="status">試聴一覧からの接続を待っています…</p>
+<div id="choose" hidden><select id="names" aria-label="同期するコレクション"></select> <button id="inspect">変更を確認</button></div>
+<div id="changes"></div>
+<button id="apply" hidden>同期する</button> <button id="close">閉じる</button>
+<script>
+'use strict';
+const collections=location.pathname.endsWith('/collections');
+const heading=document.querySelector('h1');
+if (collections) document.title=heading.textContent='コレクションの同期';
+const statusLine=document.getElementById('status'), apply=document.getElementById('apply');
+const closeButton=document.getElementById('close');
+closeButton.onclick=()=>window.close();
+function fail(message) {
+  statusLine.textContent=message;
+  apply.hidden=true;
+  closeButton.disabled=false;
+}
+async function send(body,favorite=false) {
+  const res=await fetch(favorite?'/audition/favorites':location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await res.json();
+  if (!res.ok) throw Object.assign(Error(data.error),{conflict:res.status===409});
+  return data;
+}
+function preview(plan,total) {
+  const skipped=total-plan.count;
+  statusLine.textContent='対象 '+plan.count+' 件　変更 '+plan.changes.length+' 件　照合できず対象外 '+skipped+' 件。'+
+    '一覧外の登録は保持します。解除してもファイルは削除しません。';
+  for (const side of ['Bitwig','HTML']) for (const action of ['追加','解除']) {
+    const group=plan.changes.filter(c=>c.side===side && c.action===action);
+    if (!group.length) continue;
+    const section=document.createElement('section'), title=document.createElement('h2');
+    title.textContent=side+' 側で'+action+'　'+group.length+' 件';
+    if (action==='解除') title.className='remove';
+    section.append(title);
+    for (const change of group) {
+      const item=document.createElement('div');
+      item.textContent=change.name;
+      section.append(item);
+    }
+    document.getElementById('changes').append(section);
+  }
+  apply.hidden=false;
+  if (!plan.changes.length) apply.textContent='一致を記録する';
+}
+async function choose(data,port) {
+  const {names,states={}}=await send({list:true});
+  const panel=document.getElementById('choose'), select=document.getElementById('names');
+  const links=data.links||[], reserved=new Set(), choices=[];
+  function add(name,label,action,from,to=null) {
+    const change=action?{action,from,to,revision:states[from]?.revision??null}:null;
+    select.add(new Option(label,String(choices.length)));
+    choices.push({name,label,change});
+  }
+  const unresolved=[];
+  for (const g of links) {
+    const matches=names.filter(n=>g.identity && states[n]?.identity===g.identity);
+    const current=matches.length===1?matches[0]:names.includes(g.remote)?g.remote:null;
+    if (!g.removed && g.name===g.remote && current===g.name &&
+        (!g.identity || states[current]?.identity===g.identity)) continue;
+    reserved.add(g.name);
+    if (current) reserved.add(current);
+    unresolved.push({g,current});
+  }
+  for (const {g,current} of unresolved) {
+    const local='「'+g.name+'」'+g.count+' 件'+(g.removed?'（削除待ち）':'');
+    if (!current) {
+      add(g.name,'Bitwig「'+g.remote+'」なし → HTML '+local+' を削除','forget',g.remote);
+      for (const n of names) if (!reserved.has(n) && !data.names.includes(n))
+        add(g.name,'改名先を指定 → HTML '+local+' を Bitwig「'+n+'」に合わせる','accept',n);
+      continue;
+    }
+    const remote='Bitwig「'+current+'」';
+    const replaced=g.identity && g.identity!==states[current]?.identity;
+    if (replaced) {
+      add(g.name,'識別情報が変更 → '+remote+' と HTML '+local+' を再連携','accept',current);
+      continue;
+    }
+    if (!g.removed && g.name===g.remote && current!==g.name) {
+      add(g.name,'Bitwig の改名を反映 → HTML '+local+' を「'+current+'」に変更','accept',current);
+      if (!names.includes(g.name)) add(g.name,remote+' を「'+g.name+'」に戻す','rename',current,g.name);
+      continue;
+    }
+    if (g.removed) add(g.name,remote+' を削除（HTML '+local+'）','delete',current);
+    else if (g.name!==current && !names.includes(g.name))
+      add(g.name,remote+' を「'+g.name+'」に変更','rename',current,g.name);
+    add(g.name,'HTML '+local+' を '+remote+' に合わせる'+(g.removed?'（復元）':''),'accept',current);
+  }
+  for (const name of [...new Set([...names,...data.names])].sort()) {
+    if (reserved.has(name)) continue;
+    const side=!names.includes(name)?'Bitwig に作成':!data.names.includes(name)?'HTML に作成':'所属を同期';
+    add(name,name+'　／　'+side);
+  }
+  if (!choices.length) throw Error('通常のコレクションがありません。試聴一覧で作成してください。');
+  const preferred=choices.findIndex(c=>c.name===data.selected);
+  if (preferred>=0) select.selectedIndex=preferred;
+  statusLine.textContent='操作を選択してください。名前が見つからないときは改名先を確認してください。同名の登録は初回に統合します。';
+  panel.hidden=false;
+  await new Promise(resolve=>document.getElementById('inspect').onclick=resolve);
+  panel.hidden=true;
+  const {name:collection,label,change}=choices[select.selectedIndex], create=!names.includes(collection);
+  heading.textContent=label;
+  const snapshot=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('一覧から開き直してください。')),7000);
+    port.onmessage=({data})=>{
+      clearTimeout(timer);
+      if (data==='cancel') reject(Error('コレクションが変更されました。開き直してください。'));
+      else resolve(data);
+    };
+    port.postMessage({collection,change});
+  });
+  return change?{change}:{...snapshot,collection,create};
+}
+// A linked name is reserved even while its local record is pending deletion.
+function batchJobs(entries,states,stars) {
+  const names=Object.keys(states), claimed=new Set(), jobs=[];
+  if (stars) jobs.push({favorite:true,entry:stars,label:'★ お気に入り'});
+  const fold=n=>n.normalize().toLowerCase();
+  const all=new Set([...names,...entries.flatMap(e=>[e.name,e.remote].filter(Boolean))]);
+  const duplicate=n=>[...all].some(other=>other!==n && fold(other)===fold(n));
+  const exists=n=>Object.hasOwn(states,n);
+  const held=(name,reason)=>jobs.push({label:name,reason});
+  let ambiguous=false;
+  for (const entry of entries) {
+    const {name,remote,identity,removed}=entry;
+    const matches=identity?names.filter(n=>states[n].identity===identity):[];
+    const current=matches.length===1?matches[0]:remote||name;
+    for (const n of [name,remote,current,...matches]) if(n) claimed.add(n);
+    if (remote && !exists(current) && !removed) ambiguous=true;
+    if ([name,remote,current].some(n=>n && duplicate(n)) || matches.length>1 ||
+        entries.some(e=>e!==entry && (e.name===current || e.remote===current))) {
+      held(name,'名前または対応先が重複しています');
+      continue;
+    }
+    const revision=exists(current)?states[current].revision:null;
+    let change=null,label=name+'　所属を同期',target=name;
+    if (!remote) {
+      label=name+(exists(name)?'　初回の統合':'　Bitwig に作成');
+    } else if (!exists(current)) {
+      if (name!==remote && !removed) { held(name,'改名と削除の競合');continue; }
+      change={action:'forget',from:remote,to:null,revision};
+      label=name+(removed?'　両側の削除を記録':'　HTML から削除')+'（'+entry.local.length+' 件）';
+    } else if (identity && states[current].identity!==identity) {
+      held(name,'識別情報が変わりました');
+      continue;
+    } else if (removed) {
+      if (current!==remote || !identity) {held(name,'削除対象の再確認が必要です');continue;}
+      change={action:'delete',from:current,to:null,revision};
+      label=current+'　Bitwig から全所属を含めて削除';
+    } else if (current!==remote) {
+      if ((name!==remote && name!==current) || exists(remote)) {held(name,'両側で名前が変わっています');continue;}
+      target=current;
+      change={action:'accept',from:current,to:null,revision};
+      label='HTML の改名　'+name+' → '+current;
+    } else if (name!==remote) {
+      if (exists(name)) {held(name,'改名先が使用中です');continue;}
+      change={action:'rename',from:current,to:name,revision};
+      label='Bitwig の改名　'+current+' → '+name;
+    }
+    jobs.push({entry,current,target,revision,change,label,create:!exists(current)});
+  }
+  const unseen=names.filter(n=>!claimed.has(n));
+  if (ambiguous && unseen.length) for (const j of jobs) {
+    if (j.change?.action==='forget' && !j.entry.removed) j.ambiguous=true;
+  }
+  for (const n of unseen) {
+    if (duplicate(n)) held(n,'対応先を確認してください');
+    else jobs.push({entry:{name:n,local:[],base:[]},current:n,target:n,revision:states[n].revision,
+      change:null,label:n+'　HTML に作成',create:false,ambiguous});
+  }
+  return jobs;
+}
+
+async function syncAll({entries,hashes,stars},port) {
+  document.title=heading.textContent=stars?'お気に入りと全コレクションの同期':'全コレクションの同期';
+  const {states}=await send({list:true});
+  const jobs=batchJobs(entries,states,stars), box=document.getElementById('changes');
+  if (!jobs.length) throw Error('通常コレクションはありません。');
+  const ask=message=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('試聴一覧に接続できません。')),12000);
+    port.onmessage=({data})=>{
+      clearTimeout(timer);
+      if (data===(message.check?'ready':'saved')) resolve();
+      else reject(Error('試聴一覧が変更されたか保存できません。'));
+    };
+    port.postMessage(message);
+  });
+  function membership(job,collection) {
+    const scoped=ids=>ids.filter(id=>Object.hasOwn(hashes,id));
+    const data={hashes,local:scoped(job.entry.local),base:scoped(job.entry.base)};
+    return job.favorite?send(data,true):send({...data,collection,create:job.create});
+  }
+  const signature=plan=>JSON.stringify([plan.matched,plan.merged,plan.changes]);
+  for (const [i,job] of jobs.entries()) {
+    statusLine.textContent='照合中　'+(i+1)+' / '+jobs.length;
+    const section=document.createElement('section'), label=document.createElement('label');
+    section.append(label);
+    box.append(section);
+    job.deleting=['forget','delete'].includes(job.change?.action);
+    if (!job.reason) try {
+      if (job.change) await send({change:job.change});
+      if (!job.deleting) {
+        const plan=await membership(job,job.current);
+        job.signature=signature(plan);
+        const details=document.createElement('details'),summary=document.createElement('summary');
+        summary.textContent=(job.favorite?'★ の変更 ':'所属変更 ')+plan.changes.length+' 件　照合対象外 '+(Object.keys(hashes).length-plan.count)+' 件';
+        details.append(summary);
+        for (const item of plan.changes) {
+          const row=document.createElement('div');
+          row.textContent=item.side+'　'+item.action+'　'+item.name;
+          details.append(row);
+        }
+        section.append(details);
+      }
+    } catch(e) { job.reason=e.message; }
+    if (job.reason) {
+      label.className='remove';
+      label.textContent='保留　'+job.label+'　'+job.reason;
+    } else {
+      const check=job.check=document.createElement('input');
+      check.type='checkbox';
+      check.checked=!job.deleting && !job.ambiguous;
+      if (job.deleting || job.ambiguous) label.className='remove';
+      label.append(check,' '+job.label);
+      if (job.ambiguous) label.append('（改名の可能性あり。別のコレクションと確認できた場合だけ選択）');
+    }
+  }
+  const selected=()=>jobs.filter(j=>j.check?.checked);
+  const held=jobs.filter(j=>j.reason).length;
+  function update() {
+    apply.disabled=!selected().length;
+    apply.textContent='選択した '+selected().length+' 件を一括同期';
+  }
+  statusLine.textContent=(stars?'お気に入りと':'')+'通常コレクション '+(jobs.length-(stars?1:0))+' 件。'
+    +(held?'保留 '+held+' 件は個別同期で確認してください。':'')
+    +(jobs.some(j=>j.ambiguous)?'改名先を指定するときは個別同期を使用してください。':'')
+    +'削除は選択した場合のみ実行します。Bitwig の削除は一覧外の所属も含みます。プリセット本体は残ります。';
+  box.onchange=update;
+  update();
+  apply.hidden=false;
+  apply.onclick=async()=>{
+    const queue=selected();
+    for (const j of queue) if (j.change?.action==='delete' &&
+        prompt('Bitwig から削除する名前を入力してください。「'+j.current+'」')!==j.current) return;
+    for (const j of jobs) if (j.check) j.check.disabled=true;
+    apply.disabled=closeButton.disabled=true;
+    let completed=0;
+    try {
+      for (const j of queue) {
+        statusLine.textContent='同期中　'+(completed+1)+' / '+queue.length+'　'+j.label;
+        if (!j.favorite) {
+          const {states:now}=await send({list:true});
+          const revision=Object.hasOwn(now,j.current)?now[j.current].revision:null;
+          if (revision!==j.revision) throw Error('Bitwig の状態が変わりました。');
+        }
+        let name=j.entry.name;
+        if (j.change) {
+          const plan=await send({change:j.change});
+          await ask({check:true,name,change:j.change});
+          const result=await send({token:plan.token});
+          await ask({name,result});
+          name=j.target;
+        }
+        if (!j.deleting) {
+          const plan=await membership(j,j.target);
+          if (signature(plan)!==j.signature) throw Error('照合結果が変わりました。');
+          await ask({check:true,name,favorite:j.favorite});
+          const result=await send({token:plan.token},j.favorite);
+          await ask({name,result,favorite:j.favorite});
+        }
+        j.check.parentElement.append('　✓ 完了');
+        completed++;
+      }
+      fail('一括同期が完了しました。成功 '+completed+' 件、保留 '+held+' 件、未選択 '+(jobs.length-held-completed)+' 件。');
+    } catch(e) {
+      fail('一括同期を停止しました。完了 '+completed+' 件。'+queue[completed].label+'　'+e.message+' 途中の変更を確認し再同期してください。');
+    }
+    port.postMessage({done:statusLine.textContent});
+  };
+}
+
+// A missing link may be a rename. Never infer collection deletion during unattended sync.
+function autoHold(job) {
+  if (job.reason) return job.reason;
+  if (job.ambiguous) return '対応先を確認してください';
+  if (['delete','forget'].includes(job.change?.action)) return '削除は一括同期で確認してください';
+  if (job.change && !job.entry.identity) return '改名先の再確認が必要です';
+  return '';
+}
+function requiresSave(job,plan) {
+  if (!job.favorite && (job.create || !job.entry.remote || !job.entry.identity)) return true;
+  if (plan.changes.length) return true;
+  const base=new Set(job.entry.base), merged=new Set(plan.merged);
+  return plan.matched.some(id=>base.has(id)!==merged.has(id));
+}
+
+function automatic({hashes},port) {
+  document.title=heading.textContent='お気に入りと全コレクションの自動同期';
+  const box=document.getElementById('changes');
+  statusLine.textContent='この画面と試聴一覧を開いている間、約30秒ごとに追加・解除・作成・改名を両方向に反映します。初回は同名の登録を統合します。コレクションの削除・競合は保留します。信頼する試聴一覧から開いたときだけ開始してください。';
+  apply.hidden=false;
+  apply.textContent='自動同期を開始';
+  let stopping=false,running=false,waiting,wake,ended=false;
+  function end(message) {
+    if (ended) return;
+    ended=true;
+    fail(message);
+    port.postMessage({done:message});
+    port.close();
+    closeButton.textContent='閉じる';
+    closeButton.onclick=()=>window.close();
+  }
+  function stop() {
+    stopping=true;
+    if (wake) wake();
+    if (!running) end('自動同期を停止しました。');
+  }
+  port.onmessage=({data})=>{
+    if (data==='stop') stop();
+    else if (waiting) waiting(data);
+  };
+  function ask(message) {
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{
+        waiting=null;
+        stopping=true;
+        reject(Error('試聴一覧から応答がありません。'));
+      },15000);
+      waiting=data=>{
+        clearTimeout(timer);
+        waiting=null;
+        if (message.refresh?data?.stars && data.entries:data===(message.check?'ready':'saved')) resolve(data);
+        else reject(Error('試聴一覧が変更されたか、保存できません。'));
+      };
+      port.postMessage(message);
+    });
+  }
+  function report(message) {
+    statusLine.textContent=message;
+    port.postMessage({status:message});
+  }
+  async function cycle() {
+    const {entries,stars}=await ask({refresh:true});
+    const {states}=await send({list:true});
+    const jobs=batchJobs(entries,states,stars);
+    const notes=[];
+    let updated=0,held=0;
+    for (const job of jobs) {
+      if (stopping || opener?.closed) return;
+      const reason=autoHold(job);
+      if (reason) {held++;notes.push(job.label+'　'+reason);continue;}
+      const {favorite,entry,change}=job;
+      const name=entry.name;
+      let plan;
+      try {
+        if (change) plan=await send({change});
+        else {
+          const scoped=ids=>ids.filter(id=>Object.hasOwn(hashes,id));
+          const body={hashes,local:scoped(entry.local),base:scoped(entry.base)};
+          if (!favorite) Object.assign(body,{collection:name,create:job.create,revision:job.revision});
+          plan=await send(body,favorite);
+          if (!requiresSave(job,plan)) continue;
+        }
+      } catch(e) {
+        if (!e.conflict) throw e;
+        held++;notes.push(job.label+'　'+e.message);
+        continue;
+      }
+      if (stopping) return;
+      await ask({check:true,name,favorite,change});
+      if (stopping || !opener || opener.closed) return;
+      const result=await send({token:plan.token},favorite);
+      await ask({name,favorite,result});
+      updated++;
+      notes.push(job.label+(change?'　改名済み（所属は次回照合）':'　変更 '+plan.changes.length+' 件'));
+    }
+    box.replaceChildren();
+    for (const note of notes) {
+      const line=document.createElement('section');
+      line.textContent=note;
+      box.append(line);
+    }
+    report('自動同期中　'+new Date().toLocaleTimeString()+'　照合 '+jobs.length+' 件、更新 '+updated+' 件、保留 '+held+' 件。'
+      +(held?'保留の詳細は自動同期画面で確認できます。':''));
+  }
+  async function run(lock) {
+    if (!lock) {end('別の画面で自動同期中です。');return;}
+    while (!stopping && opener && !opener.closed) {
+      try { await cycle(); }
+      catch(e) {
+        if (stopping) break;
+        report('自動同期を再試行します。'+e.message);
+      }
+      if (stopping) break;
+      await new Promise(resolve=>{
+        const timer=setTimeout(resolve,30000);
+        wake=()=>{clearTimeout(timer);resolve();};
+      });
+      wake=null;
+    }
+    end('自動同期を停止しました。');
+  }
+  apply.onclick=async()=>{
+    if (running || ended) return;
+    running=true;
+    apply.hidden=true;
+    closeButton.textContent='自動同期を停止';
+    closeButton.onclick=stop;
+    report('自動同期を開始しました。照合中…');
+    try {
+      await navigator.locks.request('bitwig-audition-sync',{ifAvailable:true},run);
+    } catch { end('自動同期を開始できません。ブラウザの対応状況を確認してください。'); }
+  };
+}
+
+let connected=false;
+window.addEventListener('message',async event=>{
+  if (connected || event.origin!=='null' || event.source!==opener || !event.ports[0]) return;
+  connected=true;
+  const port=event.ports[0];
+  try {
+    statusLine.textContent='Bitwig に接続しています…';
+    if (collections && event.data.auto) { automatic(event.data,port); return; }
+    if (collections && event.data.batch) { await syncAll(event.data,port); return; }
+    const input=collections?await choose(event.data,port):event.data;
+    statusLine.textContent='登録を照合しています…';
+    const plan=await send(input);
+    if (input.change) {
+      const {action}=input.change;
+      statusLine.textContent=action==='delete'
+        ? '一覧外の登録も含めて Bitwig のコレクション全体を削除します。プリセットや音声ファイルは残ります。変更前のコレクションをバックアップします。'
+        : action==='forget'?'試聴一覧からコレクション全体を削除します。Bitwig で改名した場合は閉じて改名先を指定してください。'
+        : '所属は維持します。所属の追加・解除はこの操作後にもう一度同期してください。';
+      apply.hidden=false;
+      apply.textContent=action==='delete'||action==='forget'?'削除を確定':'変更を確定';
+    } else preview(plan,Object.keys(input.hashes).length);
+    if (collections && !input.change && (input.create || !event.data.names.includes(input.collection))) apply.textContent='作成して同期する';
+    let phase='preview',timer;
+    apply.onclick=()=>{
+      if (input.change?.action==='delete' && prompt('Bitwig から削除する名前を入力してください。「'+input.change.from+'」')!==input.change.from) return;
+      phase='checking';
+      apply.disabled=closeButton.disabled=true;
+      statusLine.textContent='両方の一覧を閉じずにお待ちください。';
+      timer=setTimeout(()=>{phase='expired';fail('元の一覧に接続できません。もう一度開いてください。');},5000);
+      port.postMessage('check');
+    };
+    port.onmessage=async ({data})=>{
+      clearTimeout(timer);
+      if (phase==='checking' && data==='ready') {
+        phase='writing';
+        try {
+          const result=await send({token:plan.token});
+          phase='saving';
+          timer=setTimeout(()=>fail('Bitwig に反映しました。HTML の状態を確認して再同期してください。'),8000);
+          port.postMessage(result);
+        } catch(e) { fail(e.message); }
+      } else if (phase==='saving' && data==='saved') {
+        document.getElementById('changes').replaceChildren();
+        fail(input.change?'同期が完了しました。':'同期が完了しました。変更 '+plan.changes.length+' 件。');
+      } else if (phase!=='expired') fail('一覧の状態が変わりました。もう一度同期してください。');
+    };
+  } catch(e) { fail(e.message); }
+});
+if (opener) opener.postMessage(collections?'bitwig-collections-ready':'bitwig-favorites-ready','*');
+else fail('試聴一覧の「Bitwig と同期」から開いてください。');
+</script></html>

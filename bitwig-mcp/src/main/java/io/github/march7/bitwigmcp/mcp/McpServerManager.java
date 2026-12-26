@@ -191,7 +191,7 @@ public class McpServerManager {
 
         var sampleIndex = SampleIndex.local();
         var presetIndex = PresetIndex.local();
-        auditionServlet = new ServletHolder(new AuditionServlet(bitwigApiFacade, presetIndex));
+        auditionServlet = new ServletHolder(new AuditionServlet(bitwigApiFacade, presetIndex, getHost().getClass().getClassLoader()));
         McpServer.sync(this.transportProvider)
             .serverInfo("Bitwig MCP", extensionDefinition.getVersion())
             .capabilities(McpSchema.ServerCapabilities.builder()

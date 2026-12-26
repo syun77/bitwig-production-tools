@@ -20,8 +20,10 @@ final class AuditionServlet extends HttpServlet {
     private final PresetIndex index;
     private record Request(String token, long created, String id, String hash, AuditionFile file, PresetTarget target) {}
     private Request pending;
+    private final FavoriteSync favorites;
 
-    AuditionServlet(BitwigApiFacade api, PresetIndex index) {
+    AuditionServlet(BitwigApiFacade api, PresetIndex index, ClassLoader loader) {
+        favorites = new FavoriteSync(index, loader);
         this.api = api;
         this.index = index;
     }
@@ -67,6 +69,11 @@ final class AuditionServlet extends HttpServlet {
 
     @Override protected synchronized void doGet(HttpServletRequest req, HttpServletResponse res) throws IOException {
         if (!local(req, res, false)) return;
+        if (req.getPathInfo() != null) {
+            if ("/favorites".equals(req.getPathInfo()) || "/collections".equals(req.getPathInfo())) favorites.handle(req, res);
+            else res.sendError(404);
+            return;
+        }
         String id = req.getParameter("id"), hash = req.getParameter("wav");
         if (id == null || !id.matches("[0-9a-f-]{36}") || hash == null || !hash.matches("[0-9a-f]{64}")) {
             res.sendError(400);
@@ -91,6 +98,11 @@ final class AuditionServlet extends HttpServlet {
 
     @Override protected synchronized void doPost(HttpServletRequest req, HttpServletResponse res) throws IOException {
         if (!local(req, res, true)) return;
+        if (req.getPathInfo() != null) {
+            if ("/favorites".equals(req.getPathInfo()) || "/collections".equals(req.getPathInfo())) favorites.handle(req, res);
+            else res.sendError(404);
+            return;
+        }
         var r = pending;
         if (r == null || !r.token().equals(req.getParameter("token"))
                 || System.nanoTime() - r.created() > TimeUnit.SECONDS.toNanos(60)) {

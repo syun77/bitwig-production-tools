@@ -55,3 +55,15 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - `preset_search` の `similar_to` は測定済み ID を使い、既定で別音源・同じ試聴条件を返す。cat140 の v1 は MIDI 指紋とノートオフが一致すれば読み込み待ち -xp1000 と余韻延長 -tail30 を許容する。別音源がない場合のみ `same_recipe: false` で範囲を広げられる。明示した render_revision は完全一致のまま。[利用例](../bitwig-mcp/README.md#音響特徴量で類似プリセットを探す) を参照。
 
 - 試聴一覧の更新は bitwig-mcp で `python3 tools/audition/build.py`。ローカルの auditions.json の丸め前の値を使い、WAV は HTML 基準の相対リンクで参照する。PresetSimilarity.java の変更時は tools/audition/similarity.js との一致も確認する。[比較手順](../bitwig-mcp/README.md#試聴一覧で類似音を聴き比べる) を参照。
+
+- 試聴一覧の「Bitwig へ」は 127.0.0.1 の /audition で確認。CursorTrack 自身の DeviceBank と channelId で選択を照合する。挿入・置換後はトラック名がプリセット名に追従する場合がある。6.2 Beta 3 実機で Hive → Serum 2 の置換と Undo を確認。[選択トラックへの読み込み](../bitwig-mcp/README.md#試聴一覧から選択トラックに読み込む) を参照。
+
+- [試聴一覧のお気に入り](../bitwig-mcp/README.md#試聴一覧のお気に入り) は HTML 側のプリセット ID をブラウザで保持する。Chrome の同一プロファイル・同一ローカルファイルで再起動後の復元を確認。別のブラウザや別パスへの移行には JSON バックアップを使用する。
+
+- [試聴一覧と Bitwig Favorites の同期](../bitwig-mcp/README.md#bitwig-favorites-と双方向に同期する) は /audition/favorites で照合した保存版に限定。6.2 Beta 3 で UI スレッドの EsT と pjD による追加・解除と元の登録への復帰を確認。変更がない初回も「一致を記録する」でブラウザに次回の基準を残す。
+
+- [試聴一覧のコレクション同期](../bitwig-mcp/README.md#試聴一覧のコレクションと双方向同期) は 6.2 Beta 3 で mw.Daj().eKB() のうち oh かつ Daj() が false の通常コレクションを列挙し、gfE(String) で既存名を照合する。DkT(String,int) は既存名で色を変更するため作成直前も重複を拒否。既存の登録・解除は UI スレッドで Favorites と同じファイル参照 API を使用。Jackson 3 で省略可能なリクエスト項目には Boolean を使う。
+- Bitwig 6.2 Beta 3 の通常コレクションは UI スレッドで on.DkT(String) により改名、mw.EsT(on) により削除できる。on.VbI().VbI() の Path から変更前に退避する。macOS の検証では改名後も fileKey と作成時刻は一致した。これらは改名候補の照合に使い、確定前には対象の種類、名前、内容、改名先の空きを再確認する。
+- 試聴一覧の一括同期では FavoriteSync の使い切りトークンが次のプレビューで置き換わる。各操作の直前に再プレビューし、対象 ID・統合結果・差分を確認してから適用する。Bitwig 側の削除と新規作成が同時に起きた場合は改名の可能性もあるため、対応が不明な行は初期選択から外す。
+- お気に入りと全コレクションの統合同期では /audition/collections の確認画面から、お気に入りのプレビューと確定だけを /audition/favorites に送る。お気に入りは通常コレクションと独立した1行として扱い、個別同期と同じ保存先・同期基準を使用する。
+- 自動同期は同一ループバックオリジンの確認画面で Web Locks により重複開始を防ぐ。変更がない場合も前回の同期基準と照合済みの所属が違えば保存する。改名時は次巡で所属を再照合する。Safari のローカル試聴一覧はファイルを直接開いた場合に検索表示を確認し、macOS の WKWebView で file の postMessage 送信元は null を確認した。

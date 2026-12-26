@@ -31,7 +31,7 @@ class AuditionServletTest {
         var file = new PresetIndex.AuditionFile("Hive", Path.of("/Hive/Pad.bwpreset"), "1");
         when(index.auditionFile(id,hash)).thenReturn(file);
         when(api.selectedPresetTarget(null,null)).thenReturn(target);
-        var servlet = new AuditionServlet(api,index);
+        var servlet = new AuditionServlet(api,index,getClass().getClassLoader());
         servlet.doGet(req,res);
         assertTrue(html.toString().contains("&lt;track&gt;"));
         String token = html.toString().split("name=token value=\"")[1].substring(0,36);

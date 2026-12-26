@@ -59,25 +59,92 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#161f2a;border-top:1px 
 .controls label{display:flex;align-items:center;gap:6px}
 #clock{font-size:12px;color:var(--dim)}
 #toggle{min-width:70px}
-#help{margin:8px 0}
+.favorites,.slot-wrap,.listen{display:flex;align-items:center;gap:6px}
+.favorites{margin-top:16px;gap:14px;flex-wrap:wrap}
+.favorites details{flex:1;min-width:130px}
+.favorites summary{margin:0}
+.favorites button{font-size:13px}
+#only[aria-pressed=true]{background:#372e1b;border-color:#c99d49;color:#ffda83}
+#only span,.star[aria-pressed=true],.star:hover:enabled{color:#ffcf6c}
+.star{background:none;border:0;color:#b1bfcd;font:24px/1 system-ui;width:38px;height:36px;padding:0;flex:none}
+.listen{flex-direction:column;gap:2px}
+.slot-wrap{flex:1;min-width:0}
+.slot-wrap .star{width:30px}
+dialog{width:min(460px,94%);border:1px solid #425061;border-radius:14px;background:var(--panel);color:var(--ink);padding:20px}
+dialog::backdrop{background:#070b11b8}
+dialog h2{font-size:18px;margin:0 0 10px;overflow-wrap:anywhere}
+dialog form{display:flex;gap:6px;margin:14px 0}
+dialog input[type=text]{flex:1;border:1px solid #425061;background:#10151d;border-radius:8px;padding:8px}
+#membership{max-height:44vh;overflow:auto}
+#membership label{display:block;color:var(--ink);padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#collection{max-width:min(100%,300px)}
+.classify{font-size:12px;padding:3px 7px;margin-top:6px;max-width:100%;overflow-wrap:anywhere;color:var(--a);text-align:left}
+#backup{padding-top:8px}
+#backup button{margin:6px 5px 0 0}
 @media(max-width:790px){
 main{padding-top:16px}h1{font-size:21px}li{grid-template-columns:40px 1fr 105px;gap:8px;padding:12px 6px}
 .info{grid-column:2/-1;grid-row:2}.actions{grid-column:3;grid-row:1}.filters>*{flex:1}#q{flex-basis:100%}
 .filters select{padding:7px 3px}#clear{flex:none;padding:7px;font-size:12px}.controls,.pair{gap:6px;flex-wrap:wrap}
-#now{flex-basis:100%}.slot{flex-basis:45%;gap:6px;padding:6px}.slot em{font-size:14px}
+#now{flex-basis:100%}.slot-wrap{flex-basis:45%;gap:1px}.slot{gap:4px;padding:6px}.slot-wrap .star{width:26px;font-size:21px}.slot em{font-size:14px}
 .slot b{font-size:13px}.slot small{font-size:11px}#sequence{padding:5px 9px}
 #volume{width:66px}#seek{min-width:52px}#clock{font-size:11px}footer{padding:8px 0}
 .controls label{font-size:12px}.pair{margin-bottom:6px}.options{gap:7px}.options b{width:100%}
 }
 </style>
 <main>
-<header><h1>プリセット試聴</h1><small id="total"></small></header>
+<header><h1>プリセット試聴</h1><small id="total">一覧を読み込んでいます。表示が変わらない場合は、保存した auditions.html を Safari または Chrome で直接開いてください。</small></header>
+<noscript><p class="warn">JavaScript が無効なため検索できません。プレビューを閉じ、JavaScript が利用できるブラウザで開いてください。</p></noscript>
+<small id="initError" class="warn" role="alert"></small>
+<script>
+function initializationError(event) {
+  document.getElementById('initError').textContent='試聴一覧の初期化に失敗しました。再読み込みしてください。'+event.message+'（行 '+event.lineno+'）';
+}
+window.addEventListener('error',initializationError);
+</script>
 <section class="options" id="compare" hidden>
   <b id="refName"></b>
   <label><input type="checkbox" id="other" checked> 別の音源のみ</label>
   <label><input type="checkbox" id="strict" checked> 同じ試聴MIDIのみ</label>
   <button id="back">一覧に戻る</button>
 </section>
+<dialog id="organize" aria-labelledby="organizeTitle">
+  <h2 id="organizeTitle"></h2>
+  <small id="organizeHint"></small>
+  <div id="membership"></div>
+  <form id="newGroup">
+    <input id="groupName" type="text" placeholder="新しいコレクション名" aria-label="新しいコレクション名" required>
+    <button>作成</button>
+  </form>
+  <small id="groupError" class="warn" role="alert"></small>
+  <button id="done">閉じる</button>
+</dialog>
+<div class="favorites">
+  <select id="collection" aria-label="コレクション"></select>
+  <button id="createGroup">＋ 新規</button>
+  <button id="renameGroup">名前変更</button>
+  <button id="deleteGroup">削除</button>
+  <button id="restoreGroup" hidden>削除を取り消す</button>
+  <button id="syncAll" class="load">すべてのコレクションを同期 ↗</button>
+  <button id="syncGroups" class="load">コレクションを同期 ↗</button>
+</div>
+<div class="favorites">
+  <button id="only" aria-pressed="false"><span>★</span> お気に入りのみ　<b id="favCount">0</b></button>
+  <button id="syncAuto" class="load">自動同期を設定 ↗</button>
+  <button id="stopAuto" hidden>自動同期を停止</button>
+  <button id="syncLibrary" class="load">★ お気に入りと全コレクションを一括同期 ↗</button>
+  <button id="sync" class="load">お気に入りを同期 ↗</button>
+  <details><summary>バックアップ</summary>
+    <div id="backup">このブラウザに保存します。取り込み時は一覧にある音色だけを追加します。<br>
+      <button id="exportFav">★ を書き出す</button><button id="importFav">★ を取り込む</button>
+      <input type="file" id="favFile" accept=".json,application/json" hidden>
+      <br><button id="exportGroups">分類を書き出す</button><button id="importGroups">分類を取り込む</button>
+      <input type="file" id="groupFile" accept=".json,application/json" hidden>
+      <small id="importStatus" role="status"></small>
+    </div>
+  </details>
+</div>
+<small id="syncStatus" role="status"></small>
+<small id="saveWarning" class="warn" role="alert"></small>
 <div class="filters">
   <input id="q" type="search" placeholder="音色名・バンク・日本語説明で検索" aria-label="検索">
   <select id="plugin" aria-label="音源"><option value="">全音源</option></select>
@@ -94,8 +161,8 @@ main{padding-top:16px}h1{font-size:21px}li{grid-template-columns:40px 1fr 105px;
 <footer>
 <div class="dock">
   <div class="pair" hidden id="pair">
-    <button class="slot" id="A" aria-keyshortcuts="a"></button>
-    <button class="slot" id="B" aria-keyshortcuts="b"></button>
+    <div class="slot-wrap"><button class="slot" id="A" aria-keyshortcuts="a"></button><button class="star" id="starA"></button></div>
+    <div class="slot-wrap"><button class="slot" id="B" aria-keyshortcuts="b"></button><button class="star" id="starB"></button></div>
     <button id="sequence">▶ A → B</button>
     <label title="RMS が大きい方だけ音量を下げます"><input type="checkbox" id="match" checked> RMS を揃える</label>
   </div>
@@ -112,7 +179,7 @@ main{padding-top:16px}h1{font-size:21px}li{grid-template-columns:40px 1fr 105px;
 </footer>
 <script>
 'use strict';
-/*SIMILARITY*/
+/*SCRIPTS*/
 const rows = /*DATA*/;
 const $ = id => document.getElementById(id);
 const filters = ['q','plugin','cat','trait'].map($);
@@ -134,6 +201,321 @@ for (const select of [plugin,cat,trait]) {
 }
 for (const r of rows) r.search=fold([r.name,r.plugin,r.category,r.bank,r.description_ja,...r.audio_tags].join(' '));
 new ResizeObserver(()=>document.querySelector('main').style.paddingBottom=document.querySelector('footer').offsetHeight+35+'px').observe(document.querySelector('footer'));
+
+const favorites=createFavorites(()=>window.localStorage,message=>$('saveWarning').textContent=message);
+const groups=createCollections(()=>window.localStorage,message=>$('saveWarning').textContent=message);
+const collection=$('collection'), dialog=$('organize');
+let editing=null;
+function groupOptions(selected=collection.value) {
+  collection.replaceChildren(new Option('すべてのコレクション',''));
+  for (const name of groups.names()) {
+    const count=rows.filter(row=>groups.has(name,row.id)).length;
+    collection.add(new Option(name+'  ('+count+')',name));
+  }
+  collection.value=selected;
+  if (collection.selectedIndex<0) collection.selectedIndex=0;
+  const pending=groups.links().filter(g=>g.removed);
+  $('restoreGroup').hidden=!pending.length;
+  $('restoreGroup').textContent='「'+(pending.at(-1)?.name||'')+'」を復元';
+  $('renameGroup').disabled=$('deleteGroup').disabled=!collection.value;
+}
+function memberships() {
+  const box=$('membership');
+  box.replaceChildren();
+  for (const name of groups.names()) {
+    const label=node('label'), input=node('input');
+    input.type='checkbox';
+    input.checked=groups.has(name,editing.id);
+    input.onchange=()=>{
+      try {
+        groups.set(name,editing.id,input.checked);
+        groupOptions();
+        draw(true);
+      } catch(e) { $('groupError').textContent=e.message;memberships(); }
+    };
+    label.append(input,' '+name);
+    box.append(label);
+  }
+}
+function organize(row) {
+  editing=row;
+  $('groupName').value=$('groupError').textContent='';
+  $('organizeTitle').textContent=row?row.name:'コレクションを作成';
+  $('organizeHint').textContent=row?'複数選択できます。変更はすぐに保存され、新規作成時もこの音色が入ります。':'一覧の「分類」から音色を登録できます。';
+  $('membership').hidden=!row;
+  if (row) memberships();
+  dialog.showModal();
+}
+$('done').onclick=()=>dialog.close();
+$('createGroup').onclick=()=>organize(null);
+$('newGroup').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('groupName').value.trim().normalize();
+  try {
+    groups.create(name);
+    if (editing) {
+      groups.set(name,editing.id,true);
+      memberships();
+    } else dialog.close();
+    $('groupName').value=$('groupError').textContent='';
+    groupOptions();
+    draw(true);
+  } catch(error) { $('groupError').textContent=error.message; }
+};
+groupOptions();
+collection.onchange=()=>{groupOptions();page=0;draw();};
+function editGroup(action) {
+  try {
+    const old=groups.snapshot(action==='restore'?groups.links().filter(g=>g.removed).at(-1).name:collection.value);
+    let selected=old.name;
+    if (action==='rename') {
+      const name=prompt('新しいコレクション名',old.name)?.trim().normalize();
+      if (name==null || name===old.name) return;
+      groups.rename(old,name);
+      selected=name;
+    } else if (action==='delete') {
+      if (!confirm('試聴一覧から「'+old.name+'」を削除しますか？ 所属 '+old.local.length+' 件。プリセット本体は残ります。Bitwig への反映には別途同期が必要です。')) return;
+      groups.remove(old);
+      selected='';
+    } else groups.restore(old);
+    groupOptions(selected);
+    page=0;draw(true);
+    $('syncStatus').textContent=old.remote?'試聴一覧に保存しました。「コレクションを同期」で Bitwig 側の変更を確認できます。':'試聴一覧に保存しました。';
+  } catch(e) { $('syncStatus').textContent=e.message; }
+}
+for (const action of ['rename','delete','restore']) $(action+'Group').onclick=()=>editGroup(action);
+$('exportGroups').onclick=()=>download(groups.exportText(),'bitwig-collections.json');
+$('importGroups').onclick=()=>$('groupFile').click();
+$('groupFile').onchange=async e=>{
+  const file=e.target.files[0];
+  if (!file) return;
+  e.target.value='';
+  try {
+    groups.merge(await file.text(),rows);
+    groupOptions();
+    draw(true);
+    $('importStatus').textContent='コレクションを取り込みました。';
+  } catch { $('importStatus').textContent='分類用の JSON を確認してください。'; }
+};
+let only=false;
+function refreshStars() {
+  $('only').setAttribute('aria-pressed',String(only));
+  $('favCount').textContent=rows.filter(favorites.has).length.toLocaleString();
+  for (const star of document.querySelectorAll('.star[data-id]')) {
+    const active=favorites.has(star.dataset);
+    star.textContent=active?'★':'☆';
+    star.setAttribute('aria-pressed',String(active));
+    star.title=active?'お気に入りから外す':'お気に入りに追加';
+  }
+}
+function bindStar(star,row) {
+  star.hidden=!row;
+  if (!row) { delete star.dataset.id;star.onclick=null;return; }
+  star.dataset.id=row.id;
+  star.setAttribute('aria-label',row.plugin+' / '+row.name+' のお気に入り');
+  star.onclick=()=>{
+    favorites.toggle(row);
+    if (only && row!==ref) draw(true);
+    else refreshStars();
+  };
+}
+$('only').onclick=()=>{only=!only;page=0;draw();};
+window.addEventListener('storage',e=>{
+  if (e.key===groups.key || e.key===null) {
+    groups.read();groupOptions();draw(true);
+    if (dialog.open && editing) memberships();
+  }
+  if (e.key===favorites.key || e.key===null) {
+    favorites.read();
+    if (only) draw(true); else refreshStars();
+  }
+});
+const syncModes={syncAuto:'auto',sync:'favorites',syncGroups:'group',syncAll:'groups',syncLibrary:'library'};
+const syncButtons=Object.keys(syncModes).map(id=>$(id));
+for (const button of syncButtons) button.onclick=()=>startSync(syncModes[button.id]);
+function startSync(mode) {
+  const auto=mode==='auto';
+  const batch=auto||mode==='groups'||mode==='library';
+  const isGroup=mode!=='favorites';
+  const store=isGroup?groups:favorites;
+  const route=isGroup?'collections':'favorites';
+  const status=$('syncStatus');
+  const endpoint=new URL('http://127.0.0.1:/*PORT*//audition/'+route);
+  let snapshot,entries;
+  try {
+    if (batch) entries=groups.all();
+    else if (isGroup) groups.read();
+    if (!isGroup || auto || mode==='library') snapshot=favorites.snapshot();
+  } catch (error) { status.textContent=error.message; return; }
+  const popup=window.open(endpoint.href,'_blank','popup,width=670,height=780');
+  if (!popup) { status.textContent='ポップアップを許可してください。';return; }
+  for (const button of syncButtons) button.disabled=true;
+  status.textContent='Bitwig に接続しています…';
+  const {port1,port2}=new MessageChannel();
+  function finish(message) {
+    $('stopAuto').hidden=true;
+    $('stopAuto').onclick=null;
+    clearInterval(watch);
+    clearTimeout(timeout);
+    window.removeEventListener('message',ready);
+    port1.close();
+    for (const button of syncButtons) button.disabled=false;
+    status.textContent=message;
+  }
+  const watch=setInterval(()=>{if (popup.closed) finish('確認画面を閉じました。');},500);
+  const timeout=setTimeout(()=>finish('接続できません。Bitwig MCP の起動と拡張のバージョンを確認してください。'),10000);
+  function ready(event) {
+    if (event.source!==popup || event.origin!==endpoint.origin || event.data!=='bitwig-'+route+'-ready') return;
+    window.removeEventListener('message',ready);
+    clearTimeout(timeout);
+    status.textContent=auto?'別画面で自動同期を開始してください。':'別画面で追加・解除の内容を確認してください。';
+    const hashes=Object.fromEntries(rows.map(r=>[r.id,r.wavSha256||'']));
+    const inScope=id=>Object.hasOwn(hashes,id);
+    const payload=()=>({hashes,local:snapshot.local.filter(inScope),base:snapshot.base.filter(inScope)});
+    const names=groups.names();
+    const links=groups.links();
+    let change;
+    if (batch) {
+      let selected=collection.value;
+      let stopping=false;
+      if (auto) {
+        $('stopAuto').hidden=false;
+        $('stopAuto').onclick=()=>{
+          stopping=true;
+          status.textContent='自動同期を停止しています…';
+          port1.postMessage('stop');
+        };
+      }
+      popup.postMessage({auto,batch,entries,hashes,stars:snapshot},endpoint.origin,[port2]);
+      port1.onmessage=({data})=>{
+        try {
+          if (data.done) {
+            finish(data.done);
+            return;
+          }
+          if (auto && data.status) {
+            status.textContent=data.status;
+            return;
+          }
+          if (auto && data.refresh) {
+            entries=groups.all();
+            snapshot=favorites.snapshot();
+            selected=collection.value;
+            port1.postMessage({entries,stars:snapshot});
+            return;
+          }
+          if (stopping && data.check) throw Error('停止要求を受け取りました。');
+          groups.checkAll(entries);
+          if (data.favorite) {
+            if ((!auto && mode!=='library') || !snapshot) throw Error('お気に入りの同期対象が一致しません。');
+            if (data.check) {
+              favorites.check(snapshot);
+              port1.postMessage('ready');
+              return;
+            }
+            if (!data.result.scope.every(inScope)) throw Error('照合対象が変わりました。');
+            favorites.commit(snapshot,data.result);
+            snapshot=undefined;
+            if (only) draw(true); else refreshStars();
+            port1.postMessage('saved');
+            return;
+          }
+          const expected=groups.snapshot(data.name);
+          if (data.check) {
+            if (data.change) groups.target(expected,data.change);
+            port1.postMessage('ready');
+            return;
+          }
+          const result=data.result;
+          if (result.change) {
+            const target=groups.reconcile(expected,result);
+            if (auto) selected=collection.value;
+            if (selected===expected.name) selected=target;
+          } else {
+            if (!result.scope.every(inScope)) throw Error('照合対象が変わりました。');
+            groups.commit(expected,result);
+          }
+          entries=groups.all();
+          if (auto && !result.change) selected=collection.value;
+          groupOptions(selected);
+          if (!auto) page=0;
+          draw(true);
+          if (dialog.open && editing) memberships();
+          port1.postMessage('saved');
+        } catch(e) {
+          port1.postMessage('cancel');
+          if (auto) { status.textContent=e.message;return; }
+          finish(e.message+' 状態を確認して再同期してください。');
+        }
+      };
+      return;
+    }
+    popup.postMessage(isGroup?{names,links,selected:collection.value}:payload(),endpoint.origin,[port2]);
+    port1.onmessage=({data})=>{
+      try {
+        if (isGroup && !snapshot && typeof data.collection==='string') {
+          snapshot=groups.snapshot(data.collection);
+          change=data.change;
+          if (JSON.stringify(links)!==JSON.stringify(groups.links()) || (snapshot.exists && !snapshot.removed)!==names.includes(data.collection))
+            throw Error('登録先が変わりました。');
+          if (change) groups.target(snapshot,change);
+          port1.postMessage(payload());
+          return;
+        }
+        if (data==='check') {
+          if (change) groups.target(snapshot,change); else store.check(snapshot);
+          port1.postMessage('ready');
+          return;
+        }
+        if (change) {
+          if (data.change.action!==change.action || data.change.from!==change.from || data.change.to!==change.to)
+            throw Error('操作が一致しません。');
+          groupOptions(groups.reconcile(snapshot,data));
+          page=0;draw(true);
+          if (dialog.open && editing) memberships();
+          port1.postMessage('saved');
+          finish('コレクションの変更を同期しました。所属の変更は別途同期してください。');
+          return;
+        }
+        if (!data.scope.every(inScope)) throw Error('対象が一覧と一致しません。');
+        store.commit(snapshot,data);
+        if (isGroup) {
+          groupOptions(snapshot.name);
+          page=0;
+          draw(true);
+          if (dialog.open && editing) memberships();
+        } else if (only) draw(true); else refreshStars();
+        port1.postMessage('saved');
+        finish('Bitwig と同期しました。対象 '+data.scope.length.toLocaleString()+' 件、登録 '+data.merged.length+' 件。');
+      } catch (error) {
+        port1.postMessage('cancel');
+        finish(error.message+' 同期状態を再確認してください。');
+      }
+    };
+  }
+  window.addEventListener('message',ready);
+};
+$('exportFav').onclick=()=>download(favorites.exportText(),'bitwig-favorites.json');
+function download(text,filename) {
+  const a=node('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  a.download=filename;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+$('importFav').onclick=()=>$('favFile').click();
+$('favFile').onchange=async e=>{
+  const file=e.target.files[0];
+  if (!file) return;
+  e.target.value='';
+  try {
+    const count=favorites.merge(await file.text(),rows);
+    $('importStatus').textContent=count+' 件を追加しました。';
+    if (only) draw(true); else refreshStars();
+  } catch {
+    $('importStatus').textContent='取り込めません。書き出した JSON を選択してください。';
+  }
+};
 
 function gain(row) {
   if (!ref || !candidate || !$('match').checked) return 1;
@@ -212,7 +594,7 @@ $('sequence').onclick=()=>queued?stop():play(ref,candidate);
 $('A').onclick=()=>play(ref);
 $('B').onclick=()=>play(candidate);
 document.addEventListener('keydown',e=>{
-  if (!ref || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('input[type=search],select')) return;
+  if (dialog.open || !ref || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.matches('input[type=search],select')) return;
   if (e.key.toLowerCase()==='a') play(ref);
   if (e.key.toLowerCase()==='b' && candidate) play(candidate);
 });
@@ -234,6 +616,7 @@ function bindLoad(button,row) {
 function showPair() {
   for (const [key,row] of [['A',ref],['B',candidate]]) {
     bindLoad($('load'+key),row);
+    bindStar($('star'+key),row);
     const slot=$(key), label=node('span');
     label.append(node('b',row?.name||'候補なし'),node('small',row?row.plugin+' / '+row.category+' ・ '+row.measurements.rmsDbfs.toFixed(1)+' dB RMS':'条件を変更してください'));
     slot.disabled=!row;
@@ -241,13 +624,14 @@ function showPair() {
     slot.replaceChildren(node('em','▶ '+key),label);
   }
   $('sequence').disabled=$('match').disabled=!candidate;
+  refreshStars();
   highlight();
 }
 
 function compare(row) {
   if (!ref) {
-    saved={values:filters.map(e=>e.value),page,y:scrollY};
-    $('strict').checked=$('other').checked=true;
+    saved={values:filters.map(e=>e.value),only,group:collection.value,page,y:scrollY};
+    $('strict').checked=$('other').checked=!only && !collection.value;
   }
   ref=row;
   $('refName').textContent='A　'+row.plugin+' / '+row.name;
@@ -261,6 +645,8 @@ $('back').onclick=()=>{
   ref=candidate=null;
   $('loads').hidden=$('pair').hidden=$('compare').hidden=true;
   filters.forEach((e,i)=>e.value=saved.values[i]);
+  only=saved.only;
+  groupOptions(saved.group);
   page=saved.page;
   stop();
   draw();
@@ -288,36 +674,50 @@ function result(hit) {
   };
   const name=node('div'), info=node('div',r.description_ja,'info'), actions=node('div','','actions');
   name.append(node('b',r.name),node('small',r.plugin+' / '+r.category),node('small',r.bank));
+  const labels=groups.names().filter(group=>groups.has(group,r.id));
+  const classify=node('button',labels.length?'分類　'+labels.join(' ・ '):'＋ 分類','classify');
+  classify.onclick=()=>organize(r);
+  name.append(classify);
   if (ref && !hit.same) name.append(node('small','異なる試聴条件','warn'));
   info.append(details(hit));
   if (ref) actions.append(node('div','類似度 '+hit.score.toFixed(3),'score'));
-  const find=node('button',ref?'基準に変更':'類似を探す');
+  const find=node('button',ref?'基準に変更':(only||collection.value)?'比較する':'類似を探す');
   find.disabled=!usable(r);
   find.onclick=()=>compare(r);
   const load=node('button','Bitwig へ ↗','load');
   bindLoad(load,r);
   actions.append(find,load);
-  li.append(button,name,info,actions);
+  const listen=node('div','','listen'), star=node('button','','star');
+  bindStar(star,r);
+  listen.append(button,star);
+  li.append(listen,name,info,actions);
   list.append(li);
 }
-function draw() {
+function draw(keepSelection=false) {
   const words=fold(q.value).trim().split(/\s+/);
-  const filtered=rows.filter(r=>(!plugin.value||r.plugin===plugin.value) && (!cat.value||r.category===cat.value)
+  const filtered=rows.filter(r=>(!collection.value||groups.has(collection.value,r.id)) && (!only||favorites.has(r)) && (!plugin.value||r.plugin===plugin.value) && (!cat.value||r.category===cat.value)
     && (!trait.value||r.audio_tags.includes(trait.value)) && words.every(w=>r.search.includes(w)));
   const hits=ref?rank(filtered,ref,$('other').checked,$('strict').checked):filtered.map(row=>({row}));
+  page=Math.min(page,Math.max(0,Math.ceil(hits.length/size)-1));
   const visible=hits.slice(page*size,(page+1)*size);
   if (ref) {
-    stop();
-    candidate=visible[0]?.row||null;
+    if (!keepSelection || !visible.some(h=>h.row===candidate)) {
+      stop();
+      candidate=visible[0]?.row||null;
+    }
     showPair();
-  }
+  } else if (current && ((only && !favorites.has(current)) || (collection.value && !groups.has(collection.value,current.id)))) stop();
   list.replaceChildren();
   visible.forEach(result);
+  refreshStars();
   highlight();
   $('count').textContent=(ref?'類似度順　':'')+hits.length.toLocaleString()+' 件';
-  $('hint').textContent=ref?'▶ B で候補を選択して再生　 /　A・B キーで聴き比べ':'「類似を探す」で基準音を選択';
+  $('hint').textContent=ref?'▶ B で候補を選択して再生　 /　A・B キーで聴き比べ':(only||collection.value)?'「比較する」で基準音を選択':'「類似を探す」で基準音を選択';
   $('empty').hidden=hits.length>0;
   $('reason').textContent=ref?'候補がありません。絞り込みや比較条件を変更してください。':'該当する音色がありません。';
+  if (only && !rows.some(favorites.has)) $('reason').textContent='お気に入りはまだありません。「お気に入りのみ」を解除して ☆ で登録してください。';
+  else if (only && ref && !hits.length) $('reason').textContent='比較できるお気に入りがありません。別の音色を登録するか、条件を変更してください。';
+  if (collection.value && !hits.length) $('reason').textContent='条件に合う音色がありません。絞り込みを解除し、一覧の「分類」から登録できます。';
   $('broaden').hidden=!ref||!$('strict').checked;
   $('prev').disabled=page===0;
   $('next').disabled=(page+1)*size>=hits.length;
@@ -325,8 +725,9 @@ function draw() {
 }
 for (const e of [...filters,$('other'),$('strict')]) e.oninput=()=>{page=0;draw();};
 $('broaden').onclick=()=>{$('strict').checked=false;page=0;draw();};
-$('clear').onclick=()=>{filters.forEach(e=>e.value='');page=0;draw();};
+$('clear').onclick=()=>{only=false;groupOptions('');filters.forEach(e=>e.value='');page=0;draw();};
 for (const [id,n] of [['prev',-1],['next',1]]) $(id).onclick=()=>{page+=n;draw();scrollTo(0,0);};
 draw();
+window.removeEventListener('error',initializationError);
 </script>
 </html>

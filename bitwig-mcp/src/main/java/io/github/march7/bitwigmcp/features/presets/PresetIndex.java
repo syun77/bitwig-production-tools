@@ -217,19 +217,28 @@ public final class PresetIndex {
 
     public record AuditionFile(String plugin, Path path, String stamp) {}
 
-    public synchronized AuditionFile auditionFile(String id, String wavHash) throws SQLException, IOException {
+    public String auditionLabel(AuditionFile file) { return library.relativize(file.path()).toString(); }
+
+    public AuditionFile auditionFile(String id, String wavHash) throws SQLException, IOException {
+        var file = auditionFiles(Map.of(id, wavHash)).get(id);
+        if (file == null) throw new IOException("Stale audition");
+        return file;
+    }
+
+    public synchronized Map<String, AuditionFile> auditionFiles(Map<String, String> hashes) throws SQLException, IOException {
         var data = snapshot();
+        var files = new TreeMap<String, AuditionFile>();
         for (var entry : data.entries().values()) {
-            if (entry.info() != null || !entry.id().equals(id)) continue;
+            if (entry.info() != null) continue;
             var take = data.previews().get(entry.relative());
-            if (take == null || !take.wavSha256().equals(wavHash)) break;
+            if (take == null || !take.wavSha256().equals(hashes.get(entry.id()))) continue;
             Path file = library.resolve(entry.relative()).normalize();
             if (!file.startsWith(library) || !file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bwpreset"))
-                break;
+                continue;
             entry.checkFile(library);
-            return new AuditionFile(entry.plugin(), file, entry.stamp());
+            files.put(entry.id(), new AuditionFile(entry.plugin(), file, entry.stamp()));
         }
-        throw new IOException("Stale audition");
+        return files;
     }
 
     public synchronized Map<String, Object> search(PresetSearch query) throws SQLException {

@@ -29,9 +29,9 @@ def render(rows, directory, port=61169):
     items.sort(key=lambda i: (i["plugin"], i["category"], i["name"].casefold()))
     data = json.dumps(items, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     template = (HERE / "index.html").read_text(encoding="utf8")
-    script = (HERE / "similarity.js").read_text(encoding="utf8")
+    script = "\n".join((HERE / name).read_text(encoding="utf8") for name in ("similarity.js", "favorites.js", "collections.js"))
     template = template.replace("/*PORT*/", str(port))
-    return template.replace("/*SIMILARITY*/", script).replace("/*DATA*/", data.replace("<", "\\u003c"))
+    return template.replace("/*SCRIPTS*/", script).replace("/*DATA*/", data.replace("<", "\\u003c"))
 
 
 if __name__ == "__main__":
