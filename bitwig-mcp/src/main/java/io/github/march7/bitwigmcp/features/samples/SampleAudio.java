@@ -11,6 +11,10 @@ import java.util.List;
 /** Bounded PCM WAV analysis without java.desktop. */
 record SampleAudio(double duration, int channels, List<String> tags) {
     static SampleAudio readWav(Path path) throws IOException {
+        return readWav(path, null);
+    }
+
+    static SampleAudio readWav(Path path, SampleSpectrum spectrum) throws IOException {
         try (var file = new RandomAccessFile(path.toFile(), "r")) {
             if (file.readInt() != 0x52494646) throw new IOException("Expected RIFF WAV");
             file.skipBytes(4);
@@ -49,6 +53,30 @@ record SampleAudio(double duration, int channels, List<String> tags) {
 
             long frames = dataLength / align;
             double duration = (double) frames / rate;
+            if (spectrum != null) {
+                if (rate < 8000) throw new IOException("Sample rate below 8 kHz");
+                int count = (int) Math.min(frames, Math.min(rate * 12L, 48_000_000L / align));
+                file.seek(dataOffset);
+                var block = ByteBuffer.allocate(4096 * align).order(ByteOrder.LITTLE_ENDIAN);
+                // Some stems start with entire silent bars. Skip silent windows only.
+                long end = Math.min(frames, Math.min(rate * 240L, 128_000_000L / align));
+                for (long start = 0; start < end; start += count) {
+                    int size = (int) Math.min(count, end - start);
+                    spectrum.start(rate, size, duration);
+                    for (int i = 0; i < size; i++) {
+                        if (i % 4096 == 0) {
+                            file.readFully(block.array(), 0, Math.min(size - i, 4096) * align);
+                            block.rewind();
+                        }
+                        double left = readSample(block, encoding, bits);
+                        double right = channels > 1 ? readSample(block, encoding, bits) : left;
+                        if (channels > 2) block.position(block.position() + (channels - 2) * (bits / 8));
+                        spectrum.accept(i, left, right);
+                    }
+                    if (spectrum.audible()) break;
+                }
+                return new SampleAudio(duration, channels, List.of());
+            }
             var tags = new ArrayList<String>();
             if (duration <= 0.75) tags.add("short");
             if (duration >= 2.0) tags.add("long");

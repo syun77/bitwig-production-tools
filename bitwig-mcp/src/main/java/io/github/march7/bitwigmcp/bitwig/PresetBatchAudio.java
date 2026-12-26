@@ -33,13 +33,8 @@ public final class PresetBatchAudio {
     }
 
     public static void write(Path file, List<PresetPreview> takes, Plan plan) throws IOException {
-        int bytes = Math.toIntExact(plan.frames()*6);
-        var header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
-        header.putInt(0x46464952).putInt(36+bytes).putInt(0x45564157).putInt(0x20746d66).putInt(16)
-            .putShort((short)1).putShort((short)2).putInt(plan.rate()).putInt(plan.rate()*6)
-            .putShort((short)6).putShort((short)24).putInt(0x61746164).putInt(bytes);
         try (var out = new BufferedOutputStream(Files.newOutputStream(file))) {
-            out.write(header.array());
+            out.write(header(plan.frames(),plan.rate()));
             byte[] silence = new byte[plan.gap()*6];
             for (int i=0; i<takes.size(); i++) {
                 if (i>0) out.write(silence);
@@ -86,7 +81,16 @@ public final class PresetBatchAudio {
         return new Level(loudness-gainDb, 20*Math.log10(peak)-gainDb);
     }
 
-    private static void encode(byte[] buffer, int offset, double sample) throws IOException {
+    static byte[] header(long frames, int rate) {
+        int bytes = Math.toIntExact(frames*6);
+        var header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
+        header.putInt(0x46464952).putInt(36+bytes).putInt(0x45564157).putInt(0x20746d66).putInt(16)
+            .putShort((short)1).putShort((short)2).putInt(rate).putInt(rate*6)
+            .putShort((short)6).putShort((short)24).putInt(0x61746164).putInt(bytes);
+        return header.array();
+    }
+
+    static void encode(byte[] buffer, int offset, double sample) throws IOException {
         if (!(Math.abs(sample)<1)) throw new IOException("Unexpected clipping");
         int n = (int)Math.round(sample*8388608);
         buffer[offset]=(byte)n;

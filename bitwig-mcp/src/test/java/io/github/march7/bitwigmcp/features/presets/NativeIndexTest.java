@@ -34,7 +34,7 @@ class NativeIndexTest {
             statement.executeUpdate("INSERT INTO vst_preset VALUES(7,'LD Sun','sun.spf2',1,0),(9,'LD Sun','sun.spf2',2,1)");
         }
         index = new PresetIndex(home, database, new NativeIndex(serum, hive, user, settings, Files.createDirectories(home.resolve("banks")),
-            home.resolve(ZenologyCatalog.FILE), home.resolve(AvengerCatalog.FILE)));
+            home.resolve(ZenologyCatalog.FILE), home.resolve(AvengerCatalog.FILE), home));
     }
 
     @SuppressWarnings("unchecked")
@@ -220,5 +220,36 @@ class NativeIndexTest {
         assertEquals(pad.get("id"), find("zenology", "all", "リード", "").getFirst().get("id"));
         Files.delete(csv);
         assertTrue(find("zenology", "all", "", "").isEmpty());
+    }
+
+    @Test void m1CatalogBoundariesAndDuplicateNames() throws Exception {
+        var program = home.resolve("preset_prog.bin");
+        byte[] data = new byte[818800];
+        for (int start : new int[]{0, 240300, 427200}) {
+            int end = start == 0 ? 240300 : start == 240300 ? 427200 : data.length;
+            for (int i = start; i < end; i += start == 240300 ? 1869 : 178) data[i] = 'X';
+        }
+        data[240300] = data[427200] = 'Q';
+        Files.write(program, data);
+        byte[] combi = new byte[1262600];
+        for (int i = 0; i < combi.length; i += i >= 278100 && i < 1036000 ? 15158 : 206) combi[i] = 'Z';
+        combi[278100] = 'Q';
+        Files.write(home.resolve("preset_combi.bin"), combi);
+        var counts = (Map<?,?>)index.refresh().get("by_format");
+        assertEquals(6150, counts.get("m1"));
+        assertEquals("KORG M1", PresetSearch.plugin("M1"));
+        var hits = find("m1", "factory", "", "Q");
+        assertEquals(3, hits.size());
+        assertEquals(3, hits.stream().map(row -> row.get("id")).distinct().count());
+        assertTrue(hits.stream().noneMatch(row -> row.containsKey("native_path") || row.containsKey("preset_path")));
+        var query = new PresetSearch("Q", "", List.of("KORG M1"), "Program", "native",
+            "all", List.of(), false, 5, 0, null, "", List.of());
+        assertEquals(2, index.search(query).get("total"));
+        index.refresh();
+        assertEquals(hits, find("m1", "factory", "", "Q"));
+        Files.write(program, new byte[10]);
+        assertTrue(((Map<?,?>)index.refresh().get("errors")).containsKey("m1_program"));
+        assertEquals("Combination", find("m1", "factory", "", "Q").getFirst().get("bank"));
+        assertEquals(0, index.search(query).get("total"));
     }
 }

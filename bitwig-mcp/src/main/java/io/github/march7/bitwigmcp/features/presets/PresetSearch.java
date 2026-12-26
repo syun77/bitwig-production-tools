@@ -8,7 +8,19 @@ import java.util.*;
 
 public record PresetSearch(String query, String category, List<String> plugins, String bank, String format, String collection,
                            List<String> prefer, boolean diverse, int limit, int offset, Boolean hasPreview, String revision, List<String> audioTags,
-                           PresetSimilarity similarity, String searchMode, String view, String presetId) {
+                           PresetSimilarity similarity, String searchMode, String view, String presetId, String voiceMode, int minVoices, Boolean glide) {
+    public PresetSearch(String query, String category, List<String> plugins, String bank, String format, String collection,
+                        List<String> prefer, boolean diverse, int limit, int offset, Boolean hasPreview, String revision,
+                        List<String> audioTags, PresetSimilarity similarity, String searchMode, String view, String presetId) {
+        this(query,category,plugins,bank,format,collection,prefer,diverse,limit,offset,hasPreview,revision,audioTags,
+             similarity,searchMode,view,presetId,"",0,null);
+    }
+    private boolean matchesVoice(PresetVoicing voice) {
+        return voice != null && (voiceMode.isEmpty() || voiceMode.equals(voice.mode()))
+            && (minVoices == 0 || ("poly".equals(voice.mode()) && voice.voices() != null && voice.voices() >= minVoices))
+            && (glide == null || glide.equals(voice.glide()));
+    }
+
     public static boolean natural(String query, String mode) {
         return !new PresetLanguage(query,mode).labels.isEmpty();
     }
@@ -35,6 +47,7 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             case "avenger", "vpsavenger", "アベンジャー" -> "VPS Avenger";
             case "xpand", "xpand!", "xpand2", "xpand!2" -> "Xpand!2";
             case "spire" -> "Spire";
+            case "m1", "korgm1", "コルグm1" -> "KORG M1";
             case "hive" -> "Hive";
             case "zenology", "ゼノロジー" -> "ZENOLOGY";
             default -> "";
@@ -73,9 +86,15 @@ public record PresetSearch(String query, String category, List<String> plugins, 
         return false;
     }
 
-    private record Hit(String plugin, double similarity, int score, Map<String, Object> output) {}
+    private record Hit(PresetIndex.Entry entry, double similarity, int score, Map<String, Object> output) {}
 
     Map<String, Object> search(Path library, Collection<PresetIndex.Entry> entries, Map<String, PresetPreview> previews) {
+        return search(library, entries, previews, Map.of());
+    }
+
+    Map<String, Object> search(Path library, Collection<PresetIndex.Entry> entries, Map<String, PresetPreview> previews,
+                               Map<String,PresetVoicing> voicings) {
+        boolean filterVoice = !voiceMode.isEmpty() || minVoices > 0 || glide != null;
         var reference = similarity == null ? null : similarity.resolve(entries, previews);
         var intent = new PresetLanguage(query,searchMode);
         var terms = intent.terms;
@@ -163,7 +182,12 @@ public record PresetSearch(String query, String category, List<String> plugins, 
                 else score += weight;
             }
             var item = new LinkedHashMap<String, Object>();
-            item.put("id", entry.id());
+            String id = entry.id();
+            if (filterVoice) {
+                var voice = voicings.get(id);
+                if (!matchesVoice(voice) || !voice.current(library,entry)) continue;
+            }
+            item.put("id", id);
             item.put("plugin", entry.plugin());
             item.put("name", name);
             if (view.equals("full") || (entry.source() != null && entry.source().catalog())) item.put("bank", bankPath);
@@ -230,7 +254,7 @@ public record PresetSearch(String query, String category, List<String> plugins, 
                 item.put("same_recipe", match.sameRecipe());
             }
             if (!meta.warning().isEmpty()) item.put("warning", meta.warning());
-            hits.add(new Hit(entry.plugin(), match == null ? 0 : match.score(), score, item));
+            hits.add(new Hit(entry, match == null ? 0 : match.score(), score, item));
             formats.merge(entry.format(), 1, Integer::sum);
             counts.merge(entry.plugin(), 1, Integer::sum);
         }
@@ -251,7 +275,24 @@ public record PresetSearch(String query, String category, List<String> plugins, 
         result.put("limit", limit);
         result.put("offset", offset);
         result.put("next_offset", (long) offset + limit < hits.size() ? offset + limit : null);
-        var page=hits.stream().skip(offset).limit(limit).map(Hit::output).toList();
+        var loads = new M1Loads(library);
+        var page = hits.stream().skip(offset).limit(limit).map(hit -> {
+            var entry = hit.entry();
+            var item = hit.output();
+            var voice = voicings.get(entry.id());
+            if (voice != null && (filterVoice || voice.current(library,entry))) voice.describe(item);
+            if (entry.format().equals("m1")) {
+                Path preset = null;
+                try {
+                    preset = loads.resolve(entry, previews.get(entry.relative()));
+                } catch (java.io.IOException | SecurityException ignored) {
+                    // Missing or changed exports must not hide the native search result.
+                }
+                item.put("loadable", preset != null);
+                if (preset != null && view.equals("full")) item.put("preset_path", preset.toString());
+            }
+            return item;
+        }).toList();
         if (view.equals("agent")) {
             result.put("view","agent");
             for (int i=0;i<page.size();i++) page.get(i).put("rank",offset+i+1);
@@ -287,7 +328,7 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             while (end < hits.size() && hits.get(end).similarity() == hits.get(start).similarity()
                     && hits.get(end).score() == hits.get(start).score()) {
                 Hit hit = hits.get(end++);
-                order.put(hit, ranks.merge(hit.plugin(), 1, Integer::sum));
+                order.put(hit, ranks.merge(hit.entry().plugin(), 1, Integer::sum));
             }
             hits.subList(start, end).sort(Comparator.comparingInt(order::get));
             start = end;

@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export CLANG_MODULE_CACHE_PATH="$PWD/.build/modules"
+export SWIFTPM_MODULECACHE_OVERRIDE="$PWD/.build/modules"
+command="$1"
+shift
+swift "$command" --disable-sandbox --cache-path "$PWD/.build/cache" "$@"

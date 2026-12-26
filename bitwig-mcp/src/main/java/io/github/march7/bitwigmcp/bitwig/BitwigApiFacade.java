@@ -4030,6 +4030,9 @@ public class BitwigApiFacade {
             if (!targetedDeviceCursor.hasDrumPads().get()) {
                 throw BitwigDrumPads.invalid("The target device has no Drum Machine pads");
             }
+            if (request.action() instanceof DrumMachineRequest.LoadSample load && load.trackName() != null
+                    && !load.trackName().equals(target.track().name().get()))
+                throw BitwigDrumPads.invalid("The destination track does not match track_name");
             return targetedDrumPads.execute(request);
         });
     }

@@ -22,30 +22,33 @@ public final class PresetLibraryTool {
 
     public static List<McpServerFeatures.SyncToolSpecification> specifications(StructuredLogger logger, PresetIndex index) {
         var refresh = McpSchema.Tool.builder().name("preset_index")
-            .description("Refresh or inspect native Serum 2, Hive, Spire, Sylenth1, VPS Avenger, ZENOLOGY and .bwpreset indexes for Serum, Serum 2, Spire, VPS Avenger, Hive, ZENOLOGY, Sylenth1 and Xpand!2. Does not change presets.")
+            .description("Refresh or inspect native Serum 2, Hive, Spire, Sylenth1, VPS Avenger, ZENOLOGY, KORG M1 and .bwpreset indexes for Serum, Serum 2, Spire, VPS Avenger, Hive, ZENOLOGY, Sylenth1 and Xpand!2. Does not change presets.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "action":{"type":"string","enum":["refresh","status"],"default":"status"}
                 }}
                 """).build();
         var search = McpSchema.Tool.builder().name("preset_search")
-            .description("Find indexed synth presets by Japanese request. Prefer view=agent, limit=5. Use has_preview=true for measured sounds. Omit it for Avenger browser tones (bank and category only) and ZENOLOGY factory tones (bank and bank_slot). semantic_score (0-1) ranks measured preferences, not confidence. Use preset_id for full details and .bwpreset path, similar_to for audio neighbors. Read only.")
+            .description("Find indexed synth presets by Japanese request. Prefer view=agent, limit=5. Use has_preview=true for measured sounds. Omit it for Avenger browser tones (bank and category only), KORG M1 (bank Program or Combination) and ZENOLOGY factory tones (bank and bank_slot). semantic_score (0-1) ranks measured preferences, not confidence. Use preset_id for full details and .bwpreset path, preset_load for loadable M1 results, similar_to for audio neighbors. Read only.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "view":{"type":"string","enum":["agent","full"],"description":"agent: compact ranked candidates, default for interpreted requests. full: paths, tags and descriptions, default for legacy keyword searches and preset_id."},
                   "preset_id":{"type":"string","minLength":1,"description":"Retrieve one preset by its search result id. Omit previous search filters."},
                   "search_mode":{"type":"string","enum":["auto","semantic","keyword"],"default":"auto","description":"auto interprets Japanese and recognized timbre requests. semantic enables the local dictionary for English too. keyword requires all literal words."},
                   "query":{"type":"string","description":"Japanese natural language or keywords, e.g. 明るくて余韻が短いプラック. Acoustic preferences rank measured previews."},
-                  "plugins":{"type":"array","items":{"type":"string"},"description":"Any of Serum, Serum 2, Spire, Avenger, Hive, ZENOLOGY, Xpand!2, Sylenth1"},
+                  "plugins":{"type":"array","items":{"type":"string"},"description":"Any of Serum, Serum 2, Spire, Avenger, Hive, ZENOLOGY, Xpand!2, Sylenth1, KORG M1"},
                   "category":{"type":"string","description":"Exact preset category with aliases, e.g. Pad or パッド"},
                   "bank":{"type":"string","description":"Substring of bank or folder"},
-                  "format":{"type":"string","enum":["all","bwpreset","native","serumpreset","spire","h2p","fxb","zenology","avenger"],"default":"all"},
-                  "library":{"type":"string","enum":["all","factory","user","packs","system"],"description":"Native library: Serum 2 factory/packs/user, Spire factory/user, Hive system/user, Sylenth1 factory/user, Avenger factory/packs, ZENOLOGY factory (browser CSV, no preview required). all includes Bitwig presets."},
+                  "format":{"type":"string","enum":["all","bwpreset","native","serumpreset","spire","h2p","fxb","zenology","avenger","m1"],"default":"all"},
+                  "library":{"type":"string","enum":["all","factory","user","packs","system"],"description":"Native library: Serum 2 factory/packs/user, Spire factory/user, Hive system/user, Sylenth1 factory/user, Avenger factory/packs, KORG M1 factory, ZENOLOGY factory (browser CSV, no preview required). all includes Bitwig presets."},
                   "similar_to":{"type":"string","minLength":1,"description":"Reference preset_search ID with valid preview. Filters apply to candidates. Metadata and diverse only break similarity ties."},
                   "other_plugins_only":{"type":"boolean","default":true,"description":"With similar_to, exclude the reference plugin. The reference itself is always excluded."},
                   "same_recipe":{"type":"boolean","default":true,"description":"With similar_to, require matching audition MIDI and note-off. Set false to broaden if empty; pitch and rhythm may bias results."},
                   "has_preview":{"type":"boolean"},
                   "render_revision":{"type":"string","description":"Exact audition recipe revision"},
+                  "voice_mode":{"type":"string","enum":["poly","mono","mixed","unknown"],"description":"Saved preset mode. Unanalyzed files are excluded."},
+                  "min_voices":{"type":"integer","minimum":2,"maximum":256,"description":"Require verified polyphony at or above this count."},
+                  "glide":{"type":"boolean","description":"Require confirmed glide setting. Use false to exclude portamento and unverified settings."},
                   "audio_tags":{"type":"array","items":{"type":"string"},"description":"All tags required. Timing/space: slow_attack, wide, short_release. Tone: bright/dark, warm, steady/evolving, clean/noisy, tonal/inharmonic, smooth/punchy, fading/sustained, defined/diffuse, correlated/decorrelated, phase_risk, percussive, balanced. Use query instead for soft preferences."},
                   "prefer":{"type":"array","items":{"type":"string"},"description":"Optional literal metadata terms for ranking"},
                   "diverse":{"type":"boolean","default":false},
@@ -70,9 +73,9 @@ public final class PresetLibraryTool {
                     PresetLibraryTool::parse, index::search)).build());
     }
 
-    static PresetSearch parse(Map<String, Object> args, String op) {
+    public static PresetSearch parse(Map<String, Object> args, String op) {
         if (!Set.of("query", "search_mode", "view", "preset_id", "plugins", "category", "bank", "format", "library", "prefer", "diverse", "limit", "offset", "has_preview", "render_revision", "audio_tags",
-                "similar_to", "other_plugins_only", "same_recipe")
+                "similar_to", "other_plugins_only", "same_recipe", "voice_mode", "min_voices", "glide")
                 .containsAll(args.keySet())) throw invalid("Unexpected parameter");
         String mode=args.containsKey("search_mode")?string(args,"search_mode"):"auto";
         if (!Set.of("auto","semantic","keyword").contains(mode)) throw invalid("Invalid search_mode");
@@ -83,14 +86,14 @@ public final class PresetLibraryTool {
             (idFilter.isEmpty() && PresetSearch.natural(query,mode)?"agent":"full");
         if (!Set.of("agent","full").contains(view)) throw invalid("Invalid view");
         String format = args.containsKey("format") ? string(args, "format") : "all";
-        if (!Set.of("all", "bwpreset", "native", "serumpreset", "spire", "h2p", "fxb", "zenology", "avenger").contains(format))
+        if (!Set.of("all", "bwpreset", "native", "serumpreset", "spire", "h2p", "fxb", "zenology", "avenger", "m1").contains(format))
             throw invalid("Invalid preset format");
         String library = args.containsKey("library") ? string(args, "library") : "all";
         if (!Set.of("all", "factory", "user", "packs", "system").contains(library))
             throw invalid("Invalid native library");
         if (!(args.getOrDefault("diverse", false) instanceof Boolean diverse)) throw invalid("Expected boolean diverse");
         var plugins = strings(args, "plugins").stream().map(PresetSearch::plugin).distinct().toList();
-        if (plugins.contains("")) throw invalid("Supported plugins: " + PresetIndex.PLUGINS);
+        if (plugins.contains("")) throw invalid("Supported plugins: " + PresetIndex.PLUGINS + ", KORG M1");
         if (args.containsKey("has_preview") && !(args.get("has_preview") instanceof Boolean))
             throw invalid("Expected boolean has_preview");
         PresetSimilarity similarity = null;
@@ -103,10 +106,15 @@ public final class PresetLibraryTool {
             if (Boolean.FALSE.equals(args.get("has_preview"))) throw invalid("similar_to requires measured previews");
             similarity = new PresetSimilarity(id, other, same);
         }
+        String voiceMode = string(args,"voice_mode");
+        if (args.containsKey("voice_mode") && !Set.of("poly","mono","mixed","unknown").contains(voiceMode))
+            throw invalid("Invalid voice_mode");
+        int minVoices = args.containsKey("min_voices") ? integer(args,"min_voices",2,2,256) : 0;
+        if (args.containsKey("glide") && !(args.get("glide") instanceof Boolean)) throw invalid("Expected boolean glide");
         return new PresetSearch(query, string(args, "category"), plugins, string(args, "bank"), format, library,
             strings(args, "prefer"), diverse, integer(args, "limit", view.equals("agent")?5:20, 1, 100),
             integer(args, "offset", 0, 0, Integer.MAX_VALUE), (Boolean) args.get("has_preview"),
-            string(args, "render_revision"), strings(args, "audio_tags"), similarity, mode, view, idFilter);
+            string(args, "render_revision"), strings(args, "audio_tags"), similarity, mode, view, idFilter, voiceMode, minVoices, (Boolean) args.get("glide"));
     }
 
     private static String string(Map<String, Object> args, String key) {

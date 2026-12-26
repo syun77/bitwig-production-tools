@@ -309,7 +309,7 @@ public final class BitwigPresetAudition {
         return PresetRenderDigest.hex(hash);
     }
 
-    static String digest(Path path) throws IOException {
+    public static String digest(Path path) throws IOException {
         try (var stream = new DigestInputStream(Files.newInputStream(path), PresetRenderDigest.sha256())) {
             stream.transferTo(OutputStream.nullOutputStream());
             return PresetRenderDigest.hex(stream.getMessageDigest());

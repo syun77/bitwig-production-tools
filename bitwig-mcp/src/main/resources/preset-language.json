@@ -7,6 +7,7 @@
     "Hive": "hive|ハイブ",
     "Sylenth1": "sylenth *1|sylenth",
     "VPS Avenger": "(?:vps +)?avenger|アベンジャー",
+    "KORG M1": "(?:(?:korg|コルグ) *)?m1",
     "ZENOLOGY": "zenology|ゼノロジー",
     "Xpand!2": "xpand!? *2|xpand!?"
   },

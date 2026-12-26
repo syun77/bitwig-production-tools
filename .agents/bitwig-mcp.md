@@ -29,6 +29,12 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - BrowserPanel の `createFilterBank()` で各表示セクションと候補を取得できる。検索時の解除は `clearAllFiltersAction()` を使う。6.2 Beta 3 では個別ワイルドカードを選ぶと要約が解除されても結果が残る場合があった。
 
 - サンプル検索索引は `~/.bitwig-mcp/sample-index.sqlite3`。Bitwig 6.2 Beta 3 の設定済み Sound Content Locations は内部設定モデルから読み取る。Sampler の平均ピッチはローカル素材の絶対パスで照合して索引へ追加できる。
+- sample_index_search の folder は memberships.root との完全一致。登録ルート配下の未登録サブフォルダを指定しても絞り込めない。下位フォルダ名を必須にする場合は required_terms を使う（ファイル名も一致対象）。[検索条件](../bitwig-mcp/tools/SAMPLE_SEARCH.md)を参照。
+- sample_index_search の library=sounds は既定で ~/Documents/Sounds。初回の拡張検索で既存索引の名前から属性を補完する。purpose は拡張条件付きでは順位付けのみ。楽器・種別・BPM・キーは専用の引数で指定する。FM と Producer Loops は判定から除外。再起動後にチャットの引数表示が古いときは、bitwig-mcp で `python3 tools/bitwig-mcp.py list --schema` を実行して稼働版を確認する。表示が旧版でも新条件の検索に成功した。
+- [Phase 2 音響検索](../bitwig-mcp/tools/SAMPLE_SEARCH.md#音響解析と類似検索) は sample_index_register 後に sample_index_analyze で差分解析する。limit=0 は状態照会。再起動後にチャットの一覧に新ツールがない場合も、付属 CLI の call sample_index_analyze で実機の状態照会に成功。JDK 21 の AnalyzeSamples.java で初回一括解析済み。拡張子 WAV で Ogg Vorbis の素材は先頭の OggS と FFmpeg で読み取れた。冒頭12秒が無音のステムもある。audio_tags は全一致、similar_to は測定済み absolute_path。BPM の半速誤判定があるため include_estimates は既定で無効。
+- [サンプル連続試聴](../bitwig-mcp/tools/SAMPLE_SEARCH.md#連続試聴) は sample_audition_batch に search または試聴順の sample_paths を指定する。再起動後の実機で付属 CLI から検索順と A/B/A の両方を生成し、各区間を FFmpeg の `atrim=start_sample=開始フレーム:end_sample=終了フレーム,asetpts=PTS-STARTPTS,apad=whole_len=19200,ebur128=peak=sample` で照合できた。48 kHz の短音は測定時のみ400 msまで無音を足す。試聴番号は segments の position から absolute_path を引く。
+- [選択素材の読み込み](../bitwig-mcp/tools/SAMPLE_SEARCH.md#選択した素材を読み込む) は sample_load に absolute_path または manifest_path と position を指定。Phase 3 の実際の試聴一覧2組8区間で元パス一致を確認。古い一覧は試聴時のサイズと更新日時を含まない。drum_pad は list_tracks、sampler と pad_sampler はアレンジャーの番号を使う。
+- sample_load の drum_pad は requested の後に drum_machine の list（project_name は省略）で occupied と first_device を確認する。pad_sampler の置換後にもパッド名が以前のまま残る例があるため、drum_pad_sample の sample_path で照合する。メインの Sampler は device_manage の resource_status で sample_name を再確認できた。
 
 - Bitwig 6.2 Beta 3 の外部プリセット一括保存は `plugin_preset_export`。ネイティブ挿入前にファイル形式と対応プラグインを照合する。読み込みエラーで通常の挿入コールバックが完了しない場合がある。状態取得には Rlc のネイティブ保存用コールバック、ファイル作成には UI1 の保存処理を用いる。検証時は別プロジェクトの空トラックを使い、生成ファイルを再読み込みして状態と空チェーンを照合する。
 
@@ -112,3 +118,30 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - Avenger 2.5.3 の保存版は VPS Avenger/<パック>/<分類>/<名前>.bwpreset。実機の plugin_preset_export で作った同一バージョンのひな型に、Comp、VST3 のリスト位置と長さ、参照 UUID、revision_id、音色名、preset_category、本体 0xa1、オフセットを反映。個別保存版を検索するには plugins=["Avenger"] と format=bwpreset を指定し、直下5件はパック名の bank で除外する。保存版の bank はパック/分類。検索結果の総数には元のカタログも含む。
 - 連続切替中は画面の更新と状態取得がずれるため、保存ファイルの Comp を別ホストで復元しタイトルまで照合する。XX Run Midiwars は前後移動で選べず、行の直接ダブルクリックでゲーム画面が開く特殊項目。カタログの SY Hardsyree は復元タイトルが SY Hardsvree。ファイル名はカタログ表記を採用した。
 - 保存版の試聴は個別の .bwpreset から VST3 Comp を取得し、2.5.3 の独立ホストでロード後60msと停止状態8192サンプルを経てオフライン発音できた。140 BPM、44.1 kHz・24 bitステレオ、ピーク約−6 dBFS。SQ DidgerBambule は MIDI 60 では無音、36で発音。FX Demo FX は複数音域を使用。AR Electric Love Part 1 (Vocal)、BA Acid Liner 1 (arp)、BA Bit-Worx (arp) はノートオフ後も反復し、末尾120msをフェードしたため自然な余韻の比較から外す。試聴は format=bwpreset、has_preview=true で検索。avenger-253-v1 の manifest.json と Avenger-analysis.csv に対応を記録。
+
+- Sylenth1 3.0.7.3 は VstW 内の FBCh を VST3 で復元できる。3031 と3045を読み込み、getState で3045に揃えた。展開後の16バイト目からのリトルエンディアン整数が0始まりの選択位置。各音色の全パラメーターは浮動小数点値で照合する（符号付きゼロの差あり）。Bitwig の保存版には Comp と空の Cont を保持。両版各1件で Bitwig 再保存時の選択位置・音色データ一致を確認。
+- Sylenth1/FXB 以下はバンク名と1始まりの番号で元の音色と対応する。試聴は sylenth1-fxb-v1 の manifest.json と Sylenth1-analysis.csv を参照。BS Simple Bass 01 は弱打32で発音。FX Noise [BDG] は保存時の Osc A1 Volume が0なので試聴・解析のみ50%にした。SFX Infinite perception [AoF] の余韻は測定下限。
+- 長いオーディオクリップを分割せずに区間採譜する場合、arrangement_export_audio の mode=stems で指定範囲を新規ディレクトリに書き出し、対象ステムと長さを照合できる。空の配置先は device_chain_list の track_name と track_index で確認し、arrangement_import_midi_notes の clip_length_beats で末尾の休符を含めた長さを指定可能。実機で32拍を読み戻して確認。
+- arrangement_transcribe_to_midi の付属クライアントはこのツールだけ既定720秒。配置先は一意なトラック名で指定し、既存クリップに重なる範囲を拒否する。固定リンク ~/.bitwig-mcp/neuralnote の instruments と、ビルド済み拡張の Java からの一時 WAV 採譜を確認。実機で5〜6小節の音声を16〜24拍に配置し、重複拒否も確認済み。verified は配置の検証。音価は arrangement_get_note_clips の detail=notes と出力 MIDI を比較する。エージェント側で応答が途切れたら再実行の前に配置先を読み戻す。
+- get_track_details に track_target=track と list_tracks の track_index を指定すると muted と soloed を取得できる。ステム比較は事前に両値を確認し、変更は比較後に復元して読み戻す。個別の音源がグループと同じステムに入る場合があるため出力ファイル名だけで判断しない。
+
+- KORG M1 2.4.1 の /Library/Audio/Plug-Ins/VST/M1.vst/Contents/Resources では先頭12バイトの末尾NULと空白を除いて音色名を取得。preset_prog.bin は順に178バイト×1350、1869×100、178×2200。preset_combi.bin は206×1350、15158×50、206×1100。埋め込みキットは別候補に数えず種別と位置で識別。0x7f を含む25行は表示要確認。
+
+- M1 検索は preset_search の plugins=["KORG M1"] または format=m1、bank は Program / Combination、音色名は search_mode=keyword。preset_index refresh で VST の2ファイルを直接登録。導入版の独立 Java と再起動後の実機 preset_search で piano が153行と98行、M1HousePiano と FilmScore 各1行。
+
+- M1 2.4.1 の独立 VST2 ホストでモードごとに100枠を公開。初期 FilmScore、effSetProgram(1) で Pankala、PROG 切替後の同操作で Piano 16、PROG の BROWSER → SEARCH → K01 01 → OK で M1HousePiano。effGetProgramName と MIDI 60、強さ96、44.1 kHz、256フレーム単位、出力1+2の非無音を確認。検証時はデモ表示（音色保存不可、20分制限）。同名レコードの特定にはカードと番号の照合が別途必要。
+
+- M1 2.4.1 の認証表示はホストの起動形式にも依存した。単体のコマンドライン実行では VST2 / VST3 とも DEMO、同一ホストを固有の Info.plist を持つアプリバンドルにして署名すると通常画面。今回の環境で再認証せず両モード20分超の出力に成功。独立ホストの DEMO 表示だけで再認証の要否は判断できない。
+- M1 は M01〜M21、K01、T01〜T11 の各カード選択後に effSetProgram(99) と effGetProgram で上限を照合し、番号と effGetProgramName を確認。M01〜M03・M19〜M21 は各100、それ以外の M は各50。K01 は Program 100 / Combination 50。T はファイル内100枠刻みで Program は100,20×10、Combination は100,23,20,26,20,20,24,20,20,20,20。0x7f は取得名で <、~ は >。実機で選べる3463件の WAV と解析・対応表は ~/.bitwig-mcp/preset-previews/korg-m1-241-v1/。has_preview=true で検索する。ノート60、強さ96。Wait...... は発音が1.4秒後なので約10秒保持した。
+
+- KORG M1 2.4.1 は独立ホストの effGetChunk(0) が m1a 形式で、Bitwig 6.2 Beta 3 の VST3（5653544B4C4D316D3100000000000000）の Comp にそのまま入る。エディターを初期化して別インスタンスで全3463件の状態復元名と番号を確認。Bitwig で再保存した2件も展開後の Program（3503270から1869バイト）と Combination（3472960から15158バイト）がそれぞれ一致。M1 保存版は旧検索 ID のまま [preset_load](../bitwig-mcp/README.md#検索結果を選択トラックに読み込む) で使用する。対応表は KORG M1/.loads.json。試聴済み M1 の loadable と full の preset_path、試聴一覧のリンクを導入版の独立 Java と Node で照合した。
+
+- 再起動後、付属 CLI で preset_search → preset_load の dry_run と実機の挿入・置換に成功。M1 の device_chain_list は保存版のファイル名由来の名前、preset_load の previous_device は M1 になる例あり。試聴一覧は GET で確認画面を表示。
+
+- Sylenth1 の発音設定は plugin_parameters の一覧で Mono Legato、Polyphony、Porta Mode、Porta Time を探し、各 parameter の display_value で判定する。実機で Polyphony の正規化値 0.1875 は表示 3。必要な同時音数は arrangement_get_note_clips の notes から異なる音高の重なりを数え、境界の微小な丸め誤差を除く。
+
+- 保存版と挿入後の plugin_parameters は同じ音色名でも異なる場合がある。Companion の候補一覧は保存版、現在値は選択トラックを対象にする。Avenger の PITCH ごとの Porta 設定から同時発音数は確定できない。
+
+- plugin_parameters の display_values は1回最大16件。Serum 2 の Porta Time は正規化値 0 の表示が 0.0 ms。arrangement_get_note_clips の content_beat は素材の位置なので content_start_beat、duration_beats、loop を併用し、muted と truncated を確認する。
+
+- preset_search の voice_mode、min_voices、glide は preset_voicings の保存版だけを照合し、未知の発音上限とグライドを各条件の判定から除外する。Bitwig 起動中でも JDK 21 とビルド済み拡張で tools/SearchPresets.java に同じ JSON を渡して確認できる。Hive の .h2p は native/hive/ または native/hive_user/ と locator、M1 の保存版は .loads.json の ID を使う。

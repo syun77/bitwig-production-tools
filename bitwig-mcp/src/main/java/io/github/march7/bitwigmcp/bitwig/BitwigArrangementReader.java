@@ -212,7 +212,7 @@ public class BitwigArrangementReader {
             insertMidiNotes(project, groupClass, request, midi));
     }
 
-    private static Map<String, Object> insertMidiNotes(
+    static Map<String, Object> insertMidiNotes(
             Object project, Class<?> groupClass, ArrangementMidiImport request, MidiNoteFile midi)
             throws ReflectiveOperationException {
         List<Object> tracks = new ArrayList<>();
@@ -1066,7 +1066,7 @@ public class BitwigArrangementReader {
         );
     }
 
-    private static TimeSignatureInfo readTimeSignature(Object apiProject)
+    static TimeSignatureInfo readTimeSignature(Object apiProject)
             throws ReflectiveOperationException {
         Object transport = invoke(apiProject, "getTransport");
         Object timeSignature = invoke(transport, "getTimeSignature");
@@ -1670,7 +1670,7 @@ public class BitwigArrangementReader {
         }
     }
 
-    private record TimeSignatureInfo(int numerator, int denominator) {}
+    record TimeSignatureInfo(int numerator, int denominator) {}
 
     private record ContentNote(
         double contentTimeBeats,

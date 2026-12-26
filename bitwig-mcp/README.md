@@ -60,6 +60,7 @@ python3 tools/bitwig-mcp.py --wait 10 call device_preset_page_list '{"track_inde
 | `arrangement_split_audio_clip` | 指定トラックのオーディオクリップを指定拍で分割する。既存の境界を指定すると `changed: false` を返す。 |
 | `arrangement_bounce_audio_in_place` | 範囲が完全に一致する単一クリップをプリ FX でバウンスし、その位置で差し替える。結果に新しい WAV のパスを返す。 |
 | `arrangement_get_note_clips` | MIDI クリップの一覧を取得し、指定クリップの元ノートを詳しく読む。ループの繰り返しは展開しない。 |
+| `arrangement_transcribe_to_midi` | [トラックを区間指定で採譜](#トラックを区間指定で採譜)し、同じ位置に新しい MIDI クリップを配置して読み戻す。 |
 | `arrangement_import_midi_notes` | 標準 MIDI ファイルからノートを読み込み、指定トラック・開始拍に新しいノートクリップを置く。条件を指定して既存クリップの差し替えもできる。`clip_length_beats` で末尾休符を含む長さを指定できる。 |
 | `arrangement_edit_midi_notes` | 指定したアレンジャー MIDI クリップで、ノートの追加・削除・変更、範囲指定のクオンタイズ・移調を行う。引数は[アレンジャーの MIDI ノート編集](#アレンジャーの-midi-ノート編集)を参照。 |
 | `clip_attributes` | アレンジャーと Launcher のクリップの名前、色、ミュート、再生開始位置、ループ設定を読み書きする。 |
@@ -82,6 +83,38 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 `clip_attributes` は `track_index` と、アレンジャーの `clip_start_beat` または Launcher の `scene_index` を受け付けます。属性を省略すると現在値を取得します。`loop_enabled`、`loop_start_beat`、`loop_duration_beats`、`play_start_offset_beats`、`use_loop_start_for_quantization`、`muted`、`name`、`color` を個別またはまとめて変更できます。ループ開始と再生開始オフセットはクリップ内容を基準とした四分音符単位です。`color` に `#RRGGBB` を渡すと Bitwig が最も近いパレット色を選び、応答には実際の色が入ります。
 
 アレンジャーでエイリアスを作成するには `arrangement_manage_clip` に `action: "alias"`、元の `track_index` と `clip_start_beat`、配置先の `start_beat` を渡します。別トラックへ配置する場合は `target_track_index` も指定します。`make_unique` でパターン共有を解除できます。MIDIクリップは、同じ一覧レスポンス内の `content_ref` が一致すれば同じパターンを参照しています。
+
+### トラックを区間指定で採譜
+
+`arrangement_transcribe_to_midi` は音声を出すトラックをポストフェーダーで WAV に書き出し、[NeuralNote CLI](../neuralnote-cli/README.md) で採譜します。元のクリップを分割せず、配置先と同じ時間範囲を使います。プロジェクトは保存しません。
+
+初回はモデルと CLI を導入し、この README のあるディレクトリで次を実行します。既存のリンクがある場合はリンク先を確認します。MCP の引数から実行ファイルやコマンドは指定できません。
+
+```sh
+mkdir -p "$HOME/.bitwig-mcp"
+ln -s "$PWD/../neuralnote-cli/build/neuralnote" "$HOME/.bitwig-mcp/neuralnote"
+"$HOME/.bitwig-mcp/neuralnote" instruments
+```
+
+更新版の拡張を導入し Bitwig を再起動した後、`project_snapshot` でプロジェクト名とテンポ、拍子を確認してください。次の例は **5〜12小節の8小節** を新しいクリップにします。プロジェクト名とトラック名は実際の名前に置き換えてください。
+
+```sh
+python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
+  "project_name":"My Project",
+  "source_track":"Synth",
+  "destination_track":"Inst 6",
+  "start_bar":5,
+  "end_bar":12,
+  "instrument":"synth_lead",
+  "clip_name":"Hook-Synth"
+}'
+```
+
+- 小節は1始まりで終了小節も含みます。曲頭から拍子が一定で対象範囲のテンポが一定の曲に使用します。現在の拍子・テンポから計算し、書き出し時間の不一致は拒否します。拍子やテンポの変化をすべて検出する機能はありません。20〜300 BPM、1回120秒以内です。
+- 入出力のトラック名はグループを含むアレンジャー上で一意に一致する別々の名前が必要です。配置先は楽器またはハイブリッドに限定します。元のトラックの音量とエフェクトが採譜に影響します。処理中はプロジェクトを切り替えたり、トラック構成や内容を変更したりしないでください。
+- `instrument` は CLI の `instruments` 一覧にある名前です。`clip_name` は省略可能です。末尾に休符があってもクリップは指定の小節数を保ちます。ノートなし、範囲超過、既存クリップとの重複時は配置しません。音源の追加は行いません。
+- 成功時は `verified: true`、配置トラック、開始・終了拍、ノート数、`wav_path`、`midi_path` などが返ります。`~/.bitwig-mcp/transcriptions/` に実行ごとの WAV・MIDI・ログが残ります。不要になったデータは処理終了後に削除できます。
+- 同時に1件のみ処理します。付属クライアントの既定タイムアウトはこのツールのみ720秒、CLI の実行上限は600秒です。応答が途切れても処理が続く場合があります。再試行の前に `arrangement_get_note_clips` で配置先を読み戻してください。
 
 ### Clip Launcher
 
@@ -120,7 +153,10 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `instrument_search`、`instrument_load` | Bitwig のブラウザーでデバイス・プリセットを検索し、指定トラックに読み込む。 |
 | `sample_index_register` | 指定フォルダや Bitwig のサウンドコンテンツロケーションを単一 SQLite に差分登録する。 |
 | `sample_index_locations` | Bitwig の設定にあるサウンドコンテンツロケーションを取り込まずに確認する。 |
-| `sample_index_search` | 用途に合うサンプルの順位、選定理由、絶対パスを返す。 |
+| `sample_index_analyze` | 登録済みサンプルの音響特徴をローカルで差分測定する。 |
+| `sample_load` | 検索結果の絶対パスまたは試聴番号から、元の素材を Sampler または Drum Machine に読み込む。 |
+| `sample_audition_batch` | 検索条件または順序付きの登録済み素材から、音量を揃えた試聴 WAV と区間別の JSON を作る。 |
+| `sample_index_search` | 楽器、素材種別、BPM、キー、長さ、音響タグで絞り込み、類似度、選定理由、絶対パスを返す。 |
 | `browser_panel_search` | 右側のブラウザーパネルで検索し、カテゴリ・タグなどで絞り込む。候補名とフィルターの選択肢を取得する。 |
 | `browser_search` | トラックの挿入ブラウザーで検索し、カテゴリ・作者・タグで絞り込む。絞り込み候補も取得できる。 |
 | `device_nested_insert` | 選択状態に依存せず、親デバイスの単一 FX チェーンへ標準デバイスを UUID で挿入して照合する。 |
@@ -166,6 +202,7 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 ```bash
 python3 tools/bitwig-mcp.py call preset_index '{"action":"refresh"}'
 python3 tools/bitwig-mcp.py call preset_index '{"action":"status"}'
+python3 tools/bitwig-mcp.py call preset_search '{"voice_mode":"poly","min_voices":5,"glide":false,"has_preview":true,"limit":5}'
 python3 tools/bitwig-mcp.py call preset_search '{"category":"パッド","diverse":true,"limit":5}'
 python3 tools/bitwig-mcp.py call preset_search '{"plugins":["Spire"],"bank":"Nhato","query":"lead melodic"}'
 python3 tools/bitwig-mcp.py call preset_search '{"plugins":["Serum 2","Hive"],"category":"Pluck","prefer":["bright","wide"]}'
@@ -176,7 +213,16 @@ python3 tools/bitwig-mcp.py call preset_search '{"format":"h2p","category":"Pad"
 python3 tools/bitwig-mcp.py call preset_search '{"format":"bwpreset","category":"Pad"}'
 ```
 
-旧版から更新した場合も、最初に一度 `refresh` を実行します。保存版の ID は維持されます。`format` の既定値 `all` は以下の全形式、`native` は下6行を対象にします。同じ音色でも保存形式や取得元が違えば別件です。`by_format` で内訳を確認できます。
+[発音設定の一括解析](../X-TOUCH%20MINI%20Companion/README.md#発音設定の一括解析)後は、`voice_mode`（poly / mono / mixed / unknown）、`min_voices`（2〜256）、`glide`（true / false）で絞り込めます。条件はページ分割前にすべて適用されます。Poly でも上限不明なら最低音数の指定時に除外されます。グライド不明も false には含めません。解析済みの項目だけが結果の `voice_mode`、`voices`、`glide` に入ります。未解析、解析版違い、ファイル変更済みの場合は絞り込み対象外です。Hive 固有形式を含む検索結果すべてが INSERT できるわけではありません。試聴版のあるものには `has_preview` を指定します。
+
+Bitwig の起動中でも、JDK 21 とビルド済み拡張があれば同じ検索をローカルで実行できます。
+
+```sh
+java -Xmx768m -cp build/extensions/BitwigMCP.bwextension tools/SearchPresets.java '{"voice_mode":"poly","min_voices":5,"glide":false,"limit":5}'
+```
+
+
+旧版から更新した場合も、最初に一度 `refresh` を実行します。保存版の ID は維持されます。`format` の既定値 `all` は以下の全形式、`native` は下7行を対象にします。同じ音色でも保存形式や取得元が違えば別件です。`by_format` で内訳を確認できます。
 
 | format | 対象 | 取得元と識別情報 |
 |---|---|---|
@@ -187,6 +233,34 @@ python3 tools/bitwig-mcp.py call preset_search '{"format":"bwpreset","category":
 | `fxb` | Sylenth1 | `~/Library/Application Support/LennarDigital/Sylenth1/SoundBanks` 以下の .fxb。バンクの `native_path` と1始まりの `bank_slot` を返す |
 | `zenology` | ZENOLOGY 内蔵 | `~/.bitwig-mcp/zenology-browser-2.0.9.csv` のバンク名 `bank`、1始まりの音色番号 `bank_slot`、名前、カテゴリーを返す |
 | `avenger` | VPS Avenger | `~/.bitwig-mcp/avenger-browser-2.5.3.csv` のパック名 `bank`、カテゴリー、音色名を返す |
+| `m1` | KORG M1 | macOS 版 2.4.1 の `/Library/Audio/Plug-Ins/VST/M1.vst/Contents/Resources` にある `preset_prog.bin` と `preset_combi.bin` |
+
+M1 の内蔵音色は `plugins=["KORG M1"]`（別名 `M1`）または `format=m1` で検索できます。`bank` は Program または Combination です。同名のレコードも位置ごとに保持します。音色名検索には `search_mode=keyword` を使います。カテゴリーは未登録です。特殊文字 0x7f は索引では � と表示します。
+
+M1 2.4.1 のファイルから読み取った6,150行のうち、実機の33カードで選択できたのは Program 1,750件、Combination 1,713件です。試聴を登録済みの環境では `has_preview=true` で測定済みの音色に絞り、`preset_preview` の `get` で WAV と解析結果を確認できます。索引の更新だけでは WAV は生成されません。
+
+```bash
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["KORG M1"],"query":"piano","search_mode":"keyword"}'
+python3 tools/bitwig-mcp.py call preset_search '{"format":"m1","bank":"Combination","query":"FilmScore"}'
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["KORG M1"],"has_preview":true,"audio_tags":["slow_attack","wide"],"limit":5}'
+```
+
+#### 検索結果を選択トラックに読み込む
+
+Bitwig でインストゥルメントまたはハイブリッドトラックを選択します。`preset_search` の結果から `id` を `preset_load` の `preset_id` に渡します。Bitwig 保存版と、`loadable=true` の M1 が対象です。M1 は `view=full` で `preset_path` も確認できます。
+
+```bash
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["KORG M1"],"query":"M1HousePiano","has_preview":true,"view":"full"}'
+python3 tools/bitwig-mcp.py call preset_load '{"preset_id":"25952759-2beb-3be2-9ddd-ee8e2d092297","project_name":"テスト","track_index":1,"dry_run":true}'
+python3 tools/bitwig-mcp.py call preset_load '{"preset_id":"25952759-2beb-3be2-9ddd-ee8e2d092297","project_name":"テスト","track_index":1}'
+python3 tools/bitwig-mcp.py call device_chain_list '{"track_index":1}'
+```
+
+`project_name` と 0 起点のアレンジャー番号 `track_index` は実際の選択先に合わせてください。`dry_run=true` ではトラック名、挿入位置、置換対象を確認できます。音源がある場合、置換するには `replace=true` が必要です。音源本体と内部チェーンが置き換わります。`requested=true` の後はチェーンを読み戻します。
+
+M1 の試聴一覧（`~/.bitwig-mcp/preset-previews/korg-m1-241-v1/index.html`）の「Bitwig に読み込む」からも確認画面を開けます。標準ポートは 61169 です。更新版の拡張を導入したら Bitwig を再起動し、開いていた一覧を再読み込みします。
+
+M1 2.4.1 のローカル保存先は `~/Documents/Bitwig Studio/Library/Presets/KORG M1/<種別>/<カード>/番号 音色名.bwpreset` です。同フォルダー直下の `.loads.json` は検索 ID をキーに、相対パス、保存版の SHA-256、試聴 WAV の SHA-256 をこの順に保持します。音色選択と状態復元を確認した3,463件を登録しました。対応がない行や保存版の変更を検出した行は読み込めません。保存版や対応表はリポジトリに含めません。`preset_index` の更新でこれらのファイルは生成されません。
 
 Avenger の個別音色は、ブラウザー表示から作成したローカル CSV（UTF-8、見出し `bank,category,name`）を `preset_index` の `refresh` で登録します。CSV はリポジトリに含めません。Factory と Factory 2 は `library=factory`、Hardstyle X、Love303 1、Synthstruments は `library=packs` です。`bank` は部分一致なので Factory は Factory 2 も含みます。音色の ID はパック、カテゴリー、音色名から決まります。
 
@@ -211,7 +285,7 @@ python3 tools/bitwig-mcp.py call preset_search '{"format":"zenology","category":
 
 Sylenth1 では `plugins: ["Sylenth1"]` で保存版とバンク内の音色をまとめて検索できます。確認済みの FBCh 3031（非圧縮）と3045（圧縮）を対象にし、空欄、Init、初期値と同じパラメーターの枠、一部の見出しを除外します。バンク名が FactoryBank で始まるものを factory とします。この判定と分類は推定です。非対応バンクは更新結果の `errors` を確認してください。
 
-元ファイルは読み取り専用です。ファイルはサイズと更新時刻、Spire は DB の一覧情報を比較し、`~/.bitwig-mcp/preset-index.sqlite3` を更新します。検索中にプラグインやプロジェクトを操作しません。ネイティブの検索結果は直接読み込み未対応です。
+元ファイルは読み取り専用です。ファイルはサイズと更新時刻、Spire は DB の一覧情報を比較し、`~/.bitwig-mcp/preset-index.sqlite3` を更新します。検索中にプラグインやプロジェクトを操作しません。ネイティブ音色のうち、対応する保存版を登録済みの M1 は検索 ID で読み込めます。
 
 - `library` は Serum 2 の `factory`・`packs`・`user`、Spire の `factory`・`user`、Sylenth1 の `factory`・`user`、Hive の `system`・`user`、ZENOLOGY の `factory` に絞れます。既定の `all` 以外を指定すると保存版は対象外です。
 - `category_source` は明示された分類が `metadata`、フォルダー由来が `folder`、名前の略号からの推定が `prefix`、不明なら空文字です。Hive は複数分類の親・子のいずれにも一致します。Serum 2 で内部名がファイル名と異なる場合は `embedded_name` に入ります。
@@ -525,7 +599,7 @@ open ~/.bitwig-mcp/category-auditions/auditions.html
 
 メインチェーンに音源がなければ最初の Audio FX の前、なければ末尾へ挿入します。音源が1台なら**その音源の設定と内部チェーンも含めて置き換えます**。別のデバイスとして並んでいるエフェクトは置換対象外です。複数音源や判定できない構成では操作を中止します。必要なら Bitwig の Undo で戻せます。試聴時の RMS 補正と音量設定は適用されません。
 
-読み込みには更新版の拡張と HTML の両方が必要です。確認画面は同じ Mac の `http://127.0.0.1:61169/audition` で動作します。別ポートを使う場合は `python3 tools/audition/build.py --port 61169` の番号を変更してください。画面が開かない場合はポップアップ設定と接続先を確認します。HTML からはプリセット ID と試聴 WAV のハッシュを渡し、索引で有効な保存版のみを読み込みます。試聴・比較だけならオフラインでも利用できます。
+読み込みには更新版の拡張と HTML の両方が必要です。確認画面は同じ Mac の `http://127.0.0.1:61169/audition` で動作します。別ポートを使う場合は `python3 tools/audition/build.py --port 61169` の番号を変更してください。画面が開かない場合はポップアップ設定と接続先を確認します。HTML からはプリセット ID と試聴 WAV のハッシュを渡し、索引で有効な保存版、または対応を確認した M1 の保存版を読み込みます。試聴・比較だけならオフラインでも利用できます。
 
 #### Spire のプリセット検索
 
@@ -626,6 +700,75 @@ Sampler 素材の平均ピッチは `sampler_get_average_pitch` にアレンジ�
 `sample_index_register` に `{"folder":"/absolute/path/to/Samples"}` を渡すと、配下のサンプルを再帰的に登録します。登録したフォルダはすべて `~/.bitwig-mcp/sample-index.sqlite3` を共有します。同じパスが重複フォルダに登録されても検索結果は1件です。再登録ではファイルサイズと更新時刻を見て新規・変更分だけ解析し、消えた素材の登録を解除します。まず小さいフォルダから登録すると、初回の解析結果を確認しやすくなります。
 
 Bitwig の「設定 → ロケーション → サウンドコンテンツロケーション」を使う場合は、`sample_index_locations` で現在の場所と読み込み可否を確認し、`sample_index_register` に `{}` を渡します。指定フォルダもまとめて処理する場合は `{"folder":"/absolute/path/to/Samples","include_bitwig_locations":true}` を使います。ロケーションの取得は Bitwig 6.2 Beta 3 の設定を読み取ります。設定を変更した後は再登録してください。検索は登録済みインデックスを参照します。
+
+#### Sounds の検索
+
+`~/Documents/Sounds` が登録済みなら、初回の拡張検索で既存の索引に属性が追加されます。再登録は不要です。以下は `sample_index_search` で使える独立した例です。
+
+```json
+{"library":"sounds","instrument":"hihat","kind":"loop","bpm":145,"purpose":"サイケトランス 明るい","limit":5}
+```
+
+```json
+{"library":"sounds","instrument":"kick","exclude_kinds":["loop"],"required_terms":["909"],"max_seconds":0.5}
+```
+
+```json
+{"library":"sounds","bpm":150,"bpm_tolerance":3,"key":"Abm"}
+```
+
+新しい条件を指定すると、`purpose` は好みの順位付けに使い、省略もできます。必須条件は専用の引数と `required_terms` に分けてください。BPM・キーは名前から推定し、指定した値を確認できない素材は除きます。WaveTable は `kind: "wavetable"` で検索します。総数は `total_count`、各属性の判定元は `sources` に返します。[条件と設定の詳細](tools/SAMPLE_SEARCH.md)
+
+#### 音響タグと類似サンプル検索
+
+`sample_index_analyze` に `{"limit":0}` を渡すと Sounds の解析状況が分かります。未処理分がある場合は `{}` で32件ずつ処理します。大量の初回解析は JDK 21 で次のコマンドも使えます。音声の追加・変更後は先に `sample_index_register` で登録を更新してください。
+
+```sh
+java -Xmx512m -cp build/extensions/BitwigMCP.bwextension tools/AnalyzeSamples.java
+```
+
+`sample_index_search` で低音とパンチのあるキックを探し、選んだ候補の `absolute_path` を次の `similar_to` に指定します。
+
+```json
+{"library":"sounds","instrument":"kick","audio_tags":["低音が強い","パンチのある"],"limit":5}
+```
+
+```json
+{"library":"sounds","similar_to":"/absolute/path/to/reference.wav","instrument":"kick","exclude_kinds":["loop"],"limit":5}
+```
+
+類似検索では指定したファイル自身を除き、測定値が近い順に返します。`include_estimates:true` で名前から分からない BPM とキーを波形推定で補えます。倍テンポや調性の取り違えがあるため、既定では無効です。[測定項目、対応タグ、判定の制限](tools/SAMPLE_SEARCH.md#音響解析と類似検索)
+
+#### サンプルの連続試聴
+
+`sample_audition_batch` に検索条件 `search` または試聴順の絶対パス `sample_paths` を渡します。FFmpeg が必要です。検索から直接5件を比較する例と、2件を A→B→A の順で比較する例です。
+
+```sh
+python3 tools/bitwig-mcp.py call sample_audition_batch '{"search":{"library":"sounds","instrument":"kick","exclude_kinds":["loop"],"audio_tags":["低音が強い","パンチのある"],"limit":5}}'
+python3 tools/bitwig-mcp.py call sample_audition_batch '{"sample_paths":["/absolute/path/A.wav","/absolute/path/B.wav","/absolute/path/A.wav"],"gap_ms":250,"target_lufs":-22}'
+```
+
+試聴は返された `wav_path` を開きます。番号と元のファイルの対応は `segments` と `manifest_path` にあります。元の音声やプロジェクトは変更せず、自動再生もしません。[音量と区間の仕様](tools/SAMPLE_SEARCH.md#連続試聴)
+
+#### 選んだサンプルを読み込む
+
+`sample_load` に、検索結果の `absolute_path` または連続試聴の `manifest_path` と1始まりの `position` を渡します。比較用 WAV の音量調整や切り出しは適用されません。
+
+下の例では、試聴の3番を Drum Machine の MIDI ノート36の空パッドに読み込めるか確認します。実際のプロジェクト名・トラック名・インデックス・試聴一覧のパスに置き換えて使います。
+
+```json
+{"project_name":"Sample Test","track_name":"Kit","track_index":0,"device_index":0,"target":"drum_pad","note":36,"manifest_path":"/absolute/path/to/manifest.json","position":3,"dry_run":true}
+```
+
+`dry_run` を false にすると読み込みを実行します。メインチェーンの空の Sampler への読み込み例です。
+
+```json
+{"project_name":"Sample Test","track_name":"Bass","track_index":1,"device_index":0,"target":"sampler","absolute_path":"/absolute/path/to/bass.wav","dry_run":false}
+```
+
+既存素材の置換は `replace: true` が必要です。パッド内にある Sampler の場合は `target: "pad_sampler"` を指定します。空パッドと既存 Sampler ではトラック番号の取得元が異なります。[対象の選び方と反映確認](tools/SAMPLE_SEARCH.md#選択した素材を読み込む)
+
+#### 従来のキーワード検索
 
 `sample_index_search` の例
 

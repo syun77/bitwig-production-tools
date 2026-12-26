@@ -13,18 +13,20 @@ import java.util.*;
 
 final class NativeIndex {
     record Source(String key, String plugin, String format, String library, Path path) {
-        boolean catalog() { return format.equals("zenology") || format.equals("avenger"); }
+        boolean catalog() { return format.equals("zenology") || format.equals("avenger") || format.equals("m1"); }
     }
     private final List<Source> sources;
 
-    NativeIndex(Path serum, Path hive, Path userHive, Path spireSettings, Path sylenth, Path zenology, Path avenger) {
+    NativeIndex(Path serum, Path hive, Path userHive, Path spireSettings, Path sylenth, Path zenology, Path avenger, Path m1) {
         sources = List.of(new Source("serum2", "Serum 2", "serumpreset", "", serum),
             new Source("hive", "Hive", "h2p", "system", hive),
             new Source("hive_user", "Hive", "h2p", "user", userHive),
             new Source("spire", "Spire", "spire", "", spireSettings),
             new Source("sylenth1", "Sylenth1", "fxb", "", sylenth),
             new Source("zenology", "ZENOLOGY", "zenology", "factory", zenology),
-            new Source("avenger", "VPS Avenger", "avenger", "", avenger));
+            new Source("avenger", "VPS Avenger", "avenger", "", avenger),
+            new Source("m1_program", "KORG M1", "m1", "factory", m1.resolve(M1Catalog.PROGRAM.file)),
+            new Source("m1_combination", "KORG M1", "m1", "factory", m1.resolve(M1Catalog.COMBINATION.file)));
     }
 
     private record Row(String stamp, NativePresets.Info info) {}
@@ -93,8 +95,13 @@ final class NativeIndex {
                     }
                     else if (source.catalog()) {
                         String stamp = PresetPreview.stamp(location);
-                        var tones = source.format().equals("avenger")
-                            ? AvengerCatalog.read(location) : ZenologyCatalog.read(location);
+                        var tones = switch (source.key()) {
+                            case "avenger" -> AvengerCatalog.read(location);
+                            case "zenology" -> ZenologyCatalog.read(location);
+                            case "m1_program" -> M1Catalog.PROGRAM.read(location);
+                            case "m1_combination" -> M1Catalog.COMBINATION.read(location);
+                            default -> throw new IOException("Unknown catalog " + source.key());
+                        };
                         tones.forEach((key, info) -> current.put(key, new Row(stamp, info)));
                     }
                     else scanFiles(source, previous, current, errors);

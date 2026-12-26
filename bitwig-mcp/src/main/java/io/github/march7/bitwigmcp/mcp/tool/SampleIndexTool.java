@@ -121,44 +121,148 @@ public final class SampleIndexTool {
             })).build();
     }
 
-    public static McpServerFeatures.SyncToolSpecification search(SampleIndex index, StructuredLogger logger) {
-        String operation = "sample_index_search";
+    public static McpServerFeatures.SyncToolSpecification analyze(SampleIndex index, StructuredLogger logger) {
+        String operation = "sample_index_analyze";
         var tool = McpSchema.Tool.builder().name(operation)
-            .description("Search the local sample index for a purpose, for example short 909 kick. "
-                + "Put model identifiers that must match into required_terms. "
-                + "Returns ranked candidates with reasons, automatic tags, and absolute file paths.")
+            .description("Analyze registered audio locally in batches for audio_tags and similar_to. Defaults to Sounds. "
+                + "Use limit=0 for status, repeat until remaining=0. No playback.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
+                  "folder":{"type":"string","description":"Absolute registered root; defaults to Sounds"},
+                  "retry_unavailable":{"type":"boolean","description":"Retry unavailable files in this batch after fixing the decoder"},
+                  "limit":{"type":"integer","minimum":0,"maximum":128,"default":32}
+                }}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(operation, logger, () -> {
+                var args = arguments(request.arguments(), Set.of("folder", "limit", "retry_unavailable"), operation);
+                if (!(args.getOrDefault("retry_unavailable", false) instanceof Boolean retry))
+                    throw invalid(operation, "retry_unavailable must be boolean");
+                try {
+                    return index.analyze(args.containsKey("folder") ? folder(args.get("folder"), operation) : null,
+                        number(args.getOrDefault("limit", 32), 0, 128, "limit", operation), retry);
+                } catch (IllegalArgumentException error) {
+                    throw invalid(operation, error.getMessage());
+                } catch (IOException | SQLException error) {
+                    throw unavailable(operation, error);
+                }
+            })).build();
+    }
+
+    private static String searchSchema(int max, int defaultLimit) {
+        return """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "audio_tags":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":10,
+                    "description":"Require all measured tags: bright, dark, bass_heavy, airy, wide, narrow, fast_attack, slow_attack, punchy, sustained (or Japanese)"},
+                  "similar_to":{"type":"string","description":"absolute_path of an analyzed sample. Excludes source. Nearest timbres first."},
+                  "include_estimates":{"type":"boolean","default":false,"description":"Fill missing BPM and key from audio estimates"},
+                  "library":{"type":"string","enum":["sounds"],"description":"Registered Sounds root. Cannot combine with folder. WaveTable excluded unless requested."},
+                  "kind":{"type":"string","enum":["loop","one_shot","sfx","wavetable","unknown"]},
+                  "exclude_kinds":{"type":"array","minItems":1,"maxItems":5,"uniqueItems":true,
+                    "items":{"type":"string","enum":["loop","one_shot","sfx","wavetable","unknown"]}},
+                  "instrument":{"type":"string","description":"kick, snare, hihat, clap, bass, vocal, percussion, rimshot, cymbal, pad, fx or Japanese equivalent"},
+                  "bpm":{"type":"number","exclusiveMinimum":0},
+                  "bpm_tolerance":{"type":"number","minimum":0,"description":"Requires bpm, default 0"},
+                  "key":{"type":"string","description":"G#m, Ab minor, C major or a tonic without a mode"},
+                  "max_seconds":{"type":"number","exclusiveMinimum":0},
                   "purpose":{"type":"string","minLength":1,"maxLength":256,"description":"Use or keywords, such as short 909 kick"},
                   "required_terms":{"type":"array","maxItems":8,"uniqueItems":true,
                     "items":{"type":"string","minLength":1,"maxLength":64},
                     "description":"All terms must match complete tokens or phrases in the file or folder name, such as 909"},
                   "folder":{"type":"string","minLength":1,"description":"Optional absolute previously registered folder"},
-                  "limit":{"type":"integer","minimum":1,"maximum":64,"default":10}
-                },"required":["purpose"]}
-                """).build();
+                  "limit":{"type":"integer","minimum":1,"maximum":%d,"default":%d}
+                }}
+                """.formatted(max, defaultLimit);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification search(SampleIndex index, StructuredLogger logger) {
+        String operation = "sample_index_search";
+        var tool = McpSchema.Tool.builder().name(operation)
+            .description("Search samples. Use library=sounds for Documents/Sounds. With filters, purpose only ranks preferences. Use instrument, kind, bpm and key for requirements. "
+                + "Put model identifiers that must match into required_terms. "
+                + "Returns ranked candidates with reasons, automatic tags, and absolute file paths.")
+            .inputSchema(McpJson.MAPPER, searchSchema(64, 10)).build();
         return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
             .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(operation, logger, () -> {
-                Map<String, Object> args = arguments(request.arguments(), Set.of("purpose", "folder", "limit", "required_terms"), operation);
-                if (!(args.get("purpose") instanceof String purpose) || purpose.isBlank() || purpose.length() > 256) {
-                    throw invalid(operation, "purpose must be a non-empty string of at most 256 characters");
+                return search(index, request.arguments(), operation);
+            })).build();
+    }
+
+    private static Map<String, Object> search(SampleIndex index, Map<String, Object> args, String operation) {
+        if (args == null) throw invalid(operation, "Specify purpose or filters");
+        var options = new java.util.LinkedHashMap<>(args);
+        options.keySet().removeAll(Set.of("purpose", "folder", "limit", "required_terms"));
+        if (!(args.getOrDefault("purpose", "") instanceof String purpose) || purpose.length() > 256
+                || (purpose.isBlank() && (args.containsKey("purpose") || options.isEmpty()))) {
+            throw invalid(operation, "purpose must be a non-empty string of at most 256 characters");
+        }
+        int limit = args.containsKey("limit") ? number(args.get("limit"), 1, 64, "limit", operation) : 10;
+        List<String> requiredTerms = new ArrayList<>();
+        if (args.containsKey("required_terms")) {
+            if (!(args.get("required_terms") instanceof List<?> items) || items.size() > 8) {
+                throw invalid(operation, "required_terms must be an array of up to 8 strings");
+            }
+            for (Object item : items) {
+                if (!(item instanceof String term) || term.isBlank() || term.length() > 64) {
+                    throw invalid(operation, "Each required term must be a non-empty string of up to 64 characters");
                 }
-                int limit = args.containsKey("limit") ? number(args.get("limit"), 1, 64, "limit", operation) : 10;
-                List<String> requiredTerms = new ArrayList<>();
-                if (args.containsKey("required_terms")) {
-                    if (!(args.get("required_terms") instanceof List<?> items) || items.size() > 8) {
-                        throw invalid(operation, "required_terms must be an array of up to 8 strings");
-                    }
+                if (!requiredTerms.contains(term.strip())) requiredTerms.add(term.strip());
+            }
+        }
+        try {
+            return index.search(purpose, args.containsKey("folder") ? folder(args.get("folder"), operation) : null,
+                requiredTerms, limit, options);
+        } catch (IllegalArgumentException error) {
+            throw invalid(operation, error.getMessage());
+        } catch (IOException | SQLException error) {
+            throw unavailable(operation, error);
+        }
+    }
+
+    public static McpServerFeatures.SyncToolSpecification audition(SampleIndex index, StructuredLogger logger) {
+        String operation = "sample_audition_batch";
+        var tool = McpSchema.Tool.builder().name(operation)
+            .description("Create a loudness-matched 24-bit stereo WAV and manifest. Use search (sample_index_search "
+                + "parameters, default limit 5, max 20) or ordered sample_paths (indexed absolute paths, repeats allowed). "
+                + "Returns wav_path and numbered segments. No playback or project changes.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "search":%s,
+                  "sample_paths":{"type":"array","minItems":1,"maxItems":20,"items":{"type":"string","minLength":1}},
+                  "gap_ms":{"type":"integer","minimum":0,"maximum":5000,"default":500},
+                  "clip_seconds":{"type":"number","minimum":0.1,"maximum":12,"default":4},
+                  "target_lufs":{"type":"number","minimum":-36,"maximum":-14,"default":-20}
+                }}
+                """.formatted(searchSchema(20, 5))).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(operation, logger, () -> {
+                var args = arguments(request.arguments(), Set.of("search", "sample_paths", "gap_ms", "clip_seconds", "target_lufs"), operation);
+                if (args.containsKey("search") == args.containsKey("sample_paths"))
+                    throw invalid(operation, "Provide either search or sample_paths");
+                int gap = number(args.getOrDefault("gap_ms", 500), 0, 5000, "gap_ms", operation);
+                if (!(args.getOrDefault("clip_seconds", 4) instanceof Number seconds)
+                        || !(args.getOrDefault("target_lufs", -20) instanceof Number target))
+                    throw invalid(operation, "clip_seconds and target_lufs must be numbers");
+                var paths = new ArrayList<Path>();
+                if (args.containsKey("search")) {
+                    if (!(args.get("search") instanceof Map<?, ?> fields)) throw invalid(operation, "Expected search object");
+                    var params = new java.util.LinkedHashMap<String, Object>();
+                    fields.forEach((key, value) -> params.put(key.toString(), value));
+                    params.put("limit", number(params.getOrDefault("limit", 5), 1, 20, "limit", operation));
+                    var results = search(index, params, operation);
+                    for (var item : (List<?>)results.get("matches"))
+                        paths.add(Path.of((String)((Map<?, ?>)item).get("absolute_path")));
+                    if (paths.isEmpty()) throw invalid(operation, "No matching samples. Relax the search filters.");
+                } else {
+                    if (!(args.get("sample_paths") instanceof List<?> items) || items.isEmpty() || items.size() > 20)
+                        throw invalid(operation, "Expected 1..20 indexed sample paths");
                     for (Object item : items) {
-                        if (!(item instanceof String term) || term.isBlank() || term.length() > 64) {
-                            throw invalid(operation, "Each required term must be a non-empty string of up to 64 characters");
-                        }
-                        if (!requiredTerms.contains(term.strip())) requiredTerms.add(term.strip());
+                        if (!(item instanceof String path) || path.isBlank()) throw invalid(operation, "Invalid sample path");
+                        paths.add(Path.of(path));
                     }
                 }
                 try {
-                    return index.search(purpose, args.containsKey("folder") ? folder(args.get("folder"), operation) : null,
-                        requiredTerms, limit);
+                    return index.audition(paths, gap, seconds.doubleValue(), target.doubleValue());
                 } catch (IllegalArgumentException error) {
                     throw invalid(operation, error.getMessage());
                 } catch (IOException | SQLException error) {

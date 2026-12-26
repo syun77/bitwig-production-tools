@@ -24,8 +24,13 @@ final class BitwigAudioExport {
         return export(reader, request, null, null);
     }
 
-    static synchronized Map<String, Object> export(BitwigArrangementReader reader, AudioExportRequest request,
+    static Map<String, Object> export(BitwigArrangementReader reader, AudioExportRequest request,
             BitwigPresetExport.Target target, Object device) {
+        return render(reader, request, target, device, null);
+    }
+
+    static synchronized Map<String,Object> render(BitwigArrangementReader reader, AudioExportRequest request,
+            BitwigPresetExport.Target target, Object device, BitwigArrangementReader.ProjectMapper<Object> source) {
         Path output = request.output();
         if (Files.exists(output, java.nio.file.LinkOption.NOFOLLOW_LINKS) || !Files.isDirectory(output.getParent())) {
             throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, OPERATION,
@@ -36,7 +41,8 @@ final class BitwigAudioExport {
         try {
             staging = Files.createTempDirectory(output.getParent(), ".bitwig-render-");
             Path directory = staging;
-            render = reader.readProject(OPERATION, (project, noteType, groupType) -> begin(project, request, directory, target, device));
+            render = reader.readProject(OPERATION, (project, noteType, groupType) -> begin(project, request, directory, target, device,
+                source == null ? null : source.map(project, noteType, groupType)));
             if (!render.completion().await(45, TimeUnit.SECONDS)) {
                 throw failure("Bitwig is still rendering to " + staging);
             }
@@ -81,7 +87,7 @@ final class BitwigAudioExport {
     }
 
     private static Render begin(Object project, AudioExportRequest request, Path staging,
-            BitwigPresetExport.Target target, Object device)
+            BitwigPresetExport.Target target, Object device, Object sourceTrack)
             throws ReflectiveOperationException {
         Object doc = invoke(project, "getTarget");
         if ((target != null && target.document() != doc) || !request.projectName().equals(invoke(doc, "wAo"))) {
@@ -100,12 +106,15 @@ final class BitwigAudioExport {
         Class<?> depthType = loader.loadClass("YDi");
         Object depth = engine.getMethod("DkT", int.class).invoke(null, 24);
         String[] destinations;
+        Object channel = sourceTrack;
+        if (!request.stems() && channel == null) {
+            channel = invoke(invoke(invoke(project, "getTrackGroup"), "masterTrack"), "getTarget");
+        }
         if (request.stems()) {
             destinations = (String[]) engine.getMethod("DkT", document, File.class).invoke(null, doc, staging.toFile());
         } else {
-            Object master = invoke(invoke(invoke(project, "getTrackGroup"), "masterTrack"), "getTarget");
             destinations = (String[]) engine.getMethod("DkT", document, File.class, List.class).invoke(null, doc,
-                staging.resolve("master.wav").toFile(), List.of(master));
+                staging.resolve("master.wav").toFile(), List.of(channel));
         }
         List<Path> files = asList(engine.getMethod("DkT", String[].class, List.class)
                 .invoke(null, destinations, formats)).stream()
@@ -120,10 +129,9 @@ final class BitwigAudioExport {
         } else {
             Class<?> tapType = loader.loadClass("yI");
             Object postFader = tapType.getField("pjD").get(null);
-            Object master = invoke(invoke(invoke(project, "getTrackGroup"), "masterTrack"), "getTarget");
             engine.getMethod("DkT", document, List.class, String[].class, List.class, double.class, double.class,
                     tapType, depthType, boolean.class, boolean.class)
-                .invoke(null, doc, List.of(master), destinations, formats, request.startBeat(), request.endBeat(),
+                .invoke(null, doc, List.of(channel), destinations, formats, request.startBeat(), request.endBeat(),
                     postFader, depth, false, false);
         }
         Object operation = invoke(doc, "BQx");

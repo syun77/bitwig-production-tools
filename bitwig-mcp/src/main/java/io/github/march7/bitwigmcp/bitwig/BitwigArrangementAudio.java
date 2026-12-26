@@ -117,9 +117,7 @@ final class BitwigArrangementAudio {
             throw invalid(request.operation(), "Destination must be an audio or hybrid track");
         }
         ClassLoader loader = project.getClass().getClassLoader();
-        Class<?> unit = loader.loadClass(PROJECT_API + "parameter.Unit");
-        Object tempo = invoke(invoke(project, "getTransport"), "getTempo");
-        double bpm = doubleValue(invoke(tempo, "getValue", new Class<?>[]{unit}, enumValue(unit, "BPM")));
+        double bpm = tempoBpm(project);
         Object factory = invoke(project, "getFactory");
         Object sample = invoke(factory, "createSampleReferenceForLocalFile", new Class<?>[]{File.class},
             request.audioPath().toFile());
@@ -370,6 +368,13 @@ final class BitwigArrangementAudio {
         invoke(command.provider(), method, new Class<?>[]{List.class,
             command.loader().loadClass("com.bitwig.ramona.core.pLf"), double.class, boolean.class,
             command.contextType()}, command.clips(), command.clips().getFirst(), delta, true, command.context());
+    }
+
+    static double tempoBpm(Object project) throws ReflectiveOperationException {
+        ClassLoader loader = project.getClass().getClassLoader();
+        Class<?> unit = loader.loadClass(PROJECT_API + "parameter.Unit");
+        Object tempo = invoke(invoke(project, "getTransport"), "getTempo");
+        return doubleValue(invoke(tempo, "getValue", new Class<?>[]{unit}, enumValue(unit, "BPM")));
     }
 
     private static Object enumValue(Class<?> type, String name) {

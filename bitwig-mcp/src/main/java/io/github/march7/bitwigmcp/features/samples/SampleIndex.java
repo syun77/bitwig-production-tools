@@ -25,6 +25,11 @@ public final class SampleIndex {
     private static final Set<String> TYPES = Set.of("kick", "snare", "hihat", "clap", "bass", "vocal",
         "percussion", "rimshot", "cymbal", "pad", "fx", "loop");
     private static final Map<String, String> ALIASES = Map.ofEntries(
+        Map.entry("claps", "clap"), Map.entry("pads", "pad"), Map.entry("sfx", "fx"),
+        Map.entry("cymbals", "cymbal"), Map.entry("rimshots", "rimshot"),
+        Map.entry("サイケトランス", "psytrance"), Map.entry("ハウス", "house"),
+        Map.entry("ハードスタイル", "hardstyle"), Map.entry("静か", "quiet"),
+        Map.entry("シンバル", "cymbal"), Map.entry("パッド", "pad"), Map.entry("効果音", "fx"),
         Map.entry("kicks", "kick"), Map.entry("bd", "kick"), Map.entry("snares", "snare"),
         Map.entry("hats", "hihat"), Map.entry("hat", "hihat"), Map.entry("hihats", "hihat"),
         Map.entry("vox", "vocal"), Map.entry("vocals", "vocal"), Map.entry("voice", "vocal"),
@@ -41,8 +46,96 @@ public final class SampleIndex {
         this.database = database.toAbsolutePath().normalize();
     }
 
+    static String instrumentName(String text) {
+        String word = text.strip().toLowerCase(Locale.ROOT).replace("hi-hat", "hihat").replace("hi hat", "hihat");
+        String tag = ALIASES.getOrDefault(word, word);
+        if (!TYPES.contains(tag) || tag.equals("loop")) throw new IllegalArgumentException("Unknown instrument: " + text);
+        return tag;
+    }
+
+    private Path soundsRoot() throws IOException {
+        Path config = database.resolveSibling("sounds-root.txt");
+        Path root = Files.exists(config) ? Path.of(Files.readString(config).strip())
+            : Path.of(System.getProperty("user.home"), "Documents", "Sounds");
+        if (!root.isAbsolute() || !Files.isDirectory(root))
+            throw new IllegalArgumentException("Set an absolute directory in " + config + " and run sample_index_register");
+        return root.toRealPath();
+    }
+
     public static SampleIndex local() {
         return new SampleIndex(Path.of(System.getProperty("user.home"), ".bitwig-mcp", "sample-index.sqlite3"));
+    }
+
+    public synchronized Map<String, Object> analyze(Path folder, int limit) throws IOException, SQLException {
+        return analyze(folder, limit, false);
+    }
+
+    public synchronized Map<String, Object> analyze(Path folder, int limit, boolean retry) throws IOException, SQLException {
+        if (limit < 0 || limit > 128) throw new IllegalArgumentException("limit must be 0..128");
+        Path root = folder == null ? soundsRoot() : folder.toRealPath();
+        try (Connection db = open(); var check = db.prepareStatement("SELECT 1 FROM roots WHERE path=?")) {
+            check.setString(1, root.toString());
+            try (var result = check.executeQuery()) {
+                if (!result.next()) throw new IllegalArgumentException("Run sample_index_register with folder=" + root);
+            }
+            return SampleAnalysis.run(db, root, limit, retry);
+        }
+    }
+
+    public synchronized Map<String, Object> audition(List<Path> paths, int gapMs, double seconds, double target)
+            throws IOException, SQLException {
+        if (paths.isEmpty() || paths.size() > 20) throw new IllegalArgumentException("Expected 1..20 samples");
+        if (gapMs < 0 || gapMs > 5000 || !Double.isFinite(seconds) || seconds < 0.1 || seconds > 12
+                || !Double.isFinite(target) || target < -36 || target > -14)
+            throw new IllegalArgumentException("Invalid audition timing or target");
+        checkSources(paths);
+        return SampleAuditionBatch.create(database.resolveSibling("sample-audition-batches"), paths, gapMs, seconds, target);
+    }
+
+    /** Resolve a numbered preview to its original file. Never load the comparison mix. */
+    public synchronized Path source(Path absolutePath, Path manifest, Integer position) throws IOException, SQLException {
+        if ((absolutePath == null) == (manifest == null) || (manifest == null) != (position == null))
+            throw new IllegalArgumentException("Use absolute_path or manifest_path with position");
+        Path source = absolutePath;
+        Object stamp = null;
+        if (manifest != null) {
+            Path root = database.resolveSibling("sample-audition-batches");
+            if (!manifest.isAbsolute() || !manifest.startsWith(root) || root.relativize(manifest).getNameCount() != 2
+                    || !manifest.equals(manifest.normalize()) || !manifest.endsWith("manifest.json")
+                    || !root.toRealPath().resolve(root.relativize(manifest)).equals(manifest.toRealPath())
+                    || !Files.isRegularFile(manifest) || Files.size(manifest) > 1_048_576)
+                throw new IllegalArgumentException("Use manifest_path returned by sample_audition_batch");
+            var batch = tools.jackson.databind.json.JsonMapper.shared().readValue(manifest.toFile(), Map.class);
+            if (batch == null || !manifest.toString().equals(batch.get("manifest_path"))
+                    || !(batch.get("segments") instanceof List<?> segments) || segments.size() > 20
+                    || position < 1 || position > segments.size()
+                    || !(segments.get(position - 1) instanceof Map<?,?> item)
+                    || !position.equals(item.get("position")) || !(item.get("absolute_path") instanceof String path))
+                throw new IllegalArgumentException("Invalid audition manifest or position");
+            source = Path.of(path);
+            stamp = item.get("source_stamp");
+        }
+        checkSources(List.of(source));
+        if (stamp != null && !SampleAuditionBatch.stamp(source).equals(stamp))
+            throw new IllegalArgumentException("Sample changed since audition. Generate a new batch.");
+        return source;
+    }
+
+    private void checkSources(List<Path> paths) throws IOException, SQLException {
+        try (var db = open(); var check = db.prepareStatement("SELECT size, modified FROM assets WHERE path=?")) {
+            for (Path path : paths) {
+                if (!path.isAbsolute() || path.startsWith(database.getParent().toRealPath().resolve("sample-audition-batches")))
+                    throw new IllegalArgumentException("Use the original absolute_path from sample_index_search");
+                check.setString(1, path.toString());
+                try (var row = check.executeQuery()) {
+                    if (!row.next()) throw new IllegalArgumentException("Not an indexed sample: " + path);
+                    var attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                    if (!attrs.isRegularFile() || !Files.isReadable(path) || !path.equals(path.toRealPath()) || attrs.size() != row.getLong(1)
+                            || !attrs.lastModifiedTime().toString().equals(row.getString(2)))
+                        throw new IllegalArgumentException("Sample changed. Run sample_index_register: " + path);
+                }
+            }
+        }
     }
 
     public record BitwigPitch(Path source, Double hz, Integer midiNote) {}
@@ -59,6 +152,7 @@ public final class SampleIndex {
         try (Connection connection = open()) {
             connection.setAutoCommit(false);
             Map<String, Object> result = register(connection, root, pitch, pitchPath);
+            SampleMetadata.refresh(connection);
             connection.commit();
             return result;
         }
@@ -188,62 +282,151 @@ public final class SampleIndex {
     }
 
     public Map<String, Object> search(String purpose, Path folder, List<String> requiredTerms, int limit) throws IOException, SQLException {
+        return search(purpose, folder, requiredTerms, limit, Map.of());
+    }
+
+    public synchronized Map<String, Object> search(String purpose, Path folder, List<String> requiredTerms,
+            int limit, Map<String, Object> options) throws IOException, SQLException {
+        var filters = SampleFilters.parse(options);
+        boolean extended = !options.isEmpty();
+        if (filters.sounds()) {
+            if (folder != null) throw new IllegalArgumentException("library and folder cannot be combined");
+            folder = soundsRoot();
+        }
         String root = folder == null ? null : folder.toRealPath().toString();
-        Set<String> terms = searchTerms(purpose);
-        if (terms.isEmpty()) throw new IllegalArgumentException("purpose must contain searchable keywords");
-        List<String> keywords = terms.stream().limit(32).toList();
+        List<String> keywords = searchTerms(purpose).stream().limit(32).toList();
+        if (keywords.isEmpty() && !extended) throw new IllegalArgumentException("purpose must contain searchable keywords");
         String expression = String.join(" OR ", keywords.stream().map(SampleIndex::ftsTerm).toList());
         var instruments = keywords.stream().filter(TYPES::contains).map(SampleIndex::ftsTerm).toList();
-        if (!instruments.isEmpty()) {
+        if (!extended && !instruments.isEmpty()) {
             expression = "(" + expression + ") AND tags:(" + String.join(" OR ", instruments) + ")";
         }
         List<List<String>> requiredPhrases = requiredTerms.stream().map(SampleIndex::tokens).distinct().toList();
+        var required = new ArrayList<String>();
         for (List<String> phrase : requiredPhrases) {
             if (phrase.isEmpty()) throw new IllegalArgumentException("required_terms must contain letters or numbers");
-            expression = "(" + expression + ") AND {name folder} : \"" + String.join(" ", phrase) + "\"";
+            required.add("{name folder} : \"" + String.join(" ", phrase) + "\"");
         }
+        if (!extended && !required.isEmpty()) {
+            expression = "(" + expression + ") AND " + String.join(" AND ", required);
+            required.clear();
+        }
+        // With structured filters a missing preference must not discard a candidate.
+        var params = new ArrayList<Object>();
+        String join = "";
+        String weight = "0.0";
+        if (!expression.isEmpty()) {
+            join = (extended ? " LEFT JOIN " : " JOIN ") +
+                "asset_search(?, 'bm25(4.0,0.35,6.0,6.0)') AS hits ON hits.rowid=a.id";
+            weight = "coalesce(hits.rank,0.0)";
+            params.add(expression);
+        }
+        String reference = (String) options.get("similar_to");
+        List<String> preferences = extended ? SampleTone.preferences(purpose) : List.of();
+        String distance = "";
+        if (extended) join += SampleTone.JOIN;
+        if (reference != null) {
+            join += " JOIN sample_analysis r ON r.path=? AND f.status='ok' AND f.path<>r.path ";
+            params.add(reference);
+            distance = ", " + SampleTone.DISTANCE + " AS distance";
+        }
+        // Tag names come exclusively from the fixed vocabulary.
+        String order = reference == null ? "" : "distance, ";
+        if (!preferences.isEmpty()) {
+            var scores = preferences.stream().map(tag ->
+                "coalesce(instr(f.audio_tags,' " + tag + " ')>0,0)").toList();
+            order += "(" + String.join(" + ", scores) + ") DESC, ";
+        }
+        String where = filters.conditions(params);
+        if (root != null) {
+            where += " AND EXISTS (SELECT 1 FROM memberships m WHERE m.path=a.path AND m.root=?)";
+            params.add(root);
+        }
+        if (!required.isEmpty()) {
+            where += " AND a.id IN (SELECT rowid FROM asset_search(?))";
+            params.add(String.join(" AND ", required));
+        }
+        String sql = "SELECT a.*, " + weight + " AS weight" + distance +
+            (extended ? SampleTone.COLUMNS + ", s.* FROM assets a JOIN sample_metadata s ON s.path=a.path" : " FROM assets a") +
+            join + " WHERE 1=1" + where + " ORDER BY " + order + "weight, a.path";
         var matches = new ArrayList<Map<String, Object>>();
-        try (Connection db = open();
-             var query = db.prepareStatement("""
-                 SELECT a.*, bm25(asset_search,4.0,0.35,6.0,6.0) AS weight
-                 FROM asset_search JOIN assets a ON a.id=asset_search.rowid
-                 WHERE asset_search MATCH ?
-                    AND (? IS NULL OR EXISTS (SELECT 1 FROM memberships m WHERE m.path=a.path AND m.root=?))
-                 ORDER BY weight, a.path
-                 """)) {
-            query.setString(1, expression);
-            query.setString(2, root);
-            query.setString(3, root);
-            try (var rows = query.executeQuery()) {
-                while (matches.size() < limit && rows.next()) {
-                    if (!Files.isRegularFile(Path.of(rows.getString("path")), LinkOption.NOFOLLOW_LINKS)) continue;
-                    Map<String, Object> match = new LinkedHashMap<>();
-                    String tags = rows.getString("tags");
-                    String bitwigTags = rows.getString("bitwig_tags");
-                    match.put("rank", matches.size() + 1);
-                    match.put("name", rows.getString("name"));
-                    match.put("absolute_path", rows.getString("path"));
-                    match.put("duration_seconds", rows.getObject("duration"));
-                    match.put("tags", tokens(tags));
-                    match.put("bitwig_tags", tokens(bitwigTags));
-                    match.put("bitwig_pitch_hz", rows.getObject("bitwig_pitch_hz"));
-                    match.put("bitwig_midi_note", rows.getObject("bitwig_midi_note"));
-                    List<String> reasons = new ArrayList<>();
-                    for (List<String> phrase : requiredPhrases) {
-                        explainRequired(reasons, "required_filename", rows.getString("name"), phrase);
-                        explainRequired(reasons, "required_folder", rows.getString("folder"), phrase);
+        int total = 0;
+        try (Connection db = open()) {
+            if (extended) {
+                if (filters.sounds()) {
+                    try (var check = db.prepareStatement("SELECT 1 FROM roots WHERE path=?")) {
+                        check.setString(1, root);
+                        try (var result = check.executeQuery()) {
+                            if (!result.next()) throw new IllegalArgumentException("Run sample_index_register with folder=" + root);
+                        }
                     }
-                    explain(reasons, "auto_tag", tags, keywords);
-                    explain(reasons, "bitwig_pitch", bitwigTags, keywords);
-                    explain(reasons, "filename", rows.getString("name"), keywords);
-                    explain(reasons, "folder", rows.getString("folder"), keywords);
-                    match.put("reasons", reasons);
-                    matches.add(match);
+                }
+                db.setAutoCommit(false);
+                if (reference != null) SampleTone.checkReference(db, reference);
+                SampleMetadata.refresh(db);
+                db.commit();
+            }
+            try (var query = db.prepareStatement(sql)) {
+                for (int i = 0; i < params.size(); i++) query.setObject(i + 1, params.get(i));
+                try (var rows = query.executeQuery()) {
+                    while ((extended || matches.size() < limit) && rows.next()) {
+                        if (!Files.isRegularFile(Path.of(rows.getString("path")), LinkOption.NOFOLLOW_LINKS)) continue;
+                        total++;
+                        if (matches.size() >= limit) continue;
+                        Map<String, Object> match = new LinkedHashMap<>();
+                        String tags = rows.getString("tags");
+                        String bitwigTags = rows.getString("bitwig_tags");
+                        match.put("rank", matches.size() + 1);
+                        match.put("name", rows.getString("name"));
+                        match.put("absolute_path", rows.getString("path"));
+                        match.put("duration_seconds", rows.getObject("duration"));
+                        match.put("tags", tokens(tags));
+                        match.put("bitwig_tags", tokens(bitwigTags));
+                        match.put("bitwig_pitch_hz", rows.getObject("bitwig_pitch_hz"));
+                        match.put("bitwig_midi_note", rows.getObject("bitwig_midi_note"));
+                        List<String> reasons = new ArrayList<>();
+                        for (List<String> phrase : requiredPhrases) {
+                            explainRequired(reasons, "required_filename", rows.getString("name"), phrase);
+                            explainRequired(reasons, "required_folder", rows.getString("folder"), phrase);
+                        }
+                        explain(reasons, "auto_tag", tags, keywords);
+                        explain(reasons, "bitwig_pitch", bitwigTags, keywords);
+                        explain(reasons, "filename", rows.getString("name"), keywords);
+                        explain(reasons, "folder", rows.getString("folder"), keywords);
+                        if (extended) {
+                            var sources = new LinkedHashMap<String, String>();
+                            for (String field : List.of("kind", "instrument", "bpm", "key")) {
+                                Object value = rows.getObject(field.equals("key") ? "musical_key" : field);
+                                match.put(field, value);
+                                String source = rows.getString(field + "_source");
+                                if (source != null) sources.put(field, source);
+                                if (value != null && options.containsKey(field)) reasons.add(field + ": " + value);
+                            }
+                            SampleTone.describe(rows, match, sources, reasons, filters, preferences);
+                            match.put("sources", sources);
+                            if (root != null) match.put("relative_path", Path.of(root).relativize(Path.of(rows.getString("path"))).toString());
+                        }
+                        match.put("reasons", reasons);
+                        matches.add(match);
+                    }
                 }
             }
         }
-        return Map.of("purpose", purpose, "search_terms", keywords, "required_terms", requiredTerms,
-            "match_count", matches.size(), "matches", matches);
+        Map<String, Object> result = new LinkedHashMap<>(Map.of("purpose", purpose, "search_terms", keywords,
+            "required_terms", requiredTerms, "match_count", matches.size(), "matches", matches));
+        if (extended) {
+            result.put("filters", filters.values());
+            if (root != null) result.put("folder", root);
+            result.put("total_count", total);
+            if (total == 0) {
+                String suggestion = options.containsKey("bpm") ? "Try increasing bpm_tolerance or removing bpm."
+                    : "Try removing one required term or filter.";
+                if (options.containsKey("audio_tags") || reference != null || filters.estimates())
+                    suggestion = "Check sample_index_analyze with limit=0 for pending samples. " + suggestion;
+                result.put("suggestion", suggestion);
+            }
+        }
+        return result;
     }
 
     private static String pitchTags(int midiNote) {
@@ -311,6 +494,12 @@ public final class SampleIndex {
                     path TEXT NOT NULL REFERENCES assets(path) ON DELETE CASCADE,
                     PRIMARY KEY(root,path))
                 """);
+            statement.execute("""
+                CREATE TABLE IF NOT EXISTS sample_metadata(
+                    path TEXT PRIMARY KEY REFERENCES assets(path) ON DELETE CASCADE, version INTEGER NOT NULL,
+                    kind TEXT NOT NULL, instrument TEXT, bpm REAL, musical_key TEXT,
+                    kind_source TEXT, instrument_source TEXT, bpm_source TEXT, key_source TEXT)
+                """);
             statement.execute("CREATE INDEX IF NOT EXISTS memberships_path ON memberships(path)");
             statement.execute("CREATE VIRTUAL TABLE IF NOT EXISTS asset_search USING fts5(name,folder,tags,bitwig_tags)");
             statement.execute("""
@@ -331,6 +520,7 @@ public final class SampleIndex {
                     VALUES(new.id,new.name,new.folder,new.tags,new.bitwig_tags);
                 END
                 """);
+            SampleAnalysis.schema(connection);
             return connection;
         } catch (SQLException error) {
             try {

@@ -8,6 +8,8 @@ import io.github.march7.bitwigmcp.common.data.AutomationClipRequest;
 import io.github.march7.bitwigmcp.common.data.MsegCurveRequest;
 import io.github.march7.bitwigmcp.common.data.ProjectObjectChange;
 import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
+import io.github.march7.bitwigmcp.bitwig.BitwigTranscription;
+import io.github.march7.bitwigmcp.common.data.TranscriptionRequest;
 import io.github.march7.bitwigmcp.common.Logger;
 import io.github.march7.bitwigmcp.common.data.ArrangerExpressionRequest;
 import io.github.march7.bitwigmcp.common.data.TrackRoutingChange;
@@ -93,6 +95,10 @@ public class ArrangementController {
 
     public Map<String, Object> manageClip(ArrangerClipChange request) {
         return arrangementReader.manageClip(request);
+    }
+
+    public Map<String, Object> transcribe(TranscriptionRequest request) {
+        return BitwigTranscription.run(arrangementReader, request);
     }
 
     public Map<String, Object> exportAudio(AudioExportRequest request) {

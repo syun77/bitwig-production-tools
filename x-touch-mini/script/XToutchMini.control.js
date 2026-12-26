@@ -5,8 +5,6 @@
 // restore も現在値との差分を inc() で送ります。
 // --------------------------------------------------------------------------
 // ■定数
-// 0dBの近似値.
-const VOLUME_0DB = 0.795; // 0dBは 0.795が近似値らしい...
 // マーカー数は最大64で想定.
 const MARKER_COUNT = 64;
 // Remote Controlのノブの数 (9以上はエラーとなる).
@@ -50,7 +48,7 @@ const BTN_REDO = 41; // Redo.
 const BTN_SOLO = 42; // 現在のトラックをソロ.
 const BTN_MUTE = 43; // 現在のトラックをミュート.
 const BTN_FOLLOWING = 44; // 再生ヘッドに追従.
-const BTN_RESET_0DB = 45; // 0dBにリセット.
+const BTN_REVIEW = 45; // 評価モード / ブラウザ決定.
 
 /// 2段目.
 const BTN_SHIFT = 87; // MCボタンはSHIFTキーに割り当てる.
@@ -347,8 +345,126 @@ function init() {
   //host.showPopupNotification("Init: X-Touch mini");
 }
 
+// Companion owns the surface only after a valid reply. Keep normal LED state
+// current in the observers so it can be restored on any disconnect.
+var reviewLink = null;
+const reviewButtons = [89,90,40,41,42,43,44,45,87,88,91,92,86,93,94,95];
+const reviewUnused = [42,43,44,BTN_LOOPING,BTN_RECORDING];
+
+function normalLED(status, key, value) {
+  if (!reviewLink || !reviewLink.active || (status === XTOUCH_BTN_STATUS && key === BTN_PLAYING)) {
+    midiOut.sendMidi(status, key, value);
+  }
+}
+
+function finishReview(link) {
+  if (reviewLink !== link) return;
+  reviewLink = null;
+  if (link.socket) {
+    try { link.socket.disconnect(); } catch (e) { println(String(e)); }
+  }
+  if (!link.active) {
+    host.showPopupNotification("Companion の起動を確認してください");
+    return;
+  }
+  reviewButtons.forEach(function(note) { normalLED(XTOUCH_BTN_STATUS, note, 0); });
+  knobCurrentValues.forEach(function(v,i) { sendRingValue(i,v); });
+  updateWindowOpenLED();
+  updateSoloLED();
+  updateMuteLED();
+  updateFollowingLED();
+  updateLoopingLED();
+  updatePlayingLED();
+  updateRecordingLED();
+}
+
+function reviewSend(link, text) {
+  var packet = "@" + text + "\n";
+  var bytes = [];
+  for (var i = 0; i < packet.length; ++i) bytes.push(packet.charCodeAt(i));
+  try { link.socket.send(bytes); } catch (e) { finishReview(link); }
+}
+
+function reviewState(link, bytes) {
+  if (link !== reviewLink || bytes.length > 60) return;
+  var text = "";
+  for (var i = 0; i < bytes.length; ++i) text += String.fromCharCode(bytes[i]);
+  if (!/^([0-9]{1,3},){8}[01],[0-3],[01]$/.test(text)) return;
+  var v = text.split(",").map(Number);
+  if (v.some(function(n) { return n > 127; })) return;
+  link.missed = 0;
+  if (!link.active) {
+    isPressedALT = isPressedShift = false;
+    link.active = true;
+  }
+  if (link.last === text) return;
+  link.last = text;
+  for (var k = 0; k < 8; k++) midiOut.sendMidi(XTOUCH_KNOB_STATUS,48+k,getLedValue(v[k]));
+  // Rings 1–8, INSERT busy, decision (hold/adopt/reject), A pinned.
+  reviewButtons.forEach(function(note) {
+    if (note === BTN_PLAYING) return; // Bitwig owns the transport LED.
+    var lit = (note === 89 && v[8]) || (note === 90 && v[9] === 3) ||
+      (note === 40 && v[9] === 1) || (note === 41 && v[9] === 2) ||
+      note === BTN_REVIEW || (note === 88 && v[10]);
+    midiOut.sendMidi(XTOUCH_BTN_STATUS,note,lit ? 127 : 0);
+  });
+}
+
+function startReview() {
+  var link = { active:false, socket:null, missed:0 };
+  reviewLink = link;
+  function pulse() {
+    if (reviewLink !== link) return;
+    if (++link.missed > 5) { finishReview(link); return; }
+    if (link.socket) reviewSend(link,"1");
+    host.scheduleTask(pulse, 400);
+  }
+  try {
+    host.connectToRemoteHost("127.0.0.1",61178,function(socket) {
+      if (!socket) { finishReview(link); return; }
+      if (reviewLink !== link) { socket.disconnect(); return; }
+      link.socket = socket;
+      socket.setDisconnectCallback(function() { finishReview(link); });
+      socket.setReceiveCallback(function(bytes) { reviewState(link,bytes); });
+      reviewSend(link,"1");
+    });
+    host.scheduleTask(pulse,400);
+  } catch (e) { finishReview(link); }
+}
+
+function routeReview(status,key,value) {
+  var down = status === XTOUCH_BTN_STATUS && value > 0;
+  if (down && key === BTN_REVIEW) {
+    if (isPopupBrowserOpen()) popupBrowser.commit();
+    else if (reviewLink) finishReview(reviewLink);
+    else startReview();
+    return true;
+  }
+  var link = reviewLink;
+  if (!link) return false;
+  // Keep Bitwig transport controls available even while connecting.
+  if ((status === XTOUCH_BTN_STATUS || status === 0x80) &&
+      (key === BTN_STOP || key === BTN_PLAYING)) return false;
+  if (!link.active) {
+    // Block accidental edits while connecting, but release held modifiers.
+    if (!down && (status === 128 || status === 144)) justReleasedButton(key,value);
+    return true;
+  }
+  if (status === XTOUCH_KNOB_STATUS && key >= 16 && key <= 23) {
+    var delta = value < 64 ? value : 64-value;
+    if (delta) reviewSend(link,"2," + (key-16) + "," + delta);
+  } else if (down) {
+    // Unassigned buttons must not trigger normal loop, record or track actions.
+    if (reviewUnused.indexOf(key) < 0) reviewSend(link,"3," + key);
+  } else if (status === 128 || status === 144) {
+    link.last = null;
+  }
+  return true;
+}
+
 // MIDI信号の受け取り.
 function onMidi(status, data1, data2) {
+  if (routeReview(status,data1,data2)) return;
   println("MIDI Received - Status: " + status + ", Data1: " + data1 + ", Data2: " + data2);
 
   // ノートオン (ボタン押下/ノブ押し込み). ベロシティ(data2) > 0 を条件とする
@@ -480,17 +596,6 @@ function justPressedButton(data1, data2) {
 	    cursorTrack.selectPrevious();
 	  }
   }
-  else if(data1 == BTN_RESET_0DB) {
-  	if(isPopupBrowserOpen()) {
-			// ポップアップブラウザが開いていたらコンテンツを決定する.
-			popupBrowser.commit();  		
-  	}
-  	else {
-	    // 現在のトラックの音量を0dBにリセットする.
-	    cursorTrack.volume().set(VOLUME_0DB);
-	  	host.showPopupNotification("0dBリセット");		
-  	}
-  }
   else if(data1 == BTN_REWIND) {
     pendingShowMarker = true; // マーカー表示の更新.
     if(isPressedShift) {
@@ -532,12 +637,12 @@ function justPressedButton(data1, data2) {
   else if(data1 == BTN_SHIFT) {
   	// MCボタンをSHIFTキーに割り当てる.
   	isPressedShift = true;
-  	midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_SHIFT, 127); // 点灯.
+    normalLED(XTOUCH_BTN_STATUS, BTN_SHIFT, 127); // 点灯.
   }
   else if(data1 == BTN_ALT) {
   	// ALTキーを押している.
   	isPressedALT = true;
-  	midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_ALT, 127); // 点灯.
+    normalLED(XTOUCH_BTN_STATUS, BTN_ALT, 127); // 点灯.
   }
 }
 
@@ -575,11 +680,11 @@ function justReleasedButton(data1, data2) {
   }
   else if(data1 == BTN_SHIFT) {
   	isPressedShift = false;
-  	midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_SHIFT, 0); // 消灯.
+    normalLED(XTOUCH_BTN_STATUS, BTN_SHIFT, 0); // 消灯.
   }
   else if(data1 == BTN_ALT) {
   	isPressedALT = false;
-  	midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_ALT, 0); // 消灯.
+    normalLED(XTOUCH_BTN_STATUS, BTN_ALT, 0); // 消灯.
   }
 }
 
@@ -748,7 +853,7 @@ function showCurrentMarker() {
 function sendRingValue(paramIndex, v) {
   var ledCC = 48 + paramIndex;
   var ledValue = getLedValue(v);
-  midiOut.sendMidi(XTOUCH_KNOB_STATUS, ledCC, ledValue);
+  normalLED(XTOUCH_KNOB_STATUS, ledCC, ledValue);
   println("[LED Ring][FORCE] CC:" + ledCC + " Value:" + ledValue + " (v=" + v + ")");
 }
 
@@ -766,7 +871,7 @@ function bindRing(paramIndex) {
     
     // LEDリング反映.
     var ledValue = getLedValue(v); // 変換. 
-    midiOut.sendMidi(XTOUCH_KNOB_STATUS, ledCC, ledValue);
+    normalLED(XTOUCH_KNOB_STATUS, ledCC, ledValue);
     println("[LED Ring] CC:" + ledCC + " Value:" + ledValue);
     
     // 文脈切替後、8個全部そろったら初期値保存
@@ -941,26 +1046,26 @@ function midiToGain(v) {
 // LED点灯.
 // MCモードではベロシティ127で点灯、0で消灯します
 function updatePlayingLED() {
-  midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_PLAYING, isPlaying ? 127 : 0);
+  normalLED(XTOUCH_BTN_STATUS, BTN_PLAYING, isPlaying ? 127 : 0);
 }
 function updateRecordingLED() {
-  midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_RECORDING, isRecording ? 127 : 0);
+  normalLED(XTOUCH_BTN_STATUS, BTN_RECORDING, isRecording ? 127 : 0);
 }
 function updateLoopingLED() {
-  midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_LOOPING, isLooping ? 127 : 0);
+  normalLED(XTOUCH_BTN_STATUS, BTN_LOOPING, isLooping ? 127 : 0);
 }
 function updateFollowingLED() {
-  midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_FOLLOWING, isFollowing ? 127 : 0);
+  normalLED(XTOUCH_BTN_STATUS, BTN_FOLLOWING, isFollowing ? 127 : 0);
 }
 function updateWindowOpenLED() {
-  midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_PLUGIN_WINDOW, isWindowOpen ? 127 : 0);
+  normalLED(XTOUCH_BTN_STATUS, BTN_PLUGIN_WINDOW, isWindowOpen ? 127 : 0);
 }
 function updateMuteLED() {
-  midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_MUTE, isMute ? 127 : 0);
+  normalLED(XTOUCH_BTN_STATUS, BTN_MUTE, isMute ? 127 : 0);
 }
 
 function updateSoloLED() {
-  midiOut.sendMidi(XTOUCH_BTN_STATUS, BTN_SOLO, isSolo ? 127 : 0);
+  normalLED(XTOUCH_BTN_STATUS, BTN_SOLO, isSolo ? 127 : 0);
 }
 
 // ポップアップブラウザを開いているかどうか.
@@ -974,7 +1079,7 @@ function isPopupBrowserOpen() {
 }
 
 function exit() {
-  // 終了時の処理
+  if (reviewLink) finishReview(reviewLink);
 }
 
 // --------------------------------------------------------------------------

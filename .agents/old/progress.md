@@ -908,3 +908,276 @@
 ## Avenger 1,669件の試聴と解析
 
 - 完了。/tmp/av-audio.Bin8hD の base.py、render.py、scan.py、variant.py、loop.py で5パック18分類の保存版を発音し PresetPreview.analyze で全件解析。音域変更2件、収録延長18件、反復3件はフェード注記。python3 publish.py install、Register 事前検証と publish、python3 confirm.py、python3 table.py install 成功。ローカル ~/.bitwig-mcp/preset-previews/avenger-253-v1 に WAV 1,669件（3,534,071,036バイト、13,356秒、重複0）、manifest.json、Avenger-analysis.csv を保存。既存登録9,412件、既存5 WAV、元プリセット不変。preset_search の Avenger 保存版は試聴あり1,674、なし0。SQ DidgerBambule も検索成功。リポジトリは進捗と .agents/bitwig-mcp.md のみ。残作業なし。
+
+## Sylenth1 FXB 3,610件の保存版・試聴・解析（完了）
+
+- /tmp/syl.DrLG4R で test.py、audio、work.py、measure.py により両形式計5件の変換・復元・試聴を検証。batch.py と install.py で17バンク全件のスロット・名前・パラメーター一致を確認し Sylenth1/FXB に追加。New 1 で2件の replace_preset と device_preset_save、bw.py 照合に成功。検証デバイス削除後、FXP Check のエンジンを復帰。
+- preset_index refresh は追加3,610、エラー・削除なし。retry.py と追加収録を経て publish.py install、Register、table.py install、confirm.py 成功。sylenth1-fxb-v1 に WAV 3,610件（7,069,968,440バイト、重複なし）、manifest.json、Sylenth1-analysis.csv。弱打・試聴時の音量変更・余韻下限の例外を .agents/bitwig-mcp.md に記録。既存保存版567件と既存索引・試聴登録の不変を照合。preset_search の保存版は試聴あり4,177、なし0、bank=FXB で3,610、明るいリード807候補。変更は進捗と知見のみ。残作業なし。
+
+## Sounds サンプル検索の仕様案（完了）
+
+
+- 目的・完了条件：ライブラリの構成と既存 MCP の機能を照合し、検索仕様と受入条件を文書化する。実装は対象外。
+- 調査：os.walk と SQLite 読み取り専用照合で6,024件のパス差分なし。sample_index_search で145 BPMのハイハットループ上位2件を確認。既存検索の拡張を選択。
+- bitwig-mcp/tools/SAMPLE_SEARCH.md に仕様と受入条件、.agents/bitwig-mcp.md に登録ルートの制限を記録。python3 で JSON 例を検証、git diff --check 成功。保護ディレクトリへの記録は権限変更で再試行。実装に進む場合は合成素材の分類テストから開始。
+
+## サンプル検索 Phase 1 実装・導入完了
+
+- 目的・完了条件：SAMPLE_SEARCH.md の検索条件、既存索引の補完、互換性を実装し、合成データ、既存索引のコピーと拡張ビルドで検証する。
+- 着手：既存差分と検索処理を確認。分類・条件・MCP 入力を追加予定。
+- SampleMetadata、SampleFilters、SampleIndex、SampleIndexTool に属性補完、構造化条件と順位付けを追加。JDK 21 とローカル設定でテスト開始。
+- 既存テスト・ビルド成功。実索引コピーの初回補完で通常5,580件、WaveTable 444件、145 BPM ハイハットループ63件。合成素材の検索・移行・MCP テストを追加し再実行。
+- 追加テストのロガーモックが null を返したため既存テストと同じ実ロガーに変更。実データで見つけた FM と Producer Loops の誤判定を修正し回帰テストを追加。
+- JDK 21 で ./gradlew --settings-file local.settings.gradle.kts --offline test bwextension 成功（68件）。索引コピー再検証で145 BPM 63件、150 BPM G#m 35件。導入済み拡張のクラス差分は検索関連のみ。バックアップして差し替え予定。
+- SampleIndexTest、README、tools/SAMPLE_SEARCH.md とツール知見も更新。バックアップ後に設置、cmp、JSON 例、git diff --check 成功。再起動後の確認は PROGRESS.md に記録。
+
+## サンプル検索 Phase 1 の反映確認（完了）
+
+- 再起動後の実機検証。初回接続拒否と終了ログを確認し、Bitwig Studio を起動。cmp で導入版一致、python3 tools/bitwig-mcp.py list --schema で新引数、call sample_index_search とチャット MCP で動作を確認。
+- Sounds 通常5,580件、WaveTable 444件、145 BPM ハイハットループ63件（±5で69件）、150 BPM G#m と Abm 各35件で上位3件一致。日本語順位、0.5秒以下のループ除外キック366件、0件の提案、上位パスと sources 照合も成功。PROGRESS.md から移動。残作業・障害なし。
+
+## サンプル検索 Phase 2 実装・導入完了
+
+- 目的・完了条件：音響特徴と日本語タグ、類似検索、波形由来のテンポ・調性推定を追加。合成素材とローカル素材で検証し、既存検索の互換性と拡張ビルドを確認する。
+- 着手：Phase 1 の実機検証記録、既存差分、SampleAudio を確認。解析環境を調査中。
+- SampleSpectrum、SampleAudio、PresetWavMeasurements、SampleAnalysis、SampleIndex、AnalyzeSamples.java で12秒上限の波形解析と差分処理を実装。既存索引のコピーを検証予定。
+- 検証用コピーで先頭無音と Ogg 内包 WAV を発見。無音区間スキップ、Ogg 識別、4拍単位との整合を追加。MCP のタグ・類似・推定検索と解析バッチを実装し再検証。
+- SampleAnalysisTest に合成音による類似順位、タグ、差分、調性・テンポ、遅延音と MCP 応答のテストを追加。
+- 検証用コピーで6,023件解析成功、0.125msの1件を除外。低音とパンチのあるキック153件、類似順位・本人除外・既存検索63件と推定込み64件を確認。利用不可素材の再試行を追加し全テスト再実行。
+- 全72テストと bwextension、git diff --check 成功。拡張と実索引をバックアップして、検証済みの差分解析を実索引で実行予定。
+- SampleFilters、SampleTone、McpServerManager、SampleIndexTool、README、tools/SAMPLE_SEARCH.md、ツール知見も更新。JDK 21 で ./gradlew --settings-file local.settings.gradle.kts --offline test bwextension、JSON 例、git diff --check 成功。
+- 拡張と索引のバックアップは before-sample-phase2-20261226-153110.backup と before-phase2-20261226-153110.backup。cmp 成功。java -Xmx512m -cp build/extensions/BitwigMCP.bwextension tools/AnalyzeSamples.java で Sounds を処理。設置版を CLI で実索引に対して検証し、コピーと件数一致、再解析0件、SQLite quick_check と foreign_key_check 成功。再起動後の確認は PROGRESS.md に記録。
+
+## サンプル検索 Phase 2 の反映確認（完了）
+
+- 再起動後に cmp と python3 tools/bitwig-mcp.py list --schema で設置版・稼働版を確認。call sample_index_analyze の limit=0 で ok 6,023、silent_or_short 1、remaining 0。limit=1 の再実行も processed 0。
+- call sample_index_search の日本語タグ2条件でキック153件、上位16件の低域比とクレストファクターを照合。類似キック665件の上位16件で基準パス除外・降順・ファイル実在を確認。推定の有効化で145 BPM ハイハットループ63→64件、Cmaj 2→10件。チャット経由の日本語検索も成功。推定の正確さは未評価。
+- PROGRESS.md から完了記録に移動。git diff --check 成功。残作業・障害なし。
+
+## サンプル検索 Phase 3 実装・導入完了
+
+- 目的・完了条件：検索結果または指定順のサンプルを音量を揃えて連続試聴できるようにし、区間・音量・素材保護を合成データと実索引で検証する。
+- 着手：既存差分と Phase 2 完了記録を照合し、プリセット試聴処理を調査中。
+- SampleBatchAudio、SampleAuditionBatch、SampleIndex、SampleAnalysis、PresetBatchAudio、SampleIndexTool、McpServerManager で検索・順序指定、短音の測定補完、比較 WAV・区間 JSON 出力を実装。ビルド検証開始。
+- 既存テスト成功。SampleAuditionBatchTest でピーク制限、短音、A/B/A、遅延、異常系、MCP 経由の検索を追加し再実行。
+- JDK 21 の ./gradlew --settings-file local.settings.gradle.kts --offline test bwextension は75件成功。索引コピーから WAV、Ogg、MP3、冒頭約12秒無音の素材を連結し FFmpeg ebur128 で各区間 −20.4 LUFS、最大 −1.0 dBFS、無音間隔を確認。設置と実索引での比較用キック出力予定。
+- README.md、tools/SAMPLE_SEARCH.md、ツール知見に手順を追加。JSON 例・git diff --check 成功。旧版を before-sample-phase3-20261226-155026.backup に保存し、設置後 cmp 成功。設置版を JDK 21 から呼び、実索引のキック5件で各 −20.0 LUFS、500 msの無音、3.292秒を確認。稼働版は旧ツール一覧のため再起動後の確認を PROGRESS.md に残す。
+
+## サンプル検索 Phase 3 の反映確認（完了）
+
+- 再起動報告後の実機確認。cmp 一致。初回は接続拒否と終了ログを確認し Bitwig Studio を起動。python3 tools/bitwig-mcp.py list --schema、call sample_index_search、call sample_audition_batch に成功。
+- README のキック5件は検索順と一致。FFmpeg ebur128 の区間再測定は全件 −20.0 LUFS、間隔500 ms。先頭2件の A/B/A は全区間 −22.0 LUFS、間隔250 ms、A の PCM が完全一致。両方の JSON と応答、WAV 形式、無音、ピーク、元ファイルのサイズと更新日時を照合。PROGRESS.md から移動。git diff --check 成功。残作業なし。
+
+## サンプル検索 Phase 4 実装・設置完了
+
+- 目的・完了条件：索引パスまたは試聴番号から元の素材を特定し、Sampler と Drum Machine に読み込み、誤操作防止・入力検証・拡張ビルドを確認する。
+- 着手：Phase 3 完了記録と作業差分を確認。既存の素材操作を調査。
+- SampleIndex、SampleAuditionBatch、SampleLoadTool、McpServerManager に元素材解決・試聴時の変更検知・引数検証を追加。BitwigDrumPadSample、BitwigApiFacade、BitwigDrumPads、DrumMachineRequest に名前照合・上書き防止・事前確認を追加。ビルド開始。
+- 既存75テストと拡張ビルド成功。SampleLoadToolTest、SampleDestinationTest、SampleAuditionBatchTest に経路、誤入力、試聴後変更、プロジェクト・トラック不一致、パッド上書き拒否を追加。
+- 追加テストで macOS の一時ディレクトリの別名を含む manifest_path を拒否する問題を検出。出力ルートを実パスに解決し、その下のリンク・階層逸脱は拒否するよう修正。再検証。
+- JDK 21 の ./gradlew --settings-file local.settings.gradle.kts --offline test bwextension は全80件成功。前回実機生成した試聴2組8区間で番号と元パスの一致を確認。旧版を保管して設置予定。
+- bitwig-mcp/README.md と tools/SAMPLE_SEARCH.md、ツール知見を更新。JSON 例と git diff --check 成功。設置前のバックアップは before-sample-phase4-20261226-160014.backup。cmp でビルド版との一致を確認。稼働版の list にはまだ sample_load がない。実機確認は PROGRESS.md に残す。
+
+## サンプル検索 Phase 4 実機確認（完了）
+
+- 再起動後に cmp と付属 CLI の list --schema で sample_load の反映を確認。project_manage new/save_as で一時フォルダに検証プロジェクトを用意。project_snapshot、list_tracks、device_chain_list で対象を確認。utility_device と drum_machine でテスト用デバイスを用意。
+- sample_load の dry_run 後、試聴1番と絶対パスからメインの Sampler と空パッド36へ同じ素材をロード。占有済みの3経路、プロジェクト名とトラック名の不一致は拒否。replace=true で試聴2番へ差し替え。device_manage resource_status と drum_pad_sample で参照を再確認。設定8項目は一致、再生とループの終端は新しい素材の長さに追従。
+- 検証プロジェクトのみ保存し、元のプロジェクトとエンジンを再度アクティブにした。起動ログに CoreMIDI -304 があり外部機器は未検証。PROGRESS.md から完了記録を移動、ツール知見を更新。git diff --check 成功。Phase 4 の残作業なし。
+
+### 検索結果の評価方法の検討
+
+- 完了。試聴から評価までの手数と実装負担を比較。git status --short、git diff --stat、rg で README、両 AuditionBatch、X-TOUCH MINI の通知処理を照合。両方の区間情報を再利用し、評価入力と曲中試聴を分ける案を提示。
+- 変更は PROGRESS.md から .agents/old/progress.md への記録移動のみ。設計相談のため実装・実機検証なし。残作業・障害なし。実装時は試聴区間と評価対象の照合から開始。
+
+### 評価モードの操作設計
+
+- 完了。git status --short と rg で X-TOUCH MINI の README、スクリプトを照合し、ALT + 4 押し込みの予約枠とブラウザ優先を確認。パネル応答後の切り替えと終了時の復帰を提案。変更は PROGRESS.md から本ファイルへの記録移動のみ。相談の残作業・障害なし。実装時は双方向通信と復帰を実機で検証する。
+
+### X-TOUCH MINI Companion 初版
+
+- 完了条件の SwiftPM 常駐パネル、両試聴 manifest 対応、上段8切替と LED 返信を実装。変更は X-TOUCH MINI Companion/、x-touch-mini/script/XToutchMini.control.js、両 README とルート README。既存の導入版に固有の変更があるため実ファイルは変更せず dist に統合コピーを作成。
+- 最終整理でボタンと点灯条件を集約し xcrun swift-format で整形。./swift-local test 2件、./build.sh、codesign --verify --strict、node --check、node Tests/controller.cjs（標準・統合版）、python3 Tests/loopback.py、git diff --check 成功。Core Audio と dSYM はサンドボックス外で検証。実機テストは PROGRESS.md 参照。コミットなし。
+
+### X-TOUCH MINI Companion の導入確認
+
+- 完了。現行版の退避、ノート編集を維持した統合、アプリ待受を確認。バックアップと HEAD と作業ツリー版の git merge-file -p は競合なし。cmp で再現結果・dist・導入済みファイルが一致したため再上書きなし。最終点検で重複なし、node --check と node Tests/controller.cjs を再実行して成功。lsof で 127.0.0.1:61178 の Companion 待受を確認。実機確認は PROGRESS.md に継続。
+
+### Super Saw の試行
+
+- 完了。project_snapshot と get_device_details で対象を照合し、device_preset_save で元の音源をローカル退避後に replace_preset。音源とトラック名の自動更新、arrangement_get_note_clips でクリップ参照・32音・8拍の維持、140 BPM、Companion の比較3件の manifest 設定を確認。プロジェクト保存なし。残作業・障害なし。
+
+### Companion 評価の反映と採用音色の切替
+
+- 完了。試聴 ID と評価を照合し、preset_rate の共通評価3件を history で再確認。適合度は理由欄に保存。device_manage 後に get_device_details、arrangement_get_note_clips、project_snapshot で採用音源、同一クリップ、テンポを確認。プロジェクト保存なし。変更はローカル評価DBと開いた音源。残作業・障害なし。
+
+### Synth の区間バウンスと MIDI 配置の検証
+
+- 完了。arrangement_export_audio の stems で一時 WAV 作成。NeuralNote CLI synth_lead と MIDI 終端検査、device_chain_list で配置先照合、arrangement_import_midi_notes と arrangement_get_note_clips で指定8小節・全291音の一致を確認。project_snapshot でテンポ不変。変更は一時素材と未保存の新規クリップのみ。ユーザー指定で保存なし。残作業・障害なし。
+
+### バウンス・採譜・配置 MCP の実装と導入
+
+- arrangement_transcribe_to_midi を追加。bitwig-mcp の TranscriptionRequest、TranscriptionTool、BitwigTranscription、登録・コントローラ・既存の書き出し/配置/テンポ取得、Java 試験、tools/bitwig-mcp.py、README を更新。付属 CLI のタイムアウト分岐3通りを確認。
+- JDK 21 で ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension が成功（全87件）。一時 WAV をビルドした Java の処理から実 NeuralNote CLI に渡し291音と終端を再現。旧拡張を退避し、配布先と cmp 一致、CLI リンクの instruments も成功。プロジェクトは変更せず。再起動後の実機検証は PROGRESS.md に継続。
+
+### Hook の音色選定
+
+- 完了。device_preset_save で退避、試聴音響値と同じ MIDI による3候補の差分書き出しを比較。device_manage で選定音源を配置。device_chain_list、get_track_details、arrangement_get_note_clips で音色、ミュート復帰、ソロとノート維持を確認。曲は未保存。残作業なし。
+
+### コード向け Super Saw の比較
+
+- 完了。ローカル試聴音の帯域、広がり、余韻と preset_search のタグで8候補を選定。preset_audition_batch で音量を揃え、defaults read と manifest の一致で Companion の読み込みを確認。プロジェクト・評価履歴の変更なし。残作業なし。
+
+### 評価パネルのドラッグ移動
+
+- 完了。Companion の App.swift、Panel.swift、PanelTests.swift、README を更新。./swift-local test 全3件成功、./build.sh と署名検証成功。再起動後に8候補の復元と待受、三本線のドラッグで保存座標が左30・下15ポイント動くことを確認。残作業なし。
+
+### Companion から Bitwig への反映
+
+- 実装・更新完了。App.swift、Panel.swift、Review.swift、BitwigLoad.swift、README、試験2ファイルを変更。./swift-local test 全4件成功、release の署名と再起動後の評価ファイル一致を確認。実パネルで選択トラックと置換内容を表示し、試聴に戻る動作まで確認。プロジェクト変更を伴う確定は未実行。
+
+## Companion 評価の自動同期（完了）
+
+- 目的・完了条件：明示されたプリセット評価をローカルMCPに自動反映し、重複・取消・未接続時の再試行を検証。
+- 11件中共通評価3件。ユーザー指定で残り8件も取り込む。61169 は接続拒否。既存分はビルド済みMCPの PresetRatings.save で処理し、以後は preset_rate に送る。Bitwig は起動・再起動しない。
+- ビルド済み JAR と JDK 21 で .build/once.py を実行。8件を一括登録し共通評価全11件を照合、既存3件不変。
+- App.swift / Panel.swift / RatingSync.swift と RatingSyncTests.swift を追加・更新。初回ビルドの MainActor と Combine のエラーを修正。./swift-local test 6件成功。
+- .build/http.py の隔離試験で仮ホームの音源参照が解決できず、テスト用の索引コピーと実際のライブラリパスを分離。ローカル別ポートのMCP SDK + PresetRateTool.run へSwiftから同一評価2回と取消を送信し、テストDBは adopted と clear 各1件。
+- Companion README.md に操作方法を追記。./swift-local build -c release、codesign --verify --strict 成功。旧版を .build/pre-sync-64277.app に退避して dist の新版だけを再起動。61178 LISTEN、ratings.json 変更なし、sync-state.json と全11件一致。Bitwig本体のMCPは停止中で実セッションへの新規送信は未実施。残作業・障害なし。次の評価時は上部の同期表示と preset_rate の history で確認できる。
+
+## KORG M1 検索可否（完了）
+
+- 稼働版 preset_search は KORG M1 を拒否。python3 とメモリ内 SQLite で全区間の名前・位置を照合。Program 3650行（異なる名前1564）、Combi 2500行（同1529）。piano 部分一致153行と98行。障害なし。PROGRESS.md から本履歴へ移動し .agents/bitwig-mcp.md に手順を記録。導入時は画面でカード・番号・重複・分類を照合し NativeIndex に追加。試聴と読み込みは未検証。
+
+## 採譜 MCP の実機検証と Companion の照合（完了）
+
+- 以前保留した一括採譜の実機検証をユーザー依頼で実施。bitwig-mcp/tools/bitwig-mcp.py list と project_snapshot で確認し、別の新規タブで合成音を使用。140 BPM 4/4 で Audio 2 の5〜6小節を arrangement_transcribe_to_midi で Inst 1 に配置。verified=true、24 bit 44.1 kHz 151200フレーム、左チャンネルと入力の相関1。NeuralNote CLI は Metal で実行。
+- arrangement_get_note_clips detail=notes の16〜24拍のクリップで、MIDIファイルと4音すべての音高・開始・長さ・ベロシティが一致。最後の音は採譜時点で22/960拍。重複実行は INVALID_PARAMETER、再取得で既存ノート不変、音声クリップ1件のまま。テスト終了後はユーザー指定により New 2 のまま。制作曲への編集・保存なし。
+- Companion の Swift 同期判定に実機の preset_rate history のみを許可して全11件一致。実DBにテスト評価は追加せず、書き込みは先の隔離試験で確認。変更は進捗と .agents/bitwig-mcp.md、.agents/macos.md。実機採譜の残作業なし。
+
+## KORG M1 音色名検索の実装と導入
+
+- M1Catalog、NativeIndex、PresetIndex、PresetSearch、PresetLibraryTool、preset-language.json、NativeIndexTest と bitwig-mcp/README.md を更新。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension で88件成功。git diff --check 成功。
+- 拡張と索引を .before-m1-20261226-174216.backup に退避し、実ファイルから生成した M1 の2ルート6150行だけを既存DBに追加。quick_check ok、cmp 一致。導入版の独立 Java で実索引の音色名・種別を照合。起動中の旧版は INVALID_PARAMETER のため再起動後の実機確認を PROGRESS.md に残す。
+
+## KORG M1 再起動後の実機確認（完了）
+
+- python3 tools/bitwig-mcp.py list --schema で m1 を確認。稼働版 preset_search の KORG M1 は6150件、Program 3650件、Combination 2500件。M1HousePiano は Program、FilmScore は Combination 各1件、piano 部分一致251件。PROGRESS.md から移動。索引の再更新不要。残作業・障害なし。
+
+## M1 自動読み込み・試聴検証（完了）
+
+- /tmp/korg-test.VT3eFB の probe.mm、play.mm を clang++ -std=c++17 -framework Cocoa でビルド。独立 VST2 ホストで初期1件と自動切替3件の名前、SQLite 索引、非無音を確認。Python wave で KORG-M1-preview.wav を作成し ffmpeg デコード成功（16.25秒）。PROGRESS.md から移動、知見は .agents/bitwig-mcp.md。プロジェクト・索引変更なし。検証の残作業なし。全件対応時はライセンス状態、カードと同名枠の識別、Bitwig 連携の検証が必要。
+
+## KORG M1 全カード試聴・音響解析（完了）
+
+- 通常の macOS アプリ形式で両モードの発音継続を確認。実機の有効枠は Program 1750、Combination 1713。全6150行との対応は KORG-M1-coverage.csv に記録。選択枠を確認できない2687行は別の音色を割り当てず、既存索引のまま保持。
+- 一時作業 /tmp/korg-test.VT3eFB/full の bash render.sh、follow.py と Analyze.java、Wait...... の長音再測定、python3 qa.py、python3 publish.py install、javarun Register publish.tsv publish、python3 verify.py、node check.js が成功。44.1 kHz 24 bit ステレオ全3463件、合計4593600308バイト、無音・SHA256重複・余韻上限到達なし。退避 before.db と照合して既存試聴14691件不変。Bitwig プロジェクトは未変更。
+- ~/.bitwig-mcp/preset-previews/korg-m1-241-v1/ に WAV、index.html、解析CSV、対応表、manifest.json。実機 preset_search で has_preview=true が3463件、slow_attack と wide が395件、preset_preview get で M1HousePiano 成功。bitwig-mcp/README.md、知見、進捗を更新。全選択枠について残作業なし。
+
+## M1 検索結果からの読み込み（実装・導入完了）
+
+- M1Loads、PresetIndex、PresetSearch、BitwigPresetAudition、PresetLibraryTool、PresetLoadTool、McpServerManager、テスト2件と bitwig-mcp/README.md を更新。preset_load はプロジェクトと選択位置を確認し、既存音源は replace=true に限定。試聴一覧からは確認画面を経由する。
+- /tmp/korg-test.VT3eFB/load で render.sh、pack.py、check.py。エディターなしの一時ホストで初回復元時に異常終了、表示初期化後は3463件の復元名・番号一致。テストの空トラック Inst 2 に M1 を挿入、device_manage と device_preset_save で M1HousePiano と Pankala の音色領域が一致。検証用デバイス削除後に元の空チェーンと名前を確認。既存の M1 は変更なし。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension は90件合格。deploy.py でローカル保存版と対応表を配置。VerifyLoads は実索引の6150件のうち3463件で読み込み用パスと試聴IDの一致、node check.js で全リンクを検証。拡張と一覧を .before-m1-load-20261226-184408.backup に退避して導入、cmp と git diff --check 成功。起動中の旧拡張には preset_load 未反映。再起動後の確認は PROGRESS.md。
+
+## M1 読み込みの再起動後確認（完了）
+
+- 付属 CLI の list と /tmp/m1-live.k3Q2Yq の live.py、testload.py で検証。preset_search の loadable、preset_load の dry_run、試聴一覧の GET で挿入確認画面を確認。テストの Inst 1 で検索 ID から M1HousePiano を挿入、Pankala に置換。device_chain_list と device_preset_save でモード・音色領域（1869 / 15158 バイト）が元と一致。検証用デバイス削除後の空チェーン、選択・トランスポート一致。PROGRESS.md から移動、知見更新。残作業・障害なし。
+
+## ギター間奏の採譜（完了）
+
+- project_snapshot、arrangement_get_cue_markers、音声と配置先を確認。arrangement_transcribe_to_midi で Inst 6 の10〜17小節に新規配置。arrangement_get_note_clips の詳細で32拍・143音、Python 標準ライブラリで出力 MIDI と音程・開始・長さ・ベロシティが全件一致（960 PPQ）。プロジェクト未保存。進捗を移動。残作業・障害なし。
+
+## 間奏の音色選定（完了）
+
+- preset_search の4候補を試聴。preset_load の dry_run 後に Inst 6 に ZENOLOGY の 0197_Overdrive Gtr 1 を挿入。device_chain_list で先頭の音色、arrangement_get_note_clips で間奏32拍・143音の維持を確認。元のソロ設定は維持。未保存。残作業・障害なし。
+
+## 間奏の音色評価パネル（完了）
+
+- preset_search と preset_audition_batch で現音色を先頭に3音源8件を −22 LUFS で生成。open -a で Companion に manifest.json を渡し、SOUND REVIEW の候補8件と星ボタンを確認。評価・音色変更操作なし。残作業・障害なし。
+
+## Companion の候補別 INSERT（完了）
+
+- 各音色行から選択トラックへ挿入・置換し、失敗理由を表示する。既存の評価を維持し、テスト、ビルド、表示確認を行う。次は既存経路の確認。
+- preset_load の dry_run で置換対象と対象不一致時の error.message を確認。各行は直接読み込み、既存の確認付き経路を維持。読み込み要求後はチェーンを照合する。
+- Panel.swift、PresetInsert.swift、MCPSession.swift、RatingSync.swift を変更。./swift-local test はビルド後、制限環境の PanelTests で signal 6。通常環境で再検証する。
+- 通常環境 ./swift-local test 9件合格。/tmp/XTCheckInsert で実機の8件とも dry_run 成功（書き込みなし）。README.md と PresetInsertTests.swift を追加更新。最終見直しで通信共通化と確認不能時の再試行案内を確認、再検証して配布版を更新する。
+- 最終 ./swift-local test 9件合格、./swift-local build -c release と codesign --verify --strict 成功。旧版は dist/Update/insert.RftBxs/previous.backup。再起動後に8行の INSERT と既存の星評価を確認。実曲への置換は未実施、挿入・置換・拒否・結果不一致は模擬テスト。残作業・障害なし。
+
+## 評価モードの上段1に INSERT（完了）
+
+- 星はノブ3限定、上段1を現在候補の INSERT、2〜5を未割当とし、LED・表示・テストと更新版を確認する。
+- 導入版と標準 JS の差分を照合。両方が note 89 を転送し返信9項目目の1で上段1を点灯するため、導入版は維持し Companion 側で操作と LED を変更。
+- Review、Panel、Bridge、ReviewTests、controller.cjs と両 README 更新。./swift-local test 10件と標準・導入版の node Tests/controller.cjs 通過。最終見直しで INSERT のノート番号とプリセット判定を集約、再テストと配布版更新へ。
+- 最終 node --check、両版 controller.cjs、Swift 10件、release ビルドと署名検証成功。旧版 dist/Update/knob.3rWaqu/previous.backup。再起動後、上段 INSERT と星ボタンの削除、8候補の評価保持を画面確認。実機は既存の確認項目を参照。
+
+## ギター風スーパーソーの選定（完了）
+
+- Inst 6 向けに評価を照合し、候補を選び評価パネルの表示を確認する。音源は維持。
+- preset_rate 履歴と preset_search から23件試聴、8件を preset_audition_batch で生成。選択トラックを確認、次は dry_run と表示確認。
+- Companion の .build/CheckSaw で全件 dry_run 成功。open -a 後に SOUND REVIEW で8件の順番を照合。音源変更なし。残作業・障害なし。
+
+## 評価モードの並びとトランスポート（完了）
+
+- ノブ1〜5と上段1〜4を指定順に変更。評価の反復・再生・停止を外し、再生・停止で Bitwig を操作できることを模擬確認し導入する。
+- cmp で導入版は dist/XToutchMini.control.js と一致。標準版と評価部分は一致、個別のノート編集機能を保持する。下段6・7は通常の Bitwig 経路、反復・旧採否は無効化する。
+- Review、Panel、Bridge、ReviewTests、controller.cjs、loopback.py と標準・配布 JS 変更。node Tests/controller.cjs 両版で停止・再生・採否 LED と旧割り当て無効を確認。導入差分は評価関連の5箇所のみ。
+- Swift 10件合格。両 README を更新し未使用ボタン定義を集約、旧応答を受理しないテスト追加。node --check と controller.cjs 両版で再確認。次は配布版更新と画面確認。
+- Swift 最終10件合格、release と署名検証成功。旧版2点を dist/Update/layout.PfPl0X に退避し導入、cmp と導入版 controller.cjs 成功。python3 Tests/loopback.py 成功、再表示後にノブ順と採否配置・音量60%を確認。実機操作は PROGRESS.md に継続。
+
+## 好みノブの星表示（完了）
+
+- 評価値を星の個数で表示し、未評価と1〜5個の表示を検証して反映する。
+- Review.swift と Panel.swift の星記号生成を Rating.starSymbols に集約。ReviewTests.swift に未評価・全5段階の表示確認を追加。次はテストとリリースビルド。
+- 最終見直しで一覧・ノブの共通表示を確認。./swift-local test 10件合格、release ビルドと署名検証成功。AppKit の11pt mediumで星5個は約57pt、欄83ptに収まる。旧版 dist/Update/stars.o7WiCA に退避後、更新版で一覧とノブの★★一致を確認。残作業・障害なし。
+
+## 評価パネルのドラッグ領域・位置復元・単独操作表示（完了）
+
+- 上部のボタン以外の余白・ラベルから移動でき、ボタンと候補操作は維持する。ヒットテストと導入確認を行う。
+- 追加要件：移動位置を記憶し、再表示と再起動後に復元する。既存の ReviewPanel 保存名を引き継ぐ。
+- 上部全幅を背景から判定する Panel.swift と PanelTests.swift で、端・余白・3ボタンの判定合格。App.swift の再表示時に既存保存名から位置を復元し、別名を使い再起動相当のテストを追加。
+- 追加要件：単独操作時はヘッダー全体をグレー、接続時は緑。位置の復元テスト合格後、画面選択を AppKit の panel.screen に集約。README 更新、再検証する。
+- 追加要件：単独操作時のノブもグレー。タイトルとリング・ハイライトの色を controllerAccent に集約。
+- 実画面で単独時のグレーと上端からの移動を確認。同解像度2画面で保存値と復元先のずれを確認したため ReviewPanelOrigin にグローバル座標を保存するよう変更し全画面での復元テストを追加。
+- 最終 ./swift-local test 10件合格、release と署名検証成功。旧版 dist/Update/header.rwXhrL に退避。上部余白から移動して再起動し、実ウィンドウと保存値の一致、単独時のグレー表示を確認。実機の接続確認は既存項目を参照。
+
+## コード演奏可否の判定方法の調査（完了）
+
+- 目的は実際の音源設定と間奏の必要発音数を比較すること。device_chain_list、plugin_parameters と arrangement_get_note_clips を読み取り、同時発音設定3に対して4〜5音の重複を確認。知見を .agents/bitwig-mcp.md に記録。設定変更なし。音声検証・自動分類は提案のみ。
+
+## 8音源のコード適性判定（完了）
+
+- 公開パラメーターから発音数・モノ・ポルタメントを判定し、根拠がない場合は不明とし評価パネルに表示する。実音源の情報と既存処理を照合する。
+- /tmp/xtvoices で独立ホストを作成しVST3 7種、CLAP 2種の公開名、状態読み込みを確認。Serum 2 と Spire は Comp と Cont、Xpand!2 は Cont を復元。M1 は現行 VST3 に発音方式・ポルタメントが見当たらない。未確認を明示し、Avenger は PITCH ごと、Xpand!2 はパートごとに扱う。
+- Tools/VoiceProbe.mm とビルド補助を作成。/tmp/xtvoices/check.py で8音源9形式すべて保存版の状態復元成功。M1 は該当項目なし。ZENOLOGY の現行保存版4219件で確認した共通値が0のため断定しない。Voicing.swift と VoiceProbe.swift で判定と読み取りを分離。
+- KORG M1 2.4.1 の Program と Combination は圧縮された保存版の ASSIGN を抽出。全1750 Program と1713 Combination でモード位置を照合。Serum 2 は明記された PolyCount に対応。ZENOLOGY 2.0.9 の ZEN-Core 領域を調べ、/tmp/xtvoices/ztest.py と z2.py の合成2音で ID 40040 の切替による同時発音、40052・40068 による音程遷移を確認。Tools/StoredVoices.h に対応を追加。
+- /tmp/xtvoices/verify.py で実音源12件を独立検証。Mono Synth と Piano Pad、ZENOLOGY の Mono／Poly、Sylenth1 の保存版と live 設定差を確認。候補に保存版の判定を表示、現在値では Bitwig MCP の読み取りのみを使う。既定の必要音数は今回の間奏に合わせ5音、可変。
+- VoicingTests.swift 6件を含む16件合格。Swift の実機読み取りで Inst 6 は Poly 3、Porta Time 0。README と build.sh を更新。最終見直しで判定後のデバイス再確認とステージング先指定を追加し再検証。
+- App.swift、Review.swift、Panel.swift に統合し ./swift-local test 16件成功、./build.sh と codesign --verify --deep --strict 成功。更新版の評価パネルで初回の1件タイムアウト後に発音判定を再実行し8件表示、現在値で Poly 3 と5音不足表示を確認。Bitwig への変更なし。残作業・ブロッカーなし。再検証時は README の SDK 設定でビルドし発音判定と現在値を照合する。
+
+## INSERT のコード自動対応と見送り表示（完了）
+
+- 初期 ON の切替を追加し、和音のある対象だけに公開設定の変更と再確認を行う。単音、OFF、取得不能、対象変更と成功の検証まで行う。
+- 見送り行のグレー表示も実装する。実機で選択トラックの notes と plugin_parameters の display_values の応答形式を読み取り確認。
+- Review、Panel、PresetInsert、VoiceProbe、Voicing、MCPSession、ChordControl、ChordTarget を更新。取得できた表示値だけを使用し、各書込前に再照合。見送りは再操作可能なグレー表示。
+- Inst 6 の読み取り専用検証 .build/ChordCheck で5音とSerum 2の変更候補2件を確認。./swift-local test 22件成功。最終整理で取得関数、時間の判定、結果表示を分離し重複を削除。README に対象範囲と注意点を追記。再テストと署名検証を実施する。
+- ChordTests、PresetInsertTests、ReviewTests を更新。整理後 ./swift-local test 22件成功、./build.sh と codesign --verify --strict --deep 成功。旧版を退避して更新版を起動。実画面で初期 ON → OFF → ON と見送りのグレー表示、保留の通常表示を確認。作業中のプロジェクトの変更を避けるため書き込みは模擬MCPで検証。残実装・ブロッカーなし。実機で書き込みを再確認する場合は検証用プロジェクトで和音と単音を用意し INSERT 後に現在値を確認する。
+
+## INSERT 中のパネル全体のグレー表示（完了）
+
+- 反映中の全体表示と操作抑止、成功・失敗時の復帰を検証し、更新版を起動する。
+- Panel.swift で全体を無彩色・減光し進捗を表示。Review.swift と App.swift で評価操作と一覧差し替えを抑止。README と ReviewTests を更新した。
+- 初回23件合格。模擬パネルをオフスクリーン描画すると色が残ったため、最終整理で個別の無効化を親に集約し、アクセント・星・判定の色も直接グレー指定。描画とテストを再実行。
+- 再描画で全体がグレー、中央の進行表示が白になることを確認。./swift-local test 23件成功、./build.sh と codesign --verify --strict --deep 成功。旧版を退避し更新版を起動。Bitwigの制作プロジェクトは操作せず模擬INSERTで検証。残作業とブロッカーなし。再確認は ReviewTests と一時的な sendPreset の遅延で行う。
+
+## SQLite 発音判定の保存と全件解析（完了）
+
+- 保存版のモード・上限・グライド・版と更新情報を検索と評価で共有し、既存分を一括解析。再開と差分、未知の扱いを検証する。
+- VoiceProbe に連続処理、VoiceCache と VoiceIndex と index-voices.py に版・サイズ・ナノ秒更新時刻付き保存と再開を実装。保存版18,154件の一括解析を開始。
+- 評価パネルでID・試聴版・ファイル更新情報を照合してキャッシュ優先。PresetIndex、PresetVoicing、PresetSearch、PresetLibraryTool に voice_mode、min_voices、glide を追加し、ページ分割前にフィルター。
+- 32件の独立起動比較で Avenger の未使用 PITCH が前の音色を引き継ぐことを確認。一括処理を止め、初期値復元と再比較後に Avenger を全件再解析する。
+- Avenger の音源を都度作り直して連続4回と個別起動の全値一致を確認。誤判定の可能性がある行を旧版扱いにし、4並列で再開。
+- 実一覧8件がSQLiteから6.4msで一致。更新前検索CLIのクラスロード差を解消し実索引で5音以上・グライドなし1,908件。Hive固有形式2,492件を独立読み取り照合し、既存IDのまま対象に追加。
+- 修正版Avengerの独立比較13件一致。Hive固有形式2,492件保存完了。最終整理でワーカー再試行と分割を分離し、ビルド時の置換を原子的に変更。両README、単独検索CLI、VoiceCacheTests、PresetVoiceFilterTestを追加・更新しテストと署名を再検証。
+- Swift 24件と Java 92件成功。./build.sh と署名検証、JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功。SearchPresets.java 実索引で5音以上かつGlideなし3,268件、試聴条件追加1,908件、KORG M1混在79件。既存アプリと拡張を退避し差し替え、cmp 一致。Companion のみ再起動。
+- 再起動後のパネルに8候補の設定表示を確認。/tmp/xtvoices/audit.py で途中の20,296件の検索ID・パス・更新情報・M1保存版照合に問題なし、PRAGMA quick_check OK。Avenger 完了後に総数と全件再利用を確認する。
+- Tools/index-voices.py 完了。Bitwig 保存版18,154件と Hive .h2p 2,492件。再実行は20,646件すべてcached。audit.py で全件照合、ID・パス・更新情報・M1ハッシュ・設定値の不整合0、PRAGMA integrity_check は ok。poly 13,646、mono 5,107、mixed 108、unknown 1,785（Avenger 1,674とZENOLOGY 111）。制作プロジェクト変更なし。残実装・ブロッカーなし。実機MCPの新条件はBitwig次回起動後に確認する。

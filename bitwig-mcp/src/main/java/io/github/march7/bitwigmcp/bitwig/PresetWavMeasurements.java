@@ -203,10 +203,12 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
         }
     }
 
-    static void fft(double[] real,double[] imaginary) {
+    public static void fft(double[] real,double[] imaginary) {
+        if (real.length != imaginary.length || Integer.bitCount(real.length) != 1 || real.length > (1 << 24))
+            throw new IllegalArgumentException("Expected equal power-of-two FFT buffers");
         Arrays.fill(imaginary, 0);
-        int bits = Integer.numberOfTrailingZeros(FFT_SIZE);
-        for (int i = 0; i < FFT_SIZE; i++) {
+        int bits = Integer.numberOfTrailingZeros(real.length);
+        for (int i = 0; i < real.length; i++) {
             int j = Integer.reverse(i) >>> (32 - bits);
             if (j > i) {
                 double swap = real[i];
@@ -214,12 +216,12 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
                 real[j] = swap;
             }
         }
-        for (int size = 2; size <= FFT_SIZE; size *= 2) {
+        for (int size = 2; size <= real.length; size *= 2) {
             double phase = -2 * Math.PI / size;
             for (int k = 0; k < size / 2; k++) {
                 double cos = Math.cos(phase * k);
                 double sin = Math.sin(phase * k);
-                for (int i = k; i < FFT_SIZE; i += size) {
+                for (int i = k; i < real.length; i += size) {
                     int j = i + size / 2;
                     double re = cos * real[j] - sin * imaginary[j];
                     double im = sin * real[j] + cos * imaginary[j];

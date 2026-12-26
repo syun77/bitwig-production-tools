@@ -112,7 +112,7 @@ def connect(port, timeout, wait, required=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=61169)
-    parser.add_argument("--timeout", type=float, default=15)
+    parser.add_argument("--timeout", type=float, help="Seconds per request (15 by default, 720 for transcription)")
     parser.add_argument("--wait", type=float, default=0, help="Seconds to wait for Bitwig or the named tool")
     actions = parser.add_subparsers(dest="action", required=True)
     list_parser = actions.add_parser("list", help="List current tool names")
@@ -121,6 +121,8 @@ def main():
     call_parser.add_argument("tool")
     call_parser.add_argument("arguments", help="JSON object of arguments, or - for stdin")
     args = parser.parse_args()
+    if args.timeout is None:
+        args.timeout = 720 if getattr(args, "tool", None) == "arrangement_transcribe_to_midi" else 15
     if not 1 <= args.port <= 65535 or not args.timeout > 0 or not args.wait >= 0:
         parser.error("Specify a valid port, positive timeout, and nonnegative wait")
     client = None

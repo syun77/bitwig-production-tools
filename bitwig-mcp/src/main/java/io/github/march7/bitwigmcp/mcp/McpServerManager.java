@@ -32,6 +32,7 @@ import io.github.march7.bitwigmcp.mcp.tool.UtilityDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.DrumMachineTool;
 import io.github.march7.bitwigmcp.mcp.tool.BrowserInventoryTool;
 import io.github.march7.bitwigmcp.mcp.tool.SampleIndexTool;
+import io.github.march7.bitwigmcp.mcp.tool.SampleLoadTool;
 import io.github.march7.bitwigmcp.features.samples.SampleIndex;
 import io.github.march7.bitwigmcp.mcp.tool.ExternalDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetExportTool;
@@ -39,6 +40,7 @@ import io.github.march7.bitwigmcp.mcp.tool.PresetAuditionTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetDescriptionTool;
 import io.github.march7.bitwigmcp.mcp.tool.Serum2PresetTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetLibraryTool;
+import io.github.march7.bitwigmcp.mcp.tool.PresetLoadTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetPreviewTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetRecommendationTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetAuditionBatchTool;
@@ -56,6 +58,7 @@ import io.github.march7.bitwigmcp.mcp.tool.ListScenesTool;
 import io.github.march7.bitwigmcp.mcp.tool.GetClipsInSceneTool;
 import io.github.march7.bitwigmcp.mcp.tool.MidiExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.AudioExportTool;
+import io.github.march7.bitwigmcp.mcp.tool.TranscriptionTool;
 import io.github.march7.bitwigmcp.mcp.tool.NoteEventModulationTool;
 import io.github.march7.bitwigmcp.mcp.tool.NoteTool;
 import io.github.march7.bitwigmcp.mcp.tool.CreationTool;
@@ -210,6 +213,7 @@ public class McpServerManager {
                 TransportControlTool.globalScale(bitwigApiFacade, structuredLogger),
                 MidiExportTool.specification(arrangementController, structuredLogger),
                 AudioExportTool.specification(arrangementController, structuredLogger),
+                TranscriptionTool.specification(arrangementController, bitwigApiFacade::isAudioEngineActive, structuredLogger),
                 ArrangerClipTool.specification(arrangementController, structuredLogger),
                 ArrangerClipTool.launcherAlias(arrangementController, structuredLogger),
                 ArrangerClipTool.attributes(arrangementController, structuredLogger),
@@ -235,7 +239,10 @@ public class McpServerManager {
                 BrowserInventoryTool.panel(bitwigApiFacade, structuredLogger),
                 SampleIndexTool.register(sampleIndex, arrangementController, bitwigApiFacade, structuredLogger),
                 SampleIndexTool.locations(bitwigApiFacade, structuredLogger),
+                SampleIndexTool.analyze(sampleIndex, structuredLogger),
                 SampleIndexTool.search(sampleIndex, structuredLogger),
+                SampleIndexTool.audition(sampleIndex, structuredLogger),
+                SampleLoadTool.specification(sampleIndex, bitwigApiFacade, arrangementController, structuredLogger),
                 BrowserInventoryTool.chains(arrangementController, structuredLogger),
                 DrumMachineTool.specification(bitwigApiFacade, structuredLogger),
                 UtilityDeviceTool.utility(bitwigApiFacade, structuredLogger),
@@ -289,6 +296,7 @@ public class McpServerManager {
             )
             .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
             .tools(PresetLibraryTool.specifications(structuredLogger, presetIndex))
+            .tools(PresetLoadTool.specification(presetIndex, bitwigApiFacade, structuredLogger))
             .tools(PresetRecommendationTool.specification(presetIndex, getHost().getClass().getClassLoader(), structuredLogger))
             .tools(PresetAuditionBatchTool.specification(presetIndex, getHost().getClass().getClassLoader(), structuredLogger))
             .tools(PresetRateTool.specification(presetIndex, structuredLogger))

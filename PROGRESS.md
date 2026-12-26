@@ -19,3 +19,12 @@
 ## Safari の試聴一覧が空になる報告
 
 - Safari と WKWebView で保存済み HTML を直接開くと全1,633件、Safari で piano は91件。元の画面では総件数がなく、初期化未完了と整合するが原因は再現できず未特定。初期化エラーと JavaScript 無効時の案内を追加済み。再発時は実際に開いたパス・開き方と表示された診断を照合する。
+
+## X-TOUCH MINI Companion の実機確認
+
+- 統合版の導入・最終点検・再検証は[完了履歴](.agents/old/progress.md)を参照。導入版には標準版にないノート編集処理があるため今後も更新時に差分を照合する。
+- 残りは Bitwig での読み込みと実機操作。[手順](X-TOUCH%20MINI%20Companion/README.md)に沿って上段8、ブラウザー決定、試聴、LED、切断後の操作復帰を確認する。更新後はノブ2〜5、上段1〜4、下段6・7の Bitwig 停止・再生も実機で確認する。
+
+## 発音条件の実機検索確認
+
+- SQLiteの保存・解析・検索は[完了履歴](.agents/old/progress.md)を参照。次回Bitwig起動後、preset_search に min_voices=5、glide=false、has_preview=true を指定して検索する。導入済み拡張の単独CLIでは1,908件。制作中のBitwigは再起動していない。

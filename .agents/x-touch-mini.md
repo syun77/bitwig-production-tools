@@ -39,3 +39,6 @@
 
 - Bitwig 6.2 Beta 1 release notes list Controller API 26 additions for including project/track Remote Controls in device navigation via `DeviceBank.setShouldIncludeTrackControlsDevices()` and `PinnableCursorDevice.setCanPointAtTrackControlsDevice()`. Existing API 21 navigation does not opt into these. API 26 also changes note-step assignment to the grid step nearest the note start. See https://downloads.bitwig.com/6.2%20Beta%201/Release-Notes-6.2-Beta-1.html.
 - The bundled 6.0.11 Controller API docs mark `Track.returnToArrangement()` and `Transport.returnToArrangement()` as API 1. A controller can already return the selected track or all tracks, respectively. The 6.2 Beta 1 additions supply Launcher-active and queued-return state and explicit return actions. Track Remote Controls also already have `Track.createCursorRemoteControlsPage()`; the 6.2 navigation additions let a device cursor reach track and project remotes.
+- Bitwig の同梱 API 文書では RemoteConnection.setReceiveCallback の受信に 4 バイトのビッグエンディアンの長さを前置し、コールバックには本文だけが渡る。JavaScript の send 用バイト列は符号付き。Companion の上段8（note 45）はブラウザー決定を優先し、通常時はローカル接続を開始する。実機での接続確認は別途必要。
+
+- 評価モードでは上段1〜4（89、90、40、41）が INSERT・見送り・保留・採用。下段6・7（93、94）は routeReview を通過し Bitwig 側で処理。標準版と導入版の Tests/controller.cjs で確認。返信はリング8値、INSERT 処理中、採否、A固定の11値。Tests/loopback.py の音量はノブ5（添字4）。

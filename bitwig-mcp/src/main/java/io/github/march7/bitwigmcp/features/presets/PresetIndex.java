@@ -36,7 +36,7 @@ public final class PresetIndex {
                 home.resolve("Library/Audio/Presets/u-he/Hive"), SpireWorkspace.SETTINGS,
                 home.resolve("Library/Application Support/LennarDigital/Sylenth1/SoundBanks"),
                 home.resolve(".bitwig-mcp").resolve(ZenologyCatalog.FILE),
-                home.resolve(".bitwig-mcp").resolve(AvengerCatalog.FILE)));
+                home.resolve(".bitwig-mcp").resolve(AvengerCatalog.FILE), M1Catalog.RESOURCES));
     }
 
     record Entry(String plugin, String relative, String stamp, PresetMetadata meta,
@@ -228,25 +228,49 @@ public final class PresetIndex {
         return file;
     }
 
+    public synchronized AuditionFile loadFile(String id) throws SQLException, IOException {
+        var snapshot = snapshot();
+        for (var entry : snapshot.entries().values()) {
+            if (!entry.id().equals(id)) continue;
+            var preview = snapshot.previews().get(entry.relative());
+            return resolve(entry, preview, new M1Loads(library));
+        }
+        throw new IOException("Unknown or offline preset");
+    }
+
+    private AuditionFile resolve(Entry entry, PresetPreview preview, M1Loads loads) throws IOException {
+        if (entry.info() != null) {
+            Path file = loads.resolve(entry, preview);
+            if (file == null) throw new IOException("No matching Bitwig export for this preset");
+            return new AuditionFile(entry.plugin(), file, PresetPreview.stamp(file));
+        }
+        Path file = library.resolve(entry.relative()).normalize();
+        if (!file.startsWith(library) || !file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bwpreset"))
+            throw new IOException("Invalid preset path");
+        entry.checkFile(library);
+        return new AuditionFile(entry.plugin(), file, entry.stamp());
+    }
+
     public synchronized Map<String, AuditionFile> auditionFiles(Map<String, String> hashes) throws SQLException, IOException {
         var data = snapshot();
         var files = new TreeMap<String, AuditionFile>();
+        var loads = new M1Loads(library);
         for (var entry : data.entries().values()) {
-            if (entry.info() != null) continue;
+            if (entry.info() != null && !entry.format().equals("m1")) continue;
             var take = data.previews().get(entry.relative());
             if (take == null || !take.wavSha256().equals(hashes.get(entry.id()))) continue;
-            Path file = library.resolve(entry.relative()).normalize();
-            if (!file.startsWith(library) || !file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bwpreset"))
-                continue;
-            entry.checkFile(library);
-            files.put(entry.id(), new AuditionFile(entry.plugin(), file, entry.stamp()));
+            files.put(entry.id(), resolve(entry, take, loads));
         }
         return files;
     }
 
     public synchronized Map<String, Object> search(PresetSearch query) throws SQLException {
         var snapshot = snapshot();
-        var result = query.search(library, snapshot.entries().values(), snapshot.previews());
+        Map<String,PresetVoicing> voices = Map.of();
+        if (Files.exists(database)) {
+            try (var db = open()) { voices = PresetVoicing.read(db); }
+        }
+        var result = query.search(library, snapshot.entries().values(), snapshot.previews(), voices);
         result.put("unavailable", snapshot.offline());
         result.put("indexed", Files.exists(database));
         return result;

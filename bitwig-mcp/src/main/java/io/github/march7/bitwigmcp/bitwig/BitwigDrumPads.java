@@ -80,6 +80,8 @@ final class BitwigDrumPads {
         switch (request.action()) {
             case LoadSample load -> {
                 requireEmpty(note);
+                if (load.dryRun()) return Map.of("track_index", request.trackIndex(), "device_index",
+                    request.deviceIndex(), "note", note, "occupied", false, "requested", false);
                 pad.insertionPoint().insertFile(load.path());
             }
             case InsertDevice insert -> {
