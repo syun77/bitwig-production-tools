@@ -124,6 +124,7 @@ public record PresetPreview(String wav, String wavStamp, String wavSha256, Strin
         String duration = m.releaseSeconds() == 0 ? "ノートオフ後は測定しきい値未満" :
             String.format(Locale.ROOT, "ノートオフ後%.2f秒%s", m.releaseSeconds(), m.releaseReachesEnd() ? "以上" : "");
         String text = attack + "（" + rise + "）。" + balance + "。" + stereo + "。" + tail + "（" + duration + "）。";
+        tags.addAll(PresetTone.from(m).tags());
         return new Description(text, List.copyOf(tags));
     }
 }

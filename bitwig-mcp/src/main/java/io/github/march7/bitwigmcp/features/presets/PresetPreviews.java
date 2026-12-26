@@ -2,6 +2,7 @@ package io.github.march7.bitwigmcp.features.presets;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigPresetAudition;
 import io.github.march7.bitwigmcp.bitwig.PresetPreview;
+import io.github.march7.bitwigmcp.bitwig.PresetTone;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 
@@ -68,7 +69,7 @@ public final class PresetPreviews {
         return Map.of("preset_id", id, "preview_wav", preview.wav(), "description_ja", description.text(),
             "audio_tags", description.tags(), "measurements", preview.measurements(),
             "render_revision", preview.revision(), "note_off_seconds", preview.noteOffSeconds(),
-            "origin", preview.origin());
+            "origin", preview.origin(), "tone", PresetTone.from(preview.measurements()).scores());
     }
 
     public Map<String, Object> importCache(Path directory) throws Exception {

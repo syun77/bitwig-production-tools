@@ -40,6 +40,10 @@ import io.github.march7.bitwigmcp.mcp.tool.PresetDescriptionTool;
 import io.github.march7.bitwigmcp.mcp.tool.Serum2PresetTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetLibraryTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetPreviewTool;
+import io.github.march7.bitwigmcp.mcp.tool.PresetRecommendationTool;
+import io.github.march7.bitwigmcp.mcp.tool.PresetAuditionBatchTool;
+import io.github.march7.bitwigmcp.mcp.tool.PresetRateTool;
+import io.github.march7.bitwigmcp.mcp.tool.PresetPreferenceProfileTool;
 import io.github.march7.bitwigmcp.features.presets.PresetIndex;
 import io.github.march7.bitwigmcp.mcp.tool.SpirePresetTool;
 import io.github.march7.bitwigmcp.mcp.tool.SpireFavoriteSyncTool;
@@ -285,6 +289,10 @@ public class McpServerManager {
             )
             .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
             .tools(PresetLibraryTool.specifications(structuredLogger, presetIndex))
+            .tools(PresetRecommendationTool.specification(presetIndex, getHost().getClass().getClassLoader(), structuredLogger))
+            .tools(PresetAuditionBatchTool.specification(presetIndex, getHost().getClass().getClassLoader(), structuredLogger))
+            .tools(PresetRateTool.specification(presetIndex, structuredLogger))
+            .tools(PresetPreferenceProfileTool.specification(presetIndex, structuredLogger))
             .tools(PresetPreviewTool.specification(presetIndex, presetAudition, structuredLogger))
             .tools(ProjectObjectTool.specifications(bitwigApiFacade, arrangementController, structuredLogger))
             .tools(SamplerSliceTool.specifications(arrangementController, structuredLogger))

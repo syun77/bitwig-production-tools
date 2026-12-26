@@ -701,3 +701,210 @@
 - README.md に自動同期と Safari の確認手順を追記。初回実機テストは8項目中7更新・削除1保留。テスト側が同じ照合結果を2回読んで停止したため、完了時刻の変化を待って再検証中。
 - 実機の反復検証で検証スクリプトの初回限定条件（お気に入り空）を修正。2巡目は保存済みの217件と一致することを確認する。手動一括の4ケース、Node、Java 39件、差分チェック成功。
 - 完了。bitwig-mcp の tools/audition/{index.html,test.js}、favorite-sync.html、BitwigPresetCollections.java とテスト、FavoriteSync.java、README.md を更新。実機で隔離した一覧と本体の自動同期を2巡確認（31秒差、初回7更新、次回3更新、削除1件保留）。停止と所属確認成功。検証用データ片付け後も通常1件・Favorites 217件不変。配備済み HTML を WKWebView で再確認。コミット・プッシュなし。
+
+## フェーズ14 日本語・自然言語プリセット検索
+
+- 目的・完了条件　HTML と preset_search に共通の語彙と測定値による順位付けを導入し、既存検索と併用、実データの一致を確認。開始時の差分なし。Safari 検索の前回記録を確認。
+- 共通辞書 preset-language.json と PresetLanguage.java、PresetSearch、PresetLibraryTool に自動・自然言語・キーワード切替と測定値による順位付けを追加。ビルドと HTML 統合へ。
+- HTML と MCP の共通辞書、日本語・英語境界と検索方式を実装。初回 Java テストでメタデータ検索2ケースが不一致、自動判定の条件を調整し再検証中。ユーザー指示により Safari 操作なし。
+- ユーザー追加指示によりエージェント向け応答を優先。自然言語は既定5件で rank・根拠・ID、preset_id で詳細参照を追加。従来検索の詳細応答を保持。
+- Java・Node・git diff --check 成功。HTML は一時ディレクトリに1633件生成。MCP 優先で配備先 HTML は更新せず Bitwig 拡張を退避・更新する。
+- 実機の9検索で総数・上位5件一致。Spire が名前の部分一致も拾うため語彙に音源名を追加し厳密に制限。
+- 完了。bitwig-mcp の PresetSearch、PresetLanguage、PresetLibraryTool とテスト、preset-language.json、tools/audition/{build.py,index.html,language.js,test.js}、README.md を更新。Gradle test bwextension 42件、node tools/audition/test.js、git diff --check 成功。配備再起動後、実機と一時生成 HTML の検索スクリプトを Node で9問照合し、全件数・上位5件 ID 一致。Spire 限定18件、ピアノ91件、エレピ70件。プラック5件の JSON は agent 1516バイト、full 6127バイト。ID詳細も確認。ユーザー指示により Safari 操作なし。残作業・障害なし。コミット・プッシュなし。
+
+## フェーズ15 音響特徴量と感覚タグ
+
+- 目的・完了条件　既存1,633件の WAV を再解析し、測定値・感覚タグ・AI検索を実装。元 WAV とプリセットは維持し、全件の照合と MCP 実機検証を行う。フェーズ14未コミット差分と記録を照合済み。
+- 1,633件の WAV・索引一致、約3GB 44.1kHz 24bit。PresetAcoustics と PresetWavMeasurements にステレオ FFT、ラウドネス、包絡の追加測定を実装し、キャッシュ測定版を更新。
+- Reanalyze.java を追加。4ワーカーで SHA-256 照合、全件測定後に一時 JSONL を出力。索引反映前に分布と既存値を検査する。
+- 初回測定で全1633件の SHA・旧測定値一致。LUFS は1632件（1件ゲート未満）、6dB 減衰は1485件。FFmpeg ebur128 5件の差0.05 LU以下。分布を基に感覚タグとスコア、MCP の検索・詳細・辞書を拡張。
+- 全件にタグ生成完了。bright 443、evolving 374、punchy 489。publish_analysis.py で全件照合しバックアップ付き更新を用意。
+- 完了。bitwig-mcp の PresetAcoustics、PresetTone、PresetWavMeasurements とテスト、BitwigPresetAudition、PresetPreview、PresetPreviews、PresetSearch、PresetLanguage、PresetLibraryTool、辞書、tools/audition の再解析・反映・検索処理、README.md を更新。Gradle test bwextension、node tools/audition/test.js、git diff --check 成功。元データ退避後 SQLite と一覧 JSON、軽量 JSONL に反映し integrity_check 正常。再起動後 MCP 日本語6例・タグ5通り・詳細参照、100件ずつ全件のIDとタグを照合し1633件一致。全件9指標あり。再生成・Safari 操作・コミット・プッシュなし。残作業・障害なし。
+
+## フェーズ16 ジャンル・役割による推薦
+
+- 目的・完了条件　フェーズ15の9指標と実測値を活用し、AIからジャンルと役割を指定して根拠付き候補を取得できる preset_recommend を実装。既存差分と完了記録を照合。実機で順位、絞り込み、ID連携を確認する。Safari 操作なし。
+- 1,633件のカテゴリ別中央値を確認し、12ジャンル・16役割の目標値と日英別名を preset-profiles.json に設定。実曲を解析しない推薦として設計し、BPM は余韻の目安に使用。
+- PresetRecommender、PresetRecommendationTool、McpServerManager を追加・更新。計測済み保存版のみ、役割とジャンルの適合度、自然言語、BPM、必須・除外タグ、任意の Favorites 加点と音源分散を実装。
+- 初期テスト成功。実データの役割別候補数は21〜425件。応答に役割・ジャンル別の適合度を追加し、全192設定を合成候補ありで検証。
+- 完了。bitwig-mcp の PresetRecommender、PresetRecommendationTool と各テスト、McpServerManager、preset-profiles.json、README.md を更新。Gradle test bwextension 47件、node tools/audition/test.js、git diff --check 成功。退避配備・再起動、preset_recommend 登録を確認。合成候補で全192設定、実機で12ジャンルと16役割を網羅する16例、日英指定・お気に入り優先・必須除外・再現性・ゼロ件・preset_search による詳細取得を検証。Safari 操作・コミット・プッシュなし。残作業・ブロッカーなし。
+
+## フェーズ17 連続試聴と音量補正
+
+- 目的・完了条件　preset_audition_batch で指定 ID または推薦結果の既存 WAV を音量補正し、連続 WAV と順序・時間・比較情報を返す。HTML と Safari は使用しない。前回差分・進捗を照合済み。合成音と実機で出力、ピーク、ラウドネス、順序と元データ保持を検証する。
+- PresetBatchAudio、PresetAuditionBatch、MCP 登録・推薦スキーマ共有を実装。2 パスで既存の K 特性測定を使い、全曲共通の上限と元の長さを維持。合成音テスト・配備・実機検証に進む。
+- 既存テストと拡張ビルドが成功。PresetWavMeasurementsTest と PresetAuditionBatchToolTest に比較・入力検証を追加し、再実行。
+- Gradle 全49件成功。旧拡張を before-phase17.backup に退避し配備、Bitwig 再起動後に list で確認。Category Auditions で推薦3件と A→B→A の2通り、FFmpeg ebur128、間隔、ピーク、JSON、元 WAV の SHA-256 一致を確認。README を更新。
+- 完了。bitwig-mcp の PresetWavMeasurements、PresetAcoustics、PresetBatchAudio、PresetAuditionBatch、PresetRecommender、PresetRecommendationTool、PresetAuditionBatchTool、McpServerManager、上記2テストと README.md を更新。`./gradlew --offline --settings-file local.settings.gradle.kts test bwextension`、`python3 tools/bitwig-mcp.py --wait 35 list`、実機での preset_audition_batch 呼び出し、git diff --check に成功。19秒の3区間とも −21.7 LUFS、最大 −1 dBFS。残作業・障害なし。再検証は README の推薦例を実行し各区間を atrim と ebur128 で測定する。
+
+## フェーズ18 プリセット評価履歴
+
+- 目的・完了条件　preset_rate で試聴後の点数・採否・理由を永続化し、履歴照会と推薦・連続試聴の順位反映を検証する。既存差分とフェーズ17の完了記録を照合済み。実データに架空の評価を残さない。
+- PresetRatings と PresetRateTool を追加。別 SQLite に追記して1〜20件の一括保存とページ付き履歴に対応。現在の音色バージョンに限り、用途別の最新評価、次に共通評価を使う。
+- 推薦と連続試聴に feedback、rank_score、use_ratings を追加。PresetRateToolTest で一括保存、再読み込み、用途別順位、解除、ページ送り、入力拒否を検証する。
+- Gradle test bwextension 全51件成功、失敗・スキップなし。git diff --check 成功。実機では既存拡張を退避して配備し、読み取りのみで確認する。
+- 実機の Category Auditions で再起動後に list、preset_rate history、preset_recommend の use_ratings 有無を照合。履歴0件で同じ3候補・同点、評価DBの作成なし。README に利用例、採点規則、履歴取得と解除を記載。
+- 完了。bitwig-mcp の PresetRatings、PresetRateTool、PresetRecommender、PresetRecommendationTool、PresetAuditionBatch、McpServerManager、PresetRateToolTest、README.md を更新。`./gradlew --offline --settings-file local.settings.gradle.kts test bwextension` 51件成功。旧拡張を before-phase18.backup に退避。再確認は `python3 tools/bitwig-mcp.py --wait 35 list` と README の履歴取得例、書き込みはテスト用 DB で検証。git diff --check 成功。残作業・障害なし。
+
+## フェーズ19 未評価の類似音色への好みの反映
+
+- 目的・完了条件　既存の評価と音響特徴量で未評価の候補の推薦順位を調整し、根拠、無効化、連続試聴への反映を検証する。フェーズ18の差分・完了記録を確認済み。本番履歴には架空の評価を登録しない。
+- PresetPersonalization、推薦・連続試聴・共有スキーマに音響類似度と感覚6指標の近傍補正を追加。該当する直接評価は優先し、強度と未評価フィルタに対応。テスト3ファイルを更新し全件実行。
+- 初回テストで連続正弦波の末尾が打ち切り扱いとなり類似判定の対象外。合成テスト素材に 0.3 秒の無音を付けて再検証。実索引は全1,633件が余韻測定済み。
+- Gradle 全53件成功。索引コピーの一時 DB とビルド済み拡張で Kawaii Future Bass / Pluck の推薦を検証。LD Telescope の仮評価により21件が対象となり LD Tropical は2位から1位または8位へ変動。git diff --check 成功。実機配備へ進む。
+- 実機の再起動後に MCP list、preset_rate history、preset_recommend を確認。実履歴0件で no_signals と disabled の候補・順序は一致。README に API・スコアと根拠を記載。
+- 完了。bitwig-mcp の PresetPersonalization、PresetRecommender、PresetAuditionBatch、PresetRecommendationTool、PresetRateToolTest、PresetRecommenderTest、PresetRecommendationToolTest、README.md を更新。`./gradlew --offline --settings-file local.settings.gradle.kts test bwextension` 53件合格、git diff --check 成功。旧拡張を before-phase19.backup に退避済み。再確認は README の推薦例と Gradle テスト。残作業・障害なし。
+
+## フェーズ20 評価履歴に基づく好みの分析
+
+- 目的・完了条件　preset_preference_profile で音響特徴量・感覚タグを高評価と低評価で比較し、ジャンル・役割別の内訳と根拠件数を返す。前回差分と進捗を照合済み。合成データ、索引コピー、本番の読取で検証する。
+- PresetRatings に最新評価の読取、PresetPreferenceProfile に用途別の統計、PresetPreferenceProfileTool と McpServerManager に API 登録を実装。共通評価と用途別の混同を避け、点数ゼロは中立として分離。
+- PresetRateToolTest に2種類の合成音と分析テストを追加。未評価、再評価、解除、無効な WAV、用途別、ページング、入力検証を含めて実行。
+- Gradle 全56件成功。索引コピーで仮の評価12件を2用途に分け、各6件の比較、タグと感覚指標の差を確認。git diff --check 成功。実機配備へ。
+- 実機で Bitwig 再起動後の list、新 API の全体・genre_role・Trance とパッドの別名解決、no_ratings と履歴不変を確認。README に集計方法と使用例を追記。
+- 完了。bitwig-mcp の PresetPreferenceProfile、PresetRatings、PresetPreferenceProfileTool、McpServerManager、PresetRateToolTest、README.md を更新。`./gradlew --offline --settings-file local.settings.gradle.kts test bwextension` 全56件成功。旧拡張は before-phase20.backup へ退避済み。git diff --check 成功。再確認には README の分析例と一時 DB のテストを使用。残作業・障害なし。
+
+## フェーズ21 好みの分析結果を用途別推薦へ反映
+
+- 目的・完了条件　同一ジャンル・役割の直接評価をフェーズ20と同じ方法で分析し、推薦と連続試聴へ自動反映。補正の根拠・強度・無効化・評価不足時を検証。前回差分と完了記録は照合済み。実環境に仮評価を残さない。
+- PresetPreferenceProfile の共通集計を PresetProfileRanking から使用。用途が一致する高低各3件以上から未評価候補を最大±3点補正。PresetRecommender、PresetRecommendationTool、PresetAuditionBatch に設定・適用状態・要因を追加。
+- 合成音8件の統合テストと強度検証を追加。共通評価の除外、正負の補正、連続試聴、無効化、解除を含め全件実行。
+- Gradle 全57件成功。実索引コピーで各用途に仮評価6件を登録し、類似補正を固定して profile_strength 0 と1を比較。PL Pine は6位から4位、Flutey Pad Maker+ は2位から1位、fit は不変。git diff --check 成功。実機配備へ。
+- 実機は Category Auditions で再起動後に MCP list、preset_preference_profile、preset_recommend と preset_rate history を確認。履歴0件、insufficient_data と disabled は同順。README の使用例と補正規則を更新。
+- 完了。bitwig-mcp の PresetPreferenceProfile、PresetProfileRanking、PresetRecommender、PresetRecommendationTool、PresetAuditionBatch、PresetRateToolTest、PresetRecommendationToolTest、README.md を更新。`./gradlew --offline --settings-file local.settings.gradle.kts test bwextension` 全57件成功。旧拡張は before-phase21.backup に退避。git diff --check 成功。再検証は README の比較例と一時 DB の結合テストを使用。残作業・障害なし。
+
+## フェーズ22 評価不足時の段階的な推薦
+
+- 目的・完了条件　推薦・連続試聴に用途一致、同じ役割、同じジャンル、全体の順で好みを反映し、採用範囲、根拠件数、無効化を検証する。前回差分と進捗を照合済み。本番履歴にはテスト評価を保存しない。
+- PresetRatings の1回の読取を直接評価・類似度・プロファイルで共有。PresetProfileRanking で exact、role、genre、overall の順に異なる ID の件数を比較。PresetRecommender と PresetRecommendationTool に profile_fallback と採用範囲の記録を追加。
+- PresetRateToolTest と PresetRecommendationToolTest に全範囲の優先順位、重複、無効化、解除、無効 WAV、試聴の検証を追加。全テスト・ビルドを実行。
+- Gradle 全59件合格。索引コピーで Kawaii Future Bass / Pluck の仮評価6件から4範囲を確認。Trance / Pluck では role により LD Telescope が5位から4位、適合度は不変。git diff --check 成功。実機配備へ。
+- Bitwig 再起動後に MCP list、推薦の既定値と profile_fallback=false、履歴照会を確認。履歴0件、4段階と1段階で同順、scope=none。README を更新。
+- 完了。bitwig-mcp の PresetRatings、PresetProfileRanking、PresetRecommender、PresetRecommendationTool、PresetRateToolTest、PresetRecommendationToolTest、README.md を更新。`./gradlew --offline --settings-file local.settings.gradle.kts test bwextension` 全59件合格。旧拡張は before-phase22.backup に退避。git diff --check 成功。再確認には README の比較例とテスト DB を使用。残作業・障害なし。
+
+## フェーズ22後の MCP 検索の改善検討
+
+- 目的・完了条件　実装と読取専用の検索例を照合し、再現できる課題と優先順位を提示。フェーズ22の記録と未コミット差分は照合済み。実装や評価履歴は変更しない。
+- 完了。PresetLanguage、PresetSearch、PresetRecommender と MCP スキーマを確認。bitwig-mcp で python3 tools/bitwig-mcp.py call preset_search と preset_recommend を用いた読取検証で「少し」の必須語化、「明るすぎない」と「暗い」の上位5件一致、年代・ジャンル併記の0件、索引10,008件中試聴1,633件を確認。変更は進捗・知見のみ。実装は検討対象のみ、残作業・障害なし。再検証は view=agent、has_preview=true で各語を比較。
+
+## Spire Factory Sounds の変換検証
+
+- 完了。Python の SQLite 読み取りと JSON 検査で1,079件一致。721項目929件と722項目150件から各1件を一時変換。Category Auditions で device_manage、plugin_parameters、device_preset_save により両方の復元を確認。ベースは初期状態を挟んだ再読込も合格。追加デバイス削除後 device_chain_list は元の1台、workspace.db の shasum は前後一致。
+- 変更は .agents/bitwig-mcp-spire.md と本記録。変換手順と UUID の制約は同文書に記載。ブロッカーなし。一括登録・聴感比較は対象外。次回は全件の固有 ID と重複管理を設計する。
+
+## Spire Factory Sounds の一括変換
+
+- 完了。CLAP/Factory Sounds の9フォルダーに1,079件を新規保存。ローカル対応表を作成し、.agents/bitwig-mcp-spire.md に検索方法を記載。既存ファイルの上書きなし。
+- 一時作業用 Python の batch.py build と verify で元の778,109値、内部メタデータ、ZIP、UUID、配置後の SHA-256 を全件照合。BA Yellow Pills と LD Belgrano は実機の plugin_parameters で721/722項目がそれぞれ全一致。追加デバイスを削除して元の構成を確認。workspace.db の shasum 不変。
+- preset_index refresh は変更1,079、削除0、警告・エラーなし。preset_search で1,079件、SQLite 読み取りで全パス、CLAP ID、分類の有無、タグとコメントを照合。残作業・障害なし。試聴レンダーは今回の対象外。
+
+## Spire Acid PSY Trance の変換
+
+- 完了。CLAP/Acid PSY Trance に42件を新規配置し、ローカルに ID 対応表を保存。.agents/bitwig-mcp-spire.md に手順を追記。一時スクリプト python3 acid.py build / verify で30,324値、メタデータ、UUID、配置後のハッシュが一致。preset_index refresh は変更42、削除0、エラーなし。preset_search で42件。Kit 01 Acid 2 140 A# の実機読み戻しは722値一致。追加デバイスを削除し元の構成と workspace.db の shasum 不変を確認。残作業・障害なし。
+
+## Spire Psytrance Fusion の変換
+
+- 完了。CLAP/Psytrance Fusion に64件を新規保存し、ID 対応表と .agents/bitwig-mcp-spire.md を更新。一時スクリプト python3 fusion.py build / verify で46,208値、メタデータ、UUID、保存後ハッシュを照合。preset_index refresh で変更64、削除0、エラーなし。preset_search で64件、ARP Bad Trip は実機で722値一致。追加デバイスを削除し元構成と workspace.db の shasum 不変を確認。残作業・障害なし。
+
+## Spire Trance Essentials 2巻の変換
+
+- 完了。CLAP に巻別で102件と112件を新規保存し、対応表と .agents/bitwig-mcp-spire.md を更新。一時スクリプト vol1.py / vol2.py の build と verify で154,508値、内部メタデータ、UUID、ハッシュを確認。preset_index refresh は変更214、削除・エラーなし。preset_search で両巻の件数と SQLite で全パス・分類・タグ・説明・CLAP ID が一致。ARP ART-Sync と ARP Hot Space は実機で各722値一致。追加デバイスを削除し元構成と workspace.db の shasum 不変を確認。残作業・障害なし。
+
+## Spire CLAP 全1,527件の試聴 WAV と解析
+
+- 完了。専用コピーで一時スクリプト play.py pilot / run、long.py、retry.py、settle.py、midtail.py を使い、preset_preview で1,399件生成、Nhato 128件は検証して再利用。元の Category Auditions に復帰しエンジンと既存 Spire を確認。コピーのタブは開いたまま。
+- exportspire.py publish で全1,527件のステレオ44.1kHz/24bit、ピーク、帯域、解析、プリセットと WAV のハッシュ、検索結果を確認。2,979,985,476 bytes。2組の同一 WAV は元パラメーターも一致。ARP Amalgama と ARP Fluidity Drops は延長でピーク超過、20拍版の余韻は下限値。聴感による全件確認は対象外。
+- ~/.bitwig-mcp の preset-previews、preset-index.sqlite3、category-auditions 内の auditions.json、auditions.html、preset-agent.jsonl を更新。旧一覧は before-spire-dljx9jk4 に保管。全3,032 ID 一致。知見は .agents/bitwig-mcp-spire.md。残作業・ブロッカーなし。
+
+## Spire CLAP 全1,527件の日本語説明
+
+- 完了。一時スクリプト describe.py preview / apply で ~/.bitwig-mcp/before-spire-description-20261226 に原本、索引、一覧と更新計画を保管。全件 ready、先頭1件の試行後に残り1,526件を処理し再読込は全件 unchanged。Factory の既存109件と Nhato の旧試聴文128件を保持。元の CLAP 音色バイト列と WAV ハッシュは全件一致。
+- preset_index refresh 後に検証済み対象の preset_previews.version と auditions.json の stamp を同期。試聴総数3,032件、preset_search で全1,527件の説明と解析を確認。.agents/bitwig-mcp-spire.md に照合手順を記録。残作業・障害なし。
+
+## Spire CLAP Favorites 同期
+
+- 完了。一時スクリプト syncfav.py preview / apply で spire_favorite_sync を実行。11フォルダーで169件の対応を確認し、既存 Nhato 25件を保持、Factory 59件と User 85件を追加。再プレビュー全169件 already_favorite。workspace.db と CLAP 全1,527ファイルの SHA-256 は前後一致。.agents/bitwig-mcp-spire.md に手順を追記。残作業・障害なし。
+
+### Serum 検索範囲の確認（完了）
+
+- preset_index status、preset_search、Python の拡張子集計で照合。旧 Serum は INVALID_PARAMETER（fxp 1,712、保存版 7 は対象外）。Serum 2 はネイティブ 746、試聴付き保存版 278。拡張子を除いた同名 13。変更は進捗記録のみ。残作業・障害なし。再確認は同じ検索と集計を行う。
+
+### 初代 Serum 保存版検索（実装・導入完了）
+
+- PresetIndex、PresetSearch、PresetLibraryTool、preset-language.json、PresetLibraryToolTest、README を更新。初代と 2 の同名保存版を分離し、日本語検索の音源名も区別。JDK 21 で ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功（60件）、git diff --check 成功。
+- 旧版バックアップ後に導入し cmp 一致。新版の PresetIndex.local().refresh() で追加7、再利用11,407、削除0、警告なし。検索パス集合は初代7件と一致、Serum 2 保存版278件を維持。再起動後 tools/bitwig-mcp.py list で preset_search を確認。稼働中の MCP で plugins=["Serum"] の結果は全7件が初代の bwpreset。実ファイルのパス集合と完全一致。残作業・障害なし。
+
+## ZENOLOGY 検索範囲の確認（完了）
+
+- preset_search で保存版2件（has_preview=true も2件）、native 0件、「明るいブラス」1件。find で保存版2件と照合。変更は進捗と .agents/bitwig-mcp.md のみ。残作業・障害なし。再確認は同じ検索を実行。
+
+## ZENOLOGY ローカル音色調査（完了）
+
+- 進捗と .agents/bitwig-mcp.md のみ更新。Python で32バンクのヘッダーを .fzi 名と照合。pypdf と pdfplumber で12冊から740件を確認、698件に分類あり、42件はキット表。rg と PDF 照合で保存済み2音色の所属は未特定。調査の残作業なし。内蔵12・追加8は付属一覧なし。範囲拡大時はプラグインのブラウザーからの取得可否を確認する。
+
+## ZENOLOGY ブラウザー調査（完了）
+
+- 一時ホストを clang / clang++ でビルド。VST3 の初期表示時の異常終了は状態同期・待機追加後に解消。Python で AU/VST3 の全表示行を照合、cmp で内蔵4,217件・50カテゴリーの CSV 一致。User 128件は全て初期枠で除外。ローカルに zenology-browser-2.0.9.csv を保存。変更は進捗と .agents/bitwig-mcp.md のみ。調査の残作業なし。追加20バンクは両形式で表示されず原因未特定。再調査時は通常の DAW 上で BANK All の表示と追加パックの利用状態を照合する。
+
+## ZENOLOGY 内蔵音色の検索統合（完了）
+
+- ZenologyCatalog、NativeIndex、PresetIndex、PresetSearch、PresetLibraryTool、NativeIndexTest、PresetLibraryToolTest、README と .agents/bitwig-mcp.md を更新。ローカルの 2.0.9 CSV を factory として読み込み、bank と bank_slot を返す。保存版と分離、直接ロードは対象外。
+- JDK 21 で ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功（62件）。拡張と SQLite のバックアップ後に導入、cmp 一致。新版の PresetIndex.local().refresh() で追加4,217、再利用11,414、削除0。Python で全4,217件・50カテゴリーの CSV と索引が一致。再起動後の preset_search で内蔵4,217・保存版2、PRST_F 0387 の1件、内蔵ブラス260件を確認。残作業・障害なし。再検証は README の検索例を使用。
+
+### Serum 2 ネイティブの保存（完了）
+
+- Serum 2 VST3 の一時ホストで元パスと未編集フラグを照合。746件中113件は保存済み。既存 Serum 2 の Bitwig 形式をひな型に、音色・名前・分類・状態ファイル参照とヘッダーを更新。Factory 598件と Packs 35件をライブラリに排他作成。初代 Serum は未変更。
+- 一時作業先 /tmp/serum-convert.hdjHxG の python3 validate.py と publish.py save で新規633件の VST3 復元・パス・音色重複なし、元746件と既存278件の SHA-256 一致。preset_index refresh 追加633、削除・警告なし。preset_search の Serum 2 保存版911、Factory 598、Packs 35。別の実機作業中のため Bitwig トラックへの挿入と発音は未検証。保存の残作業・障害なし。
+
+## ZENOLOGY 一括保存の可否調査（完了）
+
+- 一時ホストと照合スクリプトは /tmp/zenverify.WMpowd。リポジトリ変更は進捗と .agents/bitwig-mcp.md のみ。最初の新規タブ作成は自動承認拒否、ユーザーの明示許可後に実施。独立ホストの BROWSE で12バンク15音色を選択し、状態を取得。Bitwig の一時タブで plugin_preset_export が4/4件成功。device_manage replace_preset と device_preset_save 後も python3 compare.py で各 Comp の差分0バイト。変換直後の preset_category は4件とも空。検証用デバイスを除去し空チェーン確認、元のプロジェクトとエンジンを復元。一時タブは開いたまま。調査の残作業なし。全件実行する場合はファイル名の正規化、既存保全、分類付与と状態照合を組み込む。
+
+### Serum 2 追加633件の試聴・分析（完了）
+
+- 専用コピー Serum 2 Auditions で preset_preview を使用。/tmp/s2-audio.l1qkAq の pilot.py、run.py、quiet.py、tails.py で cat140、44.1 kHz 24-bit ステレオ、settle_ms 600。小音量2件を再録、26件を30拍に延長。7件の余韻は測定下限値。プリセットは変更せず WAV と索引をローカルに保存。
+- 全処理終了後 python3 audit.py full で633件の WAV・元データ・測定整合、重複0、エラー0。python3 confirm.py で Factory 598、Packs 35 の ID 完全一致、保存版911件試聴可、未測定0。日本語検索と preset_preview get を両方で確認。空チェーンと音量復元後、元の Spire Auditions とエンジン復帰を確認。試聴タブは開いたまま。残作業・障害なし。
+
+## ZENOLOGY 全4,217音色の保存（完了）
+
+- 既存2件は SHA-256 を前後照合して変更なし。ZENOLOGY/PRST_A〜L に全4,217件を排他作成。ローカル一時作業 /tmp/zenall.vbC5Kw。変更文書は進捗と .agents/bitwig-mcp.md。音色はライブラリだけに配置。
+- python3 all.py read で全件を別インスタンスで復元し、音色表示と状態の一致を確認。Bitwig で4件を読み戻して再保存し分類と状態一致。検証トラックは空、元のプロジェクトとエンジンを復元。python3 publish.py install で全件の内部状態・分類とファイルを照合。preset_index refresh 追加4,217、削除・エラー0。python3 dbcheck.py で50カテゴリー全件一致。preset_search で保存版4,219件、PRST_F の Solo Brass 0387 を確認。残作業・障害なし。
+
+### 旧 Serum FXP の Serum 2 化と試聴（完了）
+
+- /tmp/s1tos2.lhmtdB の convert.py、prepare.py、render.py、match.py、publish.py で1,712件を Serum 2 VST3 で読み込み、保存状態を別インスタンスで復元して元パスを確認。既存未編集160件、FXP同一20件、processor同一2件を除き Serum 2/S1 Presets に1,530件を新規作成。元と既存911件の SHA-256 一致。Bitwig は専用コピー FXP Check で3件の再保存成功。削除反映後に空チェーンと元の Spire Auditions・エンジン復帰を確認。試験タブは残した。
+- 140 BPM、44.1 kHz、24-bit ステレオ、ピーク約−6 dBFS。25件は30拍に延長し、5件は余韻が測定範囲を超えた。BASS - BBBAKA と BASS - Zenshin は試聴のみ Macro 1 を77%に設定。preset_index refresh 追加1,530、削除・エラーなし。導入版の PresetPreview.analyze と PresetIndex.store で登録。python3 confirm.py で全パス・WAV・保存版と測定値一致、既存測定3,665件不変、Serum 2 保存版2,441件全件試聴可能。日本語3検索、preset_preview get、same_recipe=false の別音源検索で確認。
+- ローカルの ~/.bitwig-mcp/preset-previews/serum2-s1-fxp-v1/manifest.json に対応表。検証後に変換中間データのみ削除。リポジトリ変更は進捗と .agents/bitwig-mcp.md のみ。残作業・障害なし。
+
+## ZENOLOGY 追加4,217件の試聴と解析（完了）
+
+- /tmp/zen-audio.WWJcYC の base.py、audio.mm、render.py、warm.py、Measure.java、Register.java で保存版を直接読み出し、140 BPM、44.1 kHz、24-bit ステレオで生成。録音し直したドラム等を差し替え、19件の余韻を延長（2件は64拍）。Bitwig プロジェクトは変更なし。リポジトリ変更は進捗と .agents/bitwig-mcp.md のみ。
+- python3 publish.py install と導入版 PresetPreview.analyze、PresetIndex.store により ~/.bitwig-mcp/preset-previews/zenology-prst-v1 に WAV、manifest.json、ZENOLOGY-analysis.csv を配置・登録。python3 confirm.py で4,217件の保存版・試聴ハッシュ、50分類、音響値、既存5,195件と旧2音色WAV不変を確認。8,065,420,348バイト、重複・余韻打ち切りなし。実機 preset_search で PRST_ 保存版 has_preview=true 4,217、false 0。preset_preview get と広がりの検索も成功。一時レンダーのみ整理済み。残作業・障害なし。
+
+## Avenger の検索範囲の確認（完了）
+
+- 目的と完了条件は Bitwig 保存分と音源内の個別音色を区別して検索可否を確認すること。PresetIndex、NativeIndex と稼働中の preset_search を照合。plugins=["Avenger"] で all は bwpreset 5件、has_preview=true も5件、native は0件。各保存分はパックの入口。変更は調査記録のみ。残作業なし。
+
+## Avenger 5パックの音色一覧調査（完了）
+
+- 目的は名前・カテゴリの取得と検索統合可否の確認。/tmp/avcat.WOYhRw の一時 AU ホストと python3 all.py で64のパック別カテゴリ、192画面を取得。read.py、join.py、audit.py、catalog.py で重複部分、行、件数を照合。Factory 978、Factory 2 257、Hardstyle X 145、Love303 1 153、Synthstruments 136。全18分類、同名なし。文字形状からの転記で全件の綴りは未保証。ローカル CSV は cmp 一致。
+- bash test.sh で既存ビルドの PresetSearch にメモリ上で1,669件を渡し LD Apollo 1件、Hardstyle X のリード19件。bash aliases.sh で一時コピーにカテゴリ別名とパス抑止を追加しプラック84、ベル52、ボーカル103件。変更文書は .agents/bitwig-mcp.md と本記録。調査の残作業なし。実装時は CSV 読み込みと検索形式を追加し、実機で検証する。稼働版・プロジェクト未変更。
+
+## Avenger 1,669音色の検索統合（完了）
+
+- AvengerCatalog、NativeIndex、PresetIndex、PresetSearch、PresetLibraryTool、NativeIndexTest、PresetLibraryToolTest、README と知見を更新。JDK 21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension はテスト準備の refresh 追加後に全64件成功。git diff --check 成功。
+- 旧拡張と DB は ~/.bitwig-mcp/before-avenger-m6XIW4 に退避。導入版 cmp 一致。通常終了要求は -128、再接続時のプロジェクト表示は Spire Auditions から FXP Check に変化。プロジェクトの保存・編集なし。実機 preset_index refresh で追加1,669、再利用22,011、削除0、エラーなし。Python sqlite3 で全件のパック・分類・名前が CSV と一致。実機 preset_search で Hardstyle X リード19、アベンジャーのプラック84、LD Apollo 1、試聴ありは既存保存版5件。検索統合の残作業なし。
+
+## Avenger 一括保存可否調査（完了）
+
+- /tmp/avtest.MjiGT8 で bash makev、一時 VST3 ホスト、python3 gen.py、plugin_preset_export、python3 compare.py、別ホストで restore。5パックの先頭と末尾10件で Comp 完全一致、復元タイトル画像の差分なし。1,669件のパック・分類・音色名パスは大小文字を無視しても重複なし。試験用の .bwpreset は out のみ。shasum -c before で既存5件の一致を確認。
+- MCP の replace_preset と device_preset_save で2件の復元名を確認。公開2,561項目にプリセット切替候補なし。track_send_midi のチャンネル1 PC 値1でパラメーターと再保存 Comp は変化なし。左矢印キーと画面上の ◀ の挙動は知見に記載。追加トラックを削除、FXP Check へ戻しエンジン稼働を確認。未保存 New 1 タブは残した。変更は進捗と .agents/bitwig-mcp.md。調査の残作業なし。全件実行時は表示名照合、誤選択時の再試行、分類と出力名調整、重複防止が必要。
+
+## Avenger 1,669音色の一括保存（完了）
+
+- 既存5件を保持し、全5パック・18分類・1,669件を VPS Avenger/<パック>/<分類> に排他保存。ローカル作業は /tmp/avall.i75wlO。リポジトリは進捗と .agents/bitwig-mcp.md のみ。独立 VST3 で選択、取得、同版 Bitwig ひな型による pack.py、verify.py で全件の Comp を復元。表示ずれは個別に再取得。最終 check.py で画像一致1,308、文字照合344、残り17は目視で確認。カタログと画面の綴り差1件、特殊項目1件は知見に記録。
+- New 1 で各パック1件ずつ replace_preset、device_preset_save を実行し分類・復元タイトル一致。デバイスを削除し空チェーン確認、元の FXP Check とエンジン稼働を復元。python3 publish.py、preset_index refresh は追加1,669、削除0、エラーなし。python3 confirm.py で全件の配置、カテゴリ、デバイス、内包状態の一意性、195,466,833バイト、既存5件のハッシュ一致を確認。preset_search で保存版の試聴未登録1,669、Hardstyle X リード19件。試聴生成は対象外。残作業なし。
+
+## Avenger 1,669件の試聴と解析
+
+- 完了。/tmp/av-audio.Bin8hD の base.py、render.py、scan.py、variant.py、loop.py で5パック18分類の保存版を発音し PresetPreview.analyze で全件解析。音域変更2件、収録延長18件、反復3件はフェード注記。python3 publish.py install、Register 事前検証と publish、python3 confirm.py、python3 table.py install 成功。ローカル ~/.bitwig-mcp/preset-previews/avenger-253-v1 に WAV 1,669件（3,534,071,036バイト、13,356秒、重複0）、manifest.json、Avenger-analysis.csv を保存。既存登録9,412件、既存5 WAV、元プリセット不変。preset_search の Avenger 保存版は試聴あり1,674、なし0。SQ DidgerBambule も検索成功。リポジトリは進捗と .agents/bitwig-mcp.md のみ。残作業なし。

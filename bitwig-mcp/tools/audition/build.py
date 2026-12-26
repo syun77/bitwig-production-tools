@@ -20,6 +20,8 @@ def render(rows, directory, port=61169):
         item = {key: row[key] for key in (
             "id", "name", "plugin", "bank", "description_ja", "audio_tags",
             "revision", "noteOffSeconds", "measurements")}
+        if row.get("tone"):
+            item["tone"] = row["tone"]
         item["wavSha256"] = row.get("wavSha256")
         item["category"] = row["category"] or "未分類"
         item["wav"] = quote(os.path.relpath(wav.resolve(), directory))
@@ -29,7 +31,9 @@ def render(rows, directory, port=61169):
     items.sort(key=lambda i: (i["plugin"], i["category"], i["name"].casefold()))
     data = json.dumps(items, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     template = (HERE / "index.html").read_text(encoding="utf8")
-    script = "\n".join((HERE / name).read_text(encoding="utf8") for name in ("similarity.js", "favorites.js", "collections.js"))
+    script = "\n".join((HERE / name).read_text(encoding="utf8") for name in ("similarity.js", "favorites.js", "collections.js", "language.js"))
+    dictionary = json.loads((HERE.parent.parent / "src/main/resources/preset-language.json").read_text(encoding="utf8"))
+    template = template.replace("/*LANGUAGE*/", json.dumps(dictionary, ensure_ascii=False).replace("<", "\\u003c"))
     template = template.replace("/*PORT*/", str(port))
     return template.replace("/*SCRIPTS*/", script).replace("/*DATA*/", data.replace("<", "\\u003c"))
 

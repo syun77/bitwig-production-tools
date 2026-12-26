@@ -9,10 +9,16 @@ import java.util.List;
 
 public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, double durationSeconds,
         double peakDbfs, double rmsDbfs, double sideMidDb, double onsetSeconds,
-        double attackSeconds, double releaseSeconds, boolean releaseReachesEnd, List<Double> bandEnergyRatios) {
+        double attackSeconds, double releaseSeconds, boolean releaseReachesEnd, List<Double> bandEnergyRatios,
+        PresetAcoustics acoustics) {
+    public PresetWavMeasurements(int rate,int bits,long frames,double duration,double peak,double rms,double stereo,
+            double onset,double attack,double release,boolean truncated,List<Double> bands) {
+        this(rate,bits,frames,duration,peak,rms,stereo,onset,attack,release,truncated,bands,null);
+    }
+
     private static final int FFT_SIZE = 2048;
 
-    static PresetWavMeasurements read(Path path, double noteOffSeconds) throws IOException {
+    public static PresetWavMeasurements read(Path path, double noteOffSeconds) throws IOException {
         try (var file = new RandomAccessFile(path.toFile(), "r")) {
             Wave wave = Wave.read(file);
             double duration = (double) wave.frames / wave.rate;
@@ -39,6 +45,7 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
                     blockEnergy += (left * left + right * right) / 2;
                     mid += (left + right) * (left + right);
                     side += (left - right) * (left - right);
+                    spectrum.analyzer.sample(left,right);
                     spectrum.add(left, right);
                 }
                 energy += blockEnergy;
@@ -64,7 +71,8 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
             return new PresetWavMeasurements(wave.rate, wave.sampleBytes * 8, wave.frames, duration,
                 db(peak), db(Math.sqrt(energy / wave.frames)), db(Math.sqrt(side / Math.max(mid, 1e-24))),
                 first * step, (attack - first) * step, Math.max(0, end - noteOffSeconds),
-                last >= envelope.size() - 2, spectrum.ratios());
+                last >= envelope.size() - 2, spectrum.ratios(),
+                spectrum.analyzer.finish(envelope,first,step,noteOffSeconds,db(peak)-db(Math.sqrt(energy/wave.frames))));
         }
     }
 
@@ -140,7 +148,7 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
         return new Window(db(Math.sqrt(sum / count)), ratio);
     }
 
-    private static double pcm(byte[] data, int start, int bytes) {
+    static double pcm(byte[] data, int start, int bytes) {
         int value = data[start + bytes - 1];
         for (int index = bytes - 2; index >= 0; index--) {
             value = (value << 8) | Byte.toUnsignedInt(data[start + index]);
@@ -152,8 +160,8 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
         return 20 * Math.log10(Math.max(amplitude, 1e-12));
     }
 
-    private record Wave(int rate, int sampleBytes, long frames, long offset) {
-        private static Wave read(RandomAccessFile file) throws IOException {
+    record Wave(int rate, int sampleBytes, long frames, long offset) {
+        static Wave read(RandomAccessFile file) throws IOException {
             if (file.readInt() != 0x52494646) throw new IOException("Expected a RIFF WAV");
             long riffEnd = unsignedInt(file) + 8;
             if (riffEnd > file.length() || file.readInt() != 0x57415645) {
@@ -195,7 +203,38 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
         }
     }
 
+    static void fft(double[] real,double[] imaginary) {
+        Arrays.fill(imaginary, 0);
+        int bits = Integer.numberOfTrailingZeros(FFT_SIZE);
+        for (int i = 0; i < FFT_SIZE; i++) {
+            int j = Integer.reverse(i) >>> (32 - bits);
+            if (j > i) {
+                double swap = real[i];
+                real[i] = real[j];
+                real[j] = swap;
+            }
+        }
+        for (int size = 2; size <= FFT_SIZE; size *= 2) {
+            double phase = -2 * Math.PI / size;
+            for (int k = 0; k < size / 2; k++) {
+                double cos = Math.cos(phase * k);
+                double sin = Math.sin(phase * k);
+                for (int i = k; i < FFT_SIZE; i += size) {
+                    int j = i + size / 2;
+                    double re = cos * real[j] - sin * imaginary[j];
+                    double im = sin * real[j] + cos * imaginary[j];
+                    real[j] = real[i] - re;
+                    imaginary[j] = imaginary[i] - im;
+                    real[i] += re;
+                    imaginary[i] += im;
+                }
+            }
+        }
+    }
+
     private static final class Spectrum {
+        private final PresetAcoustics.Analyzer analyzer;
+        private final double[] stereoPower = new double[FFT_SIZE/2+1];
         private final double[] left = new double[FFT_SIZE];
         private final double[] right = new double[FFT_SIZE];
         private final double[] imaginary = new double[FFT_SIZE];
@@ -206,6 +245,7 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
 
         Spectrum(int rate) {
             this.rate = rate;
+            analyzer=new PresetAcoustics.Analyzer(rate,FFT_SIZE);
             for (int i = 0; i < FFT_SIZE; i++) {
                 window[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FFT_SIZE - 1));
             }
@@ -228,43 +268,22 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
         }
 
         private void flush() {
+            Arrays.fill(stereoPower,0);
             accumulate(left);
             accumulate(right);
+            analyzer.frame(stereoPower);
             position = 0;
         }
 
         private void accumulate(double[] real) {
-            Arrays.fill(imaginary, 0);
-            int bits = Integer.numberOfTrailingZeros(FFT_SIZE);
-            for (int i = 0; i < FFT_SIZE; i++) {
-                int j = Integer.reverse(i) >>> (32 - bits);
-                if (j > i) {
-                    double swap = real[i];
-                    real[i] = real[j];
-                    real[j] = swap;
-                }
-            }
-            for (int size = 2; size <= FFT_SIZE; size *= 2) {
-                double phase = -2 * Math.PI / size;
-                for (int k = 0; k < size / 2; k++) {
-                    double cos = Math.cos(phase * k);
-                    double sin = Math.sin(phase * k);
-                    for (int i = k; i < FFT_SIZE; i += size) {
-                        int j = i + size / 2;
-                        double re = cos * real[j] - sin * imaginary[j];
-                        double im = sin * real[j] + cos * imaginary[j];
-                        real[j] = real[i] - re;
-                        imaginary[j] = imaginary[i] - im;
-                        real[i] += re;
-                        imaginary[i] += im;
-                    }
-                }
-            }
+            fft(real,imaginary);
             for (int i = 1; i <= FFT_SIZE / 2; i++) {
                 double hz = (double) i * rate / FFT_SIZE;
                 if (hz >= 20) {
                     int band = hz < 180 ? 0 : hz < 800 ? 1 : hz < 3500 ? 2 : 3;
-                    power[band] += real[i] * real[i] + imaginary[i] * imaginary[i];
+                    double value=real[i]*real[i]+imaginary[i]*imaginary[i];
+                    power[band]+=value;
+                    stereoPower[i]+=value;
                 }
             }
         }

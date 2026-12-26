@@ -1,13 +1,23 @@
 package io.github.march7.bitwigmcp.features.presets;
 
 import io.github.march7.bitwigmcp.bitwig.PresetPreview;
+import io.github.march7.bitwigmcp.bitwig.PresetTone;
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.*;
 
 public record PresetSearch(String query, String category, List<String> plugins, String bank, String format, String collection,
                            List<String> prefer, boolean diverse, int limit, int offset, Boolean hasPreview, String revision, List<String> audioTags,
-                           PresetSimilarity similarity) {
+                           PresetSimilarity similarity, String searchMode, String view, String presetId) {
+    public static boolean natural(String query, String mode) {
+        return !new PresetLanguage(query,mode).labels.isEmpty();
+    }
+
+    public PresetSearch(String query, String category, List<String> plugins, String bank, String format, String collection,
+                           List<String> prefer, boolean diverse, int limit, int offset, Boolean hasPreview, String revision,
+                           List<String> audioTags, PresetSimilarity similarity) {
+        this(query,category,plugins,bank,format,collection,prefer,diverse,limit,offset,hasPreview,revision,audioTags,similarity,"auto","full","");
+    }
     public PresetSearch(String query, String category, List<String> plugins, String bank, String format, String collection,
                            List<String> prefer, boolean diverse, int limit, int offset, Boolean hasPreview, String revision, List<String> audioTags) {
         this(query, category, plugins, bank, format, collection, prefer, diverse, limit, offset, hasPreview, revision, audioTags, null);
@@ -20,12 +30,13 @@ public record PresetSearch(String query, String category, List<String> plugins, 
     public static String plugin(String value) {
         return switch (fold(value).replace(" ", "")) {
             case "sylenth", "sylenth1" -> "Sylenth1";
+            case "serum", "serum1" -> "Serum";
             case "serum2" -> "Serum 2";
-            case "avenger", "vpsavenger" -> "VPS Avenger";
+            case "avenger", "vpsavenger", "アベンジャー" -> "VPS Avenger";
             case "xpand", "xpand!", "xpand2", "xpand!2" -> "Xpand!2";
             case "spire" -> "Spire";
             case "hive" -> "Hive";
-            case "zenology" -> "ZENOLOGY";
+            case "zenology", "ゼノロジー" -> "ZENOLOGY";
             default -> "";
         };
     }
@@ -36,7 +47,17 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             case "pd", "パッド", "pads" -> "pad";
             case "pl", "プラック", "plucks" -> "pluck";
             case "bs", "basses", "ベース" -> "bass";
-            case "synths" -> "synth";
+            case "ピアノ", "ぴあの" -> "piano";
+            case "エレピ", "エレクトリックピアノ", "ep" -> "electric piano";
+            case "ストリングス" -> "strings";
+            case "ドラム" -> "drums";
+            case "オルガン" -> "organ";
+            case "ボーカル" -> "vocal";
+            case "ブラス" -> "brass";
+            case "ギター" -> "guitar";
+            case "ベル" -> "bell";
+            case "シンセベース" -> "synth bass";
+            case "シンセ", "synths" -> "synth";
             case "arp", "アルペジオ" -> "arpeggio";
             default -> fold(value);
         };
@@ -56,11 +77,14 @@ public record PresetSearch(String query, String category, List<String> plugins, 
 
     Map<String, Object> search(Path library, Collection<PresetIndex.Entry> entries, Map<String, PresetPreview> previews) {
         var reference = similarity == null ? null : similarity.resolve(entries, previews);
-        var terms = Arrays.stream(fold(query).split("(?U)\\s+")).filter(s -> !s.isBlank()).distinct().toList();
+        var intent = new PresetLanguage(query,searchMode);
+        var terms = intent.terms;
         var hits = new ArrayList<Hit>();
         Map<String, Integer> counts = new TreeMap<>();
         Map<String, Integer> formats = new TreeMap<>();
         for (var entry : entries) {
+            if (!presetId.isEmpty() && !entry.id().equals(presetId)) continue;
+            if (!intent.plugins.isEmpty() && !intent.plugins.contains(entry.plugin())) continue;
             var info = entry.info();
             if (!format.equals("all") && !format.equals(entry.format())
                     && !(format.equals("native") && info != null)) continue;
@@ -80,7 +104,17 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             var audio = preview == null ? null : preview.describe();
             if (!audioTags.isEmpty() && (audio == null || !audio.tags().containsAll(audioTags))) continue;
             var meta = entry.meta();
-            if (!category.isBlank() && !categoryMatches(meta.category(), category)) continue;
+            boolean zenology = entry.format().equals("zenology");
+            String family = switch (entry.format()) {
+                case "zenology" -> ZenologyCatalog.family(meta.category());
+                case "avenger" -> AvengerCatalog.family(meta.category());
+                default -> null;
+            };
+            if (!category.isBlank() && !categoryMatches(meta.category(), category)
+                    && !(family != null && categoryMatches(family, category))) continue;
+            if (!intent.accepts(meta.category()) && !(family != null && intent.accepts(family))) continue;
+            int relevance=intent.score(preview==null?null:preview.measurements());
+            if (relevance<0) continue;
             String folder, bankPath, name;
             if (info == null) {
                 Path path = Path.of(entry.relative());
@@ -107,16 +141,20 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             if (info != null) {
                 fields.put("embedded_name", fold(info.embeddedName()));
                 fields.put("bank", fold(info.bank()));
+                if (zenology && (!terms.isEmpty() || !prefer.isEmpty()))
+                    fields.put("bank_slot", String.format(Locale.ROOT, "%04d", bankSlot(entry)));
                 fields.put("author", fold(info.author()));
                 fields.put("plugin", fold(entry.plugin()));
                 fields.put("library", fold(info.library()));
             }
 
+            if (!intent.labels.isEmpty()) fields.put("plugin",fold(entry.plugin()));
             var matches = new LinkedHashMap<String, String>();
-            int score = 0;
+            int score = relevance;
             for (String term : terms) score += match(term, fields, matches);
             if (matches.size() != terms.size()) continue;
-            if (!query.isBlank() && (fold(name).equals(fold(query))
+            if (!intent.labels.isEmpty()) score=relevance;
+            if (intent.labels.isEmpty() && !query.isBlank() && (fold(name).equals(fold(query))
                     || (info != null && fold(info.embeddedName()).equals(fold(query))))) score += 10000;
             var unknown = new ArrayList<String>();
             for (String term : prefer) {
@@ -128,47 +166,69 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             item.put("id", entry.id());
             item.put("plugin", entry.plugin());
             item.put("name", name);
-            item.put("bank", bankPath);
-            item.put("folder", folder);
-            item.put("format", entry.format());
-            if (info == null) {
-                item.put("preset_path", library.resolve(entry.relative()).toString());
-                item.put("device_id", meta.deviceId());
-                item.put("category_source", meta.category().isBlank() ? "" : "metadata");
-            } else {
-                item.put("category_source", info.categorySource());
-                if (!info.embeddedName().isBlank() && !info.embeddedName().equals(name))
-                    item.put("embedded_name", info.embeddedName());
-                item.put("author", info.author());
-                item.put("library", info.library());
-                if (entry.format().equals("spire")) {
-                    item.put("spire_id", entry.locator());
-                    item.put("favorite", info.favorite());
-                    if (info.library().equals("user")) item.put("filename", info.filename());
+            if (view.equals("full") || (entry.source() != null && entry.source().catalog())) item.put("bank", bankPath);
+            if (zenology) item.put("bank_slot", bankSlot(entry));
+            if (view.equals("full")) {
+                item.put("folder", folder);
+                item.put("format", entry.format());
+                if (info == null) {
+                    item.put("preset_path", library.resolve(entry.relative()).toString());
+                    item.put("device_id", meta.deviceId());
+                    item.put("category_source", meta.category().isBlank() ? "" : "metadata");
                 } else {
-                    item.put("native_path", entry.nativePath().toString());
-                    if (entry.format().equals("fxb"))
-                        item.put("bank_slot", Integer.parseInt(entry.locator().substring(entry.locator().lastIndexOf('#') + 1)));
+                    item.put("category_source", info.categorySource());
+                    if (!info.embeddedName().isBlank() && !info.embeddedName().equals(name))
+                        item.put("embedded_name", info.embeddedName());
+                    item.put("author", info.author());
+                    item.put("library", info.library());
+                    if (entry.format().equals("spire")) {
+                        item.put("spire_id", entry.locator());
+                        item.put("favorite", info.favorite());
+                        if (info.library().equals("user")) item.put("filename", info.filename());
+                    } else if (!entry.source().catalog()) {
+                        item.put("native_path", entry.nativePath().toString());
+                        if (entry.format().equals("fxb"))
+                            item.put("bank_slot", bankSlot(entry));
+                    }
+                }
+                item.put("category", meta.category());
+                item.put("tags", meta.tags());
+                item.put("description", meta.comment());
+                item.put("matches", matches);
+
+                item.put("unconfirmed", unknown);
+                item.put("has_preview", preview != null);
+                if (preview != null) {
+                    item.put("preview_wav", preview.wav());
+                    item.put("description_ja", audio.text());
+                    item.put("audio_tags", audio.tags());
+                    item.put("render_revision", preview.revision());
+                }
+                item.put("load_verified", false);
+            } else {
+                item.put("format",entry.format());
+                item.put("category",meta.category());
+                item.put("has_preview",preview!=null);
+                if (!matches.isEmpty()) item.put("matches",matches);
+                if (!unknown.isEmpty()) item.put("unconfirmed",unknown);
+            }
+            if (preview!=null && preview.measurements().acoustics()!=null) {
+                var tone=PresetTone.from(preview.measurements());
+                item.put("tone_tags",tone.tags());
+                if (view.equals("full")) {
+                    item.put("tone",tone.scores());
+                    item.put("acoustics",preview.measurements().acoustics());
                 }
             }
-            item.put("category", meta.category());
-            item.put("tags", meta.tags());
-            item.put("description", meta.comment());
-            item.put("matches", matches);
-            item.put("unconfirmed", unknown);
-            item.put("has_preview", preview != null);
-            if (preview != null) {
-                item.put("preview_wav", preview.wav());
-                item.put("description_ja", audio.text());
-                item.put("audio_tags", audio.tags());
-                item.put("render_revision", preview.revision());
+            if (intent.measured) {
+                item.put("semantic_score",relevance/10000.0);
+                item.put("evidence",intent.evidence(preview.measurements()));
             }
             if (match != null) {
                 item.put("similarity", match.score());
-                item.put("feature_distances", match.distances());
+                if (view.equals("full")) item.put("feature_distances", match.distances());
                 item.put("same_recipe", match.sameRecipe());
             }
-            item.put("load_verified", false);
             if (!meta.warning().isEmpty()) item.put("warning", meta.warning());
             hits.add(new Hit(entry.plugin(), match == null ? 0 : match.score(), score, item));
             formats.merge(entry.format(), 1, Integer::sum);
@@ -183,14 +243,25 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             result.put("reference", Map.of("id", similarity.id(), "plugin", reference.plugin(),
                 "render_revision", reference.preview().revision(), "preview_wav", reference.preview().wav()));
         }
+        if (!intent.labels.isEmpty()) result.put("interpretation",Map.of("conditions",intent.labels,
+            "keywords",terms,"plugins",intent.plugins,"requires_measurements",intent.measured));
         result.put("total", hits.size());
         result.put("by_plugin", counts);
         result.put("by_format", formats);
         result.put("limit", limit);
         result.put("offset", offset);
         result.put("next_offset", (long) offset + limit < hits.size() ? offset + limit : null);
-        result.put("presets", hits.stream().skip(offset).limit(limit).map(Hit::output).toList());
+        var page=hits.stream().skip(offset).limit(limit).map(Hit::output).toList();
+        if (view.equals("agent")) {
+            result.put("view","agent");
+            for (int i=0;i<page.size();i++) page.get(i).put("rank",offset+i+1);
+        }
+        result.put("presets", page);
         return result;
+    }
+
+    private static int bankSlot(PresetIndex.Entry entry) {
+        return Integer.parseInt(entry.locator().substring(entry.locator().lastIndexOf('#') + 1));
     }
 
     private static int match(String term, Map<String, String> fields, Map<String, String> matches) {

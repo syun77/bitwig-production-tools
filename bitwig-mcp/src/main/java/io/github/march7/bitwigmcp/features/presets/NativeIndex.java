@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.features.presets;
 
+import io.github.march7.bitwigmcp.bitwig.PresetPreview;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -11,15 +12,19 @@ import java.sql.SQLException;
 import java.util.*;
 
 final class NativeIndex {
-    record Source(String key, String plugin, String format, String library, Path path) {}
+    record Source(String key, String plugin, String format, String library, Path path) {
+        boolean catalog() { return format.equals("zenology") || format.equals("avenger"); }
+    }
     private final List<Source> sources;
 
-    NativeIndex(Path serum, Path hive, Path userHive, Path spireSettings, Path sylenth) {
+    NativeIndex(Path serum, Path hive, Path userHive, Path spireSettings, Path sylenth, Path zenology, Path avenger) {
         sources = List.of(new Source("serum2", "Serum 2", "serumpreset", "", serum),
             new Source("hive", "Hive", "h2p", "system", hive),
             new Source("hive_user", "Hive", "h2p", "user", userHive),
             new Source("spire", "Spire", "spire", "", spireSettings),
-            new Source("sylenth1", "Sylenth1", "fxb", "", sylenth));
+            new Source("sylenth1", "Sylenth1", "fxb", "", sylenth),
+            new Source("zenology", "ZENOLOGY", "zenology", "factory", zenology),
+            new Source("avenger", "VPS Avenger", "avenger", "", avenger));
     }
 
     private record Row(String stamp, NativePresets.Info info) {}
@@ -77,6 +82,7 @@ final class NativeIndex {
              var put = db.prepareStatement("INSERT OR REPLACE INTO native_presets VALUES(?,?,?,?)");
              var remove = db.prepareStatement("DELETE FROM native_presets WHERE source=? AND locator=?")) {
             for (var source : sources) {
+                if (source.catalog() && Files.notExists(source.path())) continue;
                 var previous = rows(db, source);
                 Map<String, Row> current = new HashMap<>();
                 Path location = source.path();
@@ -84,6 +90,12 @@ final class NativeIndex {
                     if (source.format().equals("spire")) {
                         location = SpireWorkspace.database(source.path(), "preset_index");
                         scanSpire(location, current);
+                    }
+                    else if (source.catalog()) {
+                        String stamp = PresetPreview.stamp(location);
+                        var tones = source.format().equals("avenger")
+                            ? AvengerCatalog.read(location) : ZenologyCatalog.read(location);
+                        tones.forEach((key, info) -> current.put(key, new Row(stamp, info)));
                     }
                     else scanFiles(source, previous, current, errors);
                 } catch (IOException | SecurityException | SQLException | BitwigApiException e) {

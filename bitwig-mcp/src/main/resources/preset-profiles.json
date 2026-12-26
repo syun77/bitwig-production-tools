@@ -1,0 +1,34 @@
+{
+  "genres": {
+    "Kawaii Future Bass": {"aliases":["カワイイフューチャーベース","かわいいフューチャーベース","kawaii"],"targets":{"brightness":80,"tonality":85,"punch":68,"noise":20}},
+    "Future Bass": {"aliases":["フューチャーベース"],"targets":{"movement":85,"width":82,"brightness":68,"sustain":75}},
+    "Electro Swing": {"aliases":["エレクトロスウィング","エレクトロスイング"],"targets":{"punch":82,"warmth":68,"definition":79,"tonality":80}},
+    "Uplifting Trance": {"aliases":["アップリフティングトランス","Trance","トランス"],"targets":{"width":90,"brightness":85,"definition":78,"sustain":85}},
+    "Progressive House": {"aliases":["プログレッシブハウス"],"targets":{"movement":60,"width":78,"brightness":57,"tonality":78}},
+    "Jazz House": {"aliases":["ジャズハウス"],"targets":{"warmth":85,"tonality":86,"noise":15,"brightness":38}},
+    "Hardstyle": {"aliases":["ハードスタイル"],"targets":{"punch":92,"brightness":80,"definition":85,"noise":57}},
+    "Psytrance": {"aliases":["サイケデリックトランス","サイトランス"],"targets":{"movement":90,"punch":78,"definition":80,"attack":5}},
+    "City Pop": {"aliases":["シティポップ"],"targets":{"warmth":73,"tonality":85,"width":65,"noise":21}},
+    "J-Pop": {"aliases":["ジェイポップ"],"targets":{"brightness":65,"definition":70,"tonality":82,"noise":24}},
+    "EDM": {"aliases":["ダンスミュージック"],"targets":{"brightness":75,"punch":81,"width":75,"definition":75}},
+    "Lo-Fi": {"aliases":["ローファイ"],"targets":{"brightness":22,"warmth":88,"definition":32,"punch":37}}
+  },
+  "roles": {
+    "Main Lead": {"aliases":["Lead","リード","メインリード"],"categories":["Lead"],"targets":{"definition":85,"brightness":78,"attack":8,"tonality":76,"punch":72},"releaseBeats":1.5},
+    "Sub Lead": {"aliases":["サブリード","Layer Lead"],"categories":["Lead","Synth"],"targets":{"width":80,"punch":35,"brightness":45,"noise":25},"releaseBeats":1.25},
+    "Chord": {"aliases":["Chords","コード","コードバッキング"],"categories":["Synth","Pad","Keys","Electric Piano","Strings"],"targets":{"tonality":80,"low":5,"width":76,"sustain":78,"noise":25},"releaseBeats":1},
+    "Background Pad": {"aliases":["Pad","パッド","背景パッド","バックパッド"],"categories":["Pad"],"targets":{"attack":80,"sustain":90,"width":80,"brightness":35,"punch":18,"low":8},"releaseBeats":3},
+    "Pluck": {"aliases":["Plucks","プラック"],"categories":["Pluck","Plucks"],"targets":{"attack":3,"punch":85,"sustain":28,"definition":75},"releaseBeats":0.65},
+    "Sub Bass": {"aliases":["サブベース","サブベース音"],"categories":["Bass","Synth Bass"],"targets":{"low":93,"coherence":100,"brightness":4,"width":0,"noise":10,"movement":20},"releaseBeats":0.25},
+    "Mid Bass": {"aliases":["Bass","ベース","ミッドベース","シンセベース"],"categories":["Bass","Synth Bass"],"targets":{"low":35,"definition":72,"punch":76,"movement":72,"attack":5},"releaseBeats":0.4},
+    "Arpeggio": {"aliases":["Arp","アルペジオ"],"categories":["Arpeggio","Plucks","Pluck"],"targets":{"attack":4,"definition":82,"punch":70,"sustain":30},"releaseBeats":0.5},
+    "FX": {"aliases":["Sound FX","SFX","効果音"],"categories":["FX","Sound FX"],"targets":{"movement":87,"width":75,"noise":75}},
+    "Piano": {"aliases":["ピアノ","アコピ"],"categories":["Piano"],"targets":{"tonality":84,"definition":70,"noise":10},"releaseBeats":1.5},
+    "Electric Piano": {"aliases":["EP","エレピ","エレクトリックピアノ"],"categories":["Electric Piano"],"targets":{"tonality":82,"warmth":75,"noise":10,"attack":10},"releaseBeats":1},
+    "Brass": {"aliases":["ブラス","ホーン"],"categories":["Brass"],"targets":{"punch":72,"definition":80,"tonality":82},"releaseBeats":0.65},
+    "Strings": {"aliases":["ストリングス","弦楽器"],"categories":["Strings","Ensemble"],"targets":{"attack":72,"width":77,"sustain":90,"warmth":68},"releaseBeats":2.5},
+    "Bell": {"aliases":["ベル"],"categories":["Bell","Mallet"],"targets":{"brightness":72,"attack":4,"punch":85,"tonality":81},"releaseBeats":1.5},
+    "Guitar": {"aliases":["ギター"],"categories":["Guitar"],"targets":{"tonality":78,"definition":75,"punch":72},"releaseBeats":0.75},
+    "Drums": {"aliases":["Drum","ドラム","打楽器","Percussion"],"categories":["Drum","Drum Kit","Percussion","Kick","Snare","Hi-hat","Cymbal","Tom"],"targets":{"attack":3,"punch":90,"sustain":10},"releaseBeats":0.5}
+  }
+}

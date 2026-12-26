@@ -43,7 +43,7 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - 外部音源の .bwpreset で音色の用途を調べる場合は `preset_category` を参照する。6音源の保存版で `device_category` が Synth でも、音色分類には Pad、Lead、Pluck、Plucks などが入っていた。[横断検索の設計案](../bitwig-mcp/tools/PRESET_SEARCH.md) を参照。
 
 - サブディレクトリで Nyx が Git ルートを認識できない場合、JDK 21 と `./gradlew --settings-file local.settings.gradle.kts test bwextension` でリリース処理を除いてビルドできる。
-- `preset_index` は初回と変更後に `{"action":"refresh"}` を呼ぶ。`preset_search` は `category` を正規化して完全一致、`query` は複数の項目をまたいで全語一致。6音源の保存版で実機検証済み。[利用手順](../bitwig-mcp/README.md#外部音源の横断プリセット検索) を参照。
+- `preset_index` は初回と変更後に `{"action":"refresh"}` を呼ぶ。`preset_search` は `category` を正規化して完全一致、`search_mode: "keyword"` の `query` は複数の項目をまたいで全語一致。6音源の保存版で実機検証済み。[利用手順](../bitwig-mcp/README.md#外部音源の横断プリセット検索) を参照。
 
 - ネイティブ対応後の `preset_search` は既定で保存版を含む全形式を検索する。`format: "native"` は Serum 2・Spire・Hive、`format: "bwpreset"` は保存版に限定する。Bitwig の replace_preset に渡せる preset_path は保存版だけ。Serum 2 の XferJson は先頭9バイトの識別子と8バイトのリトルエンディアン長に続く JSON を読む。Hive の Categories は親子をコロン、複数項目をカンマで区切る場合がある。Spire は読み取り専用で p.id を使い、ファイル名が同じ別バンクの音色を区別する。
 
@@ -67,3 +67,48 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - 試聴一覧の一括同期では FavoriteSync の使い切りトークンが次のプレビューで置き換わる。各操作の直前に再プレビューし、対象 ID・統合結果・差分を確認してから適用する。Bitwig 側の削除と新規作成が同時に起きた場合は改名の可能性もあるため、対応が不明な行は初期選択から外す。
 - お気に入りと全コレクションの統合同期では /audition/collections の確認画面から、お気に入りのプレビューと確定だけを /audition/favorites に送る。お気に入りは通常コレクションと独立した1行として扱い、個別同期と同じ保存先・同期基準を使用する。
 - 自動同期は同一ループバックオリジンの確認画面で Web Locks により重複開始を防ぐ。変更がない場合も前回の同期基準と照合済みの所属が違えば保存する。改名時は次巡で所属を再照合する。Safari のローカル試聴一覧はファイルを直接開いた場合に検索表示を確認し、macOS の WKWebView で file の postMessage 送信元は null を確認した。
+- この環境ではプリセット選定に Safari を操作せず、[AI エージェント向け検索](../bitwig-mcp/README.md#ai-エージェント向けの日本語プリセット検索) を使用する。`preset_search` に `{"view":"agent","query":"明るくて余韻が短いプラック","has_preview":true,"limit":5}` などを渡す。interpretation の keywords と evidence を確認し、選んだ ID を `preset_id` のみで再検索すると詳細や保存版のパスを取得できる。semantic_score は測定値を使った順位付けで、音源指定には plugins を利用できる。
+- [感覚タグ](../bitwig-mcp/README.md#音響特徴量と感覚タグ) は preset_search の audio_tags に複数指定すると全一致。query は順位付けに使う。agent の tone_tags と evidence で選別し、preset_id だけで tone と acoustics を取得できる。減衰未観測・LUFS ゲート未満の null はゼロにしない。ローカルの preset-agent.jsonl は一括反映時のスナップショットで、更新手順は README 参照。
+- [ジャンルと役割による推薦](../bitwig-mcp/README.md#ジャンルと役割によるプリセット推薦) は preset_recommend に genre と role を渡す。候補一覧は action=list、質感は description、必須タグは audio_tags、除外は avoid、Favorites の順位加点は prefer_favorites。rank と音響的な fit は別。選んだ id は preset_search の preset_id に渡す。実曲を解析せず測定済み保存版を推薦する。
+
+- [推薦候補の連続試聴](../bitwig-mcp/README.md#推薦候補の連続試聴) は `preset_audition_batch` に `recommend` か順序付き `preset_ids` を渡す。ゲイン上限に合わせて共通目標が下がる場合は応答の `target_lufs` と比較する。各区間を FFmpeg の `atrim=start_sample=開始フレーム:end_sample=終了フレーム,asetpts=PTS-STARTPTS,ebur128` で再測定し、実機の3候補とも −21.7 LUFS を確認。連結全体には候補間の無音が含まれる。
+
+- [試聴後の評価と採否](../bitwig-mcp/README.md#試聴後の評価と採否) は明示された評価を試聴区間の id に対応させて preset_rate に渡す。用途別なら genre と role を両方指定。推薦と連続試聴の feedback.points は順位への補正で、fit は不変。use_ratings=false で比較できる。実環境での確認には action=history を使い、テスト評価の保存は一時 DB の PresetRateToolTest で行う。
+
+- [未評価の類似音色へのパーソナライズ推薦](../bitwig-mcp/README.md#未評価の類似音色へのパーソナライズ推薦) は preset_recommend と preset_audition_batch の recommend に unrated_only=true を渡す。inferred_preference は推定の補正、feedback は直接評価。personalization_strength=0 との順位差を比較できる。実履歴が空のときは no_signals で補正なし。一時索引の仮評価による順位変化を確認済み。
+
+- [評価履歴から好みを分析する](../bitwig-mcp/README.md#評価履歴から好みを分析する) には preset_preference_profile の group_by=genre_role を使用。genre と role は片方だけでも絞り込める。実機の履歴が空なら no_ratings。一時索引で高評価と低評価が各3件ある2用途の比較を確認。comparison と unique_presets を見てから、tone_deltas と tags の delta_pp を解釈する。
+
+- [用途別の好みを推薦に自動反映する](../bitwig-mcp/README.md#用途別の好みを推薦に自動反映する) には preset_recommend または preset_audition_batch の recommend を使用。正負各3音色以上を満たす範囲を exact、role、genre、overall の順で選ぶ。preference_profile.attempts と scope を確認し、profile_fallback=false で完全一致だけに限定、profile_strength=0 で補正を解除。索引コピーで4範囲を検証済み。実機の履歴0件時は scope=none。
+
+- 検索で0件の場合は preset_search の interpretation.keywords を確認。「少し明るいパッド」は「少し」が必須語になり0件。「2000年代のJazz House風のエレクトリックピアノ」は年代とジャンルが必須語になり0件。genre と role を preset_recommend に分離すると候補が得られる。optional_keywords の一致は各候補の evidence.keywords で確認し、年代を保証しない。
+
+- 初代 Serum の保存版は `preset_search` に `{"plugins":["Serum"]}` を指定する。試聴未作成の保存版も検索する場合は has_preview を省く。Serum 2 は別指定。初代の .fxp は対象外。
+
+- ZENOLOGY は `preset_search` に `{"plugins":["ZENOLOGY"]}` で内蔵と Bitwig 保存版、`{"format":"zenology"}` で内蔵のみ。2.0.9 のローカル CSV から `preset_index` の refresh で4,217件を登録。内蔵は has_preview を省き、bank と bank_slot を BROWSE で参照する。音響条件や直接ロードが必要なら試聴済みの保存版を使う。
+
+- ZENOLOGY の VST3 Contents/Resources/Patch と /Library/Application Support/Roland Cloud/ZENOLOGY の .exz・.sdz は、VEXP ヘッダーの [18,24) が ID、[32,56) がバンク名（末尾空白を除く）。32件でユーザー側の .fzi ファイル名と一致。付属 SoundList PDF は pdfplumber の find_tables でヘッダー列と番号行の座標を組み合わせ crop する。Tone Name と Drum Kit Name が対象。番号は種類ごとに重複する。Drum Kit Name に Category 欄がない場合は表種別を別途保持する。
+
+- macOS の ZENOLOGY Pro 2.0.9 は AU の FactoryPresets が -10879、BROWSE は AXUnknown。独立ホストで NSView.dataWithPDF(inside:) と PDFKit の文字列を使うと BANK、番号と NAME、MODEL、CATEGORY を取得できる。VST3 はコンポーネントとコントローラーを接続し、getState → setComponentState で同期、初期化を待ちエディターを開いた。ウィンドウサイズをビューに合わせ、BANK/CATEGORY All、BANK 昇順で31行を30行刻みで走査。RATING が末尾に移る場合がある。境界行・バンク別連番・同一キーの一致を検証する。AU と VST3 で内蔵12バンク4,217件が一致し、各 .fzi サイズは 24 + 8 × 件数。追加バンクはファイルがあっても一覧に出ない場合がある。
+
+- Serum 系は今後 Serum 2 を優先する。Serum 2 の .SerumPreset は plugin_preset_export や VST3 setState へ直接入力できない。専用ホストで Serum 2 エディターへ読み込んで processor と controller を取得し、両方を再読込できた。読み込み失敗時に直前の音色が残るため、controller の selectedPresetPath を元ファイルと毎回照合する。既存 .bwpreset は内包 .vstpreset の controller にある selectedPresetPath と presetHasBeenEdited で改名済みの未編集音色も判定できる。
+
+- ZENOLOGY Pro 2.0.9 の内蔵音色は独立 VST3 ホストの BROWSE（BANK/CATEGORY All、BANK 昇順）で選択できる。先頭へ戻し CSV の0始まり行番号分をスクロールして先頭行を選択、選択表示のバンク・番号・名前を照合して IComponent.getState を取得する。PDFKit の文字列順序は固定でない。12バンク15件の状態を確認。VST3 クラス ID 324755DF8FDF4788B4CE5B70A8037EC4、Comp のみの .vstpreset を作り、空トラックで plugin_preset_export に渡す。4件で .bwpreset 内の plugin-states/*.vstpreset の Comp が元の163,228バイトと一致。device_manage replace_preset → device_preset_save 後も一致。既存2件は独自編集の可能性があり上書きしない。出力は .vstpreset.bwpreset で preset_category は空。バンクID・番号で区別し、音色名の / を安全な文字に置換する。全件の連続動作は未検証。
+
+- Serum 2 の追加保存版は preset_search で plugins=["Serum 2"]、format="bwpreset"、bank="Factory" または "Packs" で分離できる。試聴の再測定中はキャッシュと索引の更新時点が異なることがあるため、ジョブ完了後に両者を再取得して WAV と測定値を照合する。633件で照合済み。
+
+- ZENOLOGY 2.0.9 内蔵全4,217件で独立ホストの選択と別インスタンスへの状態復元を確認。PDFKit の選択欄で番号と名前の間にモデル名が入る2例があり、バンク・番号・音色名・分類を個別に照合する。Bitwig 6.2 Beta 3 で作成した ZENOLOGY 用 .bwpreset をひな型に、Comp、参照先 UUID、revision_id、音色名、ヘッダーの preset_category と本体の文字列フィールド 0xa1、オフセットを更新した。4例で Bitwig 再保存後も分類・Comp が一致。保存版は preset_search に `{"plugins":["ZENOLOGY"],"format":"bwpreset","bank":"PRST_"}` を指定すれば元からある直下2件を除ける。カテゴリーは CSV の原表記を使用。
+
+- 旧 Serum の FXP は Serum 2 VST3 のエディターで読み込める。既存 controller の selectedPresetPath は S1 Presets のシンボリックリンクを解決して照合し、編集済みはパスだけで重複扱いしない。保存版の追加分は preset_search で `{"plugins":["Serum 2"],"format":"bwpreset","bank":"S1 Presets","has_preview":true}`。独立ホストでの試聴は cat140 の MIDI を使い、ピークをそろえた別の render_revision で登録したため他音源との類似検索は same_recipe=false を使う。BASS - BBBAKA、BASS - Zenshin は通常打鍵と広音域で無音、Macro 1 を77%にして発音確認。
+
+- ZENOLOGY 2.0.9 保存版の試聴は独立 VST3 ホストでコントローラーと状態同期後に有効化し、各 Comp を復元して getState の完全一致を確認。ドラムは音の出始めが欠ける場合があり、無音区間を先行処理したテイクと各打音を比較した。PRST_E 0197 は range で発音、余韻の長い音色は30拍・64拍で再測定。保存版は `{"plugins":["ZENOLOGY"],"format":"bwpreset","bank":"PRST_","has_preview":true}` で4,217件。パッドは category に Synth Pad/Str、query に「広がりのある」など測定条件を指定する。試聴はピーク約−6 dBFSに揃えたため、音量は試聴用の値。
+
+### VPS Avenger 2.5.3 の音色名検索
+
+- 一時 AU ホストでは FactoryPresets が -10879、GL 表示は AX 子要素と PDF テキストなし。専用ウィンドウの CONTENT でパックとカテゴリを順に選び、右列のスクロール範囲を重ねて文字形状を照合できる。カテゴリは左列を使う。Instruments などで音色名の接頭辞が複数ある。I と l、空白は要確認。
+- ローカルの ~/.bitwig-mcp/avenger-browser-2.5.3.csv は bank,category,name の UTF-8。preset_index refresh 後の format=avenger は個別音色、plugins=["Avenger"] は保存版も含む。Plucked → pluck、Bells → bell、Voice → vocal、Effects → fx を検索時に対応づける。bank は部分一致なので Factory に Factory 2 も含む。パック用 .bwpreset の試聴やパスは個別音色へ流用しない。
+- Avenger 2.5.3 VST3 の独立ホストで CONTENT の行をダブルクリックするとロードできる。1クリックでは行だけが選択される。パック切替後に左右のスクロールが残るため、パック・カテゴリ・行とロード後の上部タイトルを照合する。画面の ◀ で前のパックの末尾へ移る例あり。キーボード左矢印の合成イベントでは再現しなかった。
+- 5パック先頭と末尾の計10件で getState の Comp をクラス ID 6B417564564E47435752505241766772 の .vstpreset に入れ、空の楽器トラックで plugin_preset_export が成功。出力は .vstpreset.bwpreset となる。内包 Comp の完全一致と別ホストの表示名を確認。device_manage replace_preset で2件を読み戻し、再保存後の Comp は変化したが復元名は一致した。再保存の成否をバイト一致だけで判定しない。
+- Avenger 2.5.3 の保存版は VPS Avenger/<パック>/<分類>/<名前>.bwpreset。実機の plugin_preset_export で作った同一バージョンのひな型に、Comp、VST3 のリスト位置と長さ、参照 UUID、revision_id、音色名、preset_category、本体 0xa1、オフセットを反映。個別保存版を検索するには plugins=["Avenger"] と format=bwpreset を指定し、直下5件はパック名の bank で除外する。保存版の bank はパック/分類。検索結果の総数には元のカタログも含む。
+- 連続切替中は画面の更新と状態取得がずれるため、保存ファイルの Comp を別ホストで復元しタイトルまで照合する。XX Run Midiwars は前後移動で選べず、行の直接ダブルクリックでゲーム画面が開く特殊項目。カタログの SY Hardsyree は復元タイトルが SY Hardsvree。ファイル名はカタログ表記を採用した。
+- 保存版の試聴は個別の .bwpreset から VST3 Comp を取得し、2.5.3 の独立ホストでロード後60msと停止状態8192サンプルを経てオフライン発音できた。140 BPM、44.1 kHz・24 bitステレオ、ピーク約−6 dBFS。SQ DidgerBambule は MIDI 60 では無音、36で発音。FX Demo FX は複数音域を使用。AR Electric Love Part 1 (Vocal)、BA Acid Liner 1 (arp)、BA Bit-Worx (arp) はノートオフ後も反復し、末尾120msをフェードしたため自然な余韻の比較から外す。試聴は format=bwpreset、has_preview=true で検索。avenger-253-v1 の manifest.json と Avenger-analysis.csv に対応を記録。

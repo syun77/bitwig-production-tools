@@ -24,7 +24,7 @@ import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.invoke;
 
 public final class BitwigPresetAudition {
     public static final String OPERATION = "preset_audition";
-    private static final int MEASUREMENT_VERSION = 1;
+    private static final int MEASUREMENT_VERSION = 2;
     private static final JsonMapper JSON = JsonMapper.shared();
     private final BitwigArrangementReader reader;
     private final BitwigPresetExport presets;

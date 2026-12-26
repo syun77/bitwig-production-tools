@@ -59,6 +59,36 @@ class PresetLibraryToolTest {
         return (List<Map<String, Object>>) search(args).get("presets");
     }
 
+    @Test void avengerFormatExcludesSavedPresets() throws Exception {
+        save("VPS Avenger/Demo.bwpreset", "Synth", "");
+        index().refresh();
+        assertEquals(1, items(Map.of("plugins", List.of("Avenger"))).size());
+        assertTrue(items(Map.of("format", "avenger")).isEmpty());
+    }
+
+    @Test void zenologyCatalogAndSavedPresetsAreSeparate() throws Exception {
+        save("ZENOLOGY/Demo.bwpreset", "Brass", "");
+        index().refresh();
+        assertEquals(1, items(Map.of("plugins", List.of("ZENOLOGY"))).size());
+        assertTrue(items(Map.of("format", "zenology")).isEmpty());
+    }
+
+    @Test void serumGenerationsStaySeparate() throws Exception {
+        var original = save("Serum/Bank/Sun.bwpreset", "Pad", "");
+        save("Serum 2/Bank/Sun.bwpreset", "Pad", "");
+        Files.writeString(home.resolve("Serum/Bank/Other.fxp"), "ignored");
+        index().refresh();
+        var hits = items(Map.of("plugins", List.of("Serum"), "view", "full"));
+        assertEquals(1, hits.size());
+        assertEquals(original.toString(), hits.getFirst().get("preset_path"));
+        assertEquals(2, items(Map.of("plugins", List.of("Serum1", "Serum2"))).size());
+        for (String query : List.of("Serumのパッド", "初代セラムのパッド", "Serum 2のパッド", "セラム2のパッド")) {
+            var results = items(Map.of("query", query));
+            assertEquals(1, results.size(), query);
+            assertEquals(query.contains("2") ? "Serum 2" : "Serum", results.getFirst().get("plugin"), query);
+        }
+    }
+
     @Test void crossFieldSearchAndAliases() throws Exception {
         save("Spire/CLAP/Trance/Sun.bwpreset", "Plucks", "明るい音");
         save("Spire/VST3/Other/Sun.bwpreset", "Pluck", "");
@@ -74,6 +104,22 @@ class PresetLibraryToolTest {
         assertEquals("CLAP/Trance", matches.getFirst().get("bank"));
         assertTrue(items(Map.of("query", "Trance missing")).isEmpty());
         assertEquals(3, items(Map.of("query", "sun")).size());
+    }
+
+    @Test void compactSearchAndDetailLookup() throws Exception {
+        save("Spire/Bank/A.bwpreset","Plucks","");
+        save("Hive/Bank/B.bwpreset","Pad","");
+        index().refresh();
+        var compact=items(Map.of("query","プラック")).getFirst();
+        assertEquals(1,compact.get("rank"));
+        assertFalse(compact.containsKey("preset_path"));
+        var full=items(Map.of("preset_id",compact.get("id")));
+        assertEquals(1,full.size());
+        assertEquals(compact.get("id"),full.getFirst().get("id"));
+        assertTrue(full.getFirst().containsKey("preset_path"));
+        assertEquals(5,search(Map.of("view","agent")).get("limit"));
+        assertThrows(BitwigApiException.class,()->PresetLibraryTool.parse(Map.of("view","invalid"),"preset_search"));
+        assertThrows(BitwigApiException.class,()->PresetLibraryTool.parse(Map.of("search_mode","invalid"),"preset_search"));
     }
 
     @Test void refreshAndDisconnection() throws Exception {

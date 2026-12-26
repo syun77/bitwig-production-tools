@@ -146,12 +146,14 @@ window.addEventListener('error',initializationError);
 <small id="syncStatus" role="status"></small>
 <small id="saveWarning" class="warn" role="alert"></small>
 <div class="filters">
-  <input id="q" type="search" placeholder="音色名・バンク・日本語説明で検索" aria-label="検索">
+  <input id="q" type="search" placeholder="例　明るくて余韻が短いプラック" aria-label="検索">
+  <select id="mode" aria-label="検索方式"><option value="auto">自動判定</option><option value="semantic">自然言語</option><option value="keyword">キーワード</option></select>
   <select id="plugin" aria-label="音源"><option value="">全音源</option></select>
   <select id="cat" aria-label="カテゴリ"><option value="">全カテゴリ</option></select>
   <select id="trait" aria-label="測定タグ"><option value="">音の特徴</option></select>
   <button id="clear">絞り込み解除</button>
 </div>
+<small id="intent" role="status"></small>
 <div class="bar" id="loads" hidden><div>選択トラックへ読み込み</div><div><button class="load" id="loadA">A を Bitwig へ ↗</button> <button class="load" id="loadB">B を Bitwig へ ↗</button></div></div>
 <div class="bar"><strong id="count" aria-live="polite"></strong><small id="hint"></small></div>
 <div id="empty" hidden><p id="reason"></p><button id="broaden">試聴条件を広げる</button></div>
@@ -180,6 +182,7 @@ window.addEventListener('error',initializationError);
 <script>
 'use strict';
 /*SCRIPTS*/
+const interpret=createLanguage(/*LANGUAGE*/);
 const rows = /*DATA*/;
 const $ = id => document.getElementById(id);
 const filters = ['q','plugin','cat','trait'].map($);
@@ -630,7 +633,7 @@ function showPair() {
 
 function compare(row) {
   if (!ref) {
-    saved={values:filters.map(e=>e.value),only,group:collection.value,page,y:scrollY};
+    saved={mode:$('mode').value,values:filters.map(e=>e.value),only,group:collection.value,page,y:scrollY};
     $('strict').checked=$('other').checked=!only && !collection.value;
   }
   ref=row;
@@ -645,6 +648,7 @@ $('back').onclick=()=>{
   ref=candidate=null;
   $('loads').hidden=$('pair').hidden=$('compare').hidden=true;
   filters.forEach((e,i)=>e.value=saved.values[i]);
+  $('mode').value=saved.mode;
   only=saved.only;
   groupOptions(saved.group);
   page=saved.page;
@@ -680,6 +684,7 @@ function result(hit) {
   name.append(classify);
   if (ref && !hit.same) name.append(node('small','異なる試聴条件','warn'));
   info.append(details(hit));
+  if (hit.relevance!=null) actions.append(node('div','条件一致度 '+(hit.relevance/100).toFixed(1),'score'));
   if (ref) actions.append(node('div','類似度 '+hit.score.toFixed(3),'score'));
   const find=node('button',ref?'基準に変更':(only||collection.value)?'比較する':'類似を探す');
   find.disabled=!usable(r);
@@ -694,10 +699,19 @@ function result(hit) {
   list.append(li);
 }
 function draw(keepSelection=false) {
-  const words=fold(q.value).trim().split(/\s+/);
-  const filtered=rows.filter(r=>(!collection.value||groups.has(collection.value,r.id)) && (!only||favorites.has(r)) && (!plugin.value||r.plugin===plugin.value) && (!cat.value||r.category===cat.value)
-    && (!trait.value||r.audio_tags.includes(trait.value)) && words.every(w=>r.search.includes(w)));
-  const hits=ref?rank(filtered,ref,$('other').checked,$('strict').checked):filtered.map(row=>({row}));
+  const intent=interpret(q.value,$('mode').value);
+  $('intent').textContent=intent.labels.length?'検索条件　'+[...intent.plugins,...intent.labels,...intent.terms].join(' ・ ')+
+    (intent.measured?'　／　測定値からの推定'+(ref?'（類似度順を優先）':'（100点満点）'):''):'';
+  const filtered=[];
+  for (const row of rows) {
+    if ((collection.value && !groups.has(collection.value,row.id)) || (only && !favorites.has(row)) ||
+        (plugin.value && row.plugin!==plugin.value) || (cat.value && row.category!==cat.value) ||
+        (trait.value && !row.audio_tags.includes(trait.value))) continue;
+    const score=intent.score(row);
+    if (score>=0) filtered.push({row,relevance:intent.measured?score:null});
+  }
+  if (intent.labels.length) filtered.sort((a,b)=>b.relevance-a.relevance || a.row.id.localeCompare(b.row.id));
+  const hits=ref?rank(filtered.map(hit=>hit.row),ref,$('other').checked,$('strict').checked):filtered;
   page=Math.min(page,Math.max(0,Math.ceil(hits.length/size)-1));
   const visible=hits.slice(page*size,(page+1)*size);
   if (ref) {
@@ -723,9 +737,9 @@ function draw(keepSelection=false) {
   $('next').disabled=(page+1)*size>=hits.length;
   $('page').textContent=(hits.length?page+1:0)+' / '+Math.ceil(hits.length/size);
 }
-for (const e of [...filters,$('other'),$('strict')]) e.oninput=()=>{page=0;draw();};
+for (const e of [...filters,$('mode'),$('other'),$('strict')]) e.oninput=()=>{page=0;draw();};
 $('broaden').onclick=()=>{$('strict').checked=false;page=0;draw();};
-$('clear').onclick=()=>{only=false;groupOptions('');filters.forEach(e=>e.value='');page=0;draw();};
+$('clear').onclick=()=>{only=false;$('mode').value='auto';groupOptions('');filters.forEach(e=>e.value='');page=0;draw();};
 for (const [id,n] of [['prev',-1],['next',1]]) $(id).onclick=()=>{page+=n;draw();scrollTo(0,0);};
 draw();
 window.removeEventListener('error',initializationError);

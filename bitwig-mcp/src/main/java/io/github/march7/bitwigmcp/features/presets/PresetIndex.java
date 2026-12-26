@@ -13,7 +13,7 @@ import java.sql.SQLException;
 import java.util.*;
 
 public final class PresetIndex {
-    public static final List<String> PLUGINS = List.of("Serum 2", "Spire", "VPS Avenger", "Hive", "ZENOLOGY", "Xpand!2", "Sylenth1");
+    public static final List<String> PLUGINS = List.of("Serum", "Serum 2", "Spire", "VPS Avenger", "Hive", "ZENOLOGY", "Xpand!2", "Sylenth1");
     private final Path library;
     private final Path database;
     private final NativeIndex nativeIndex;
@@ -34,7 +34,9 @@ public final class PresetIndex {
             home.resolve(".bitwig-mcp/preset-index.sqlite3"),
             new NativeIndex(NativePresets.SERUM, Path.of("/Library/Audio/Presets/u-he/Hive"),
                 home.resolve("Library/Audio/Presets/u-he/Hive"), SpireWorkspace.SETTINGS,
-                home.resolve("Library/Application Support/LennarDigital/Sylenth1/SoundBanks")));
+                home.resolve("Library/Application Support/LennarDigital/Sylenth1/SoundBanks"),
+                home.resolve(".bitwig-mcp").resolve(ZenologyCatalog.FILE),
+                home.resolve(".bitwig-mcp").resolve(AvengerCatalog.FILE)));
     }
 
     record Entry(String plugin, String relative, String stamp, PresetMetadata meta,
@@ -48,6 +50,7 @@ public final class PresetIndex {
             return format().equals("spire") ? String.join("\0", info.library(), info.folder(), info.name(), info.filename()) : stamp;
         }
         Path nativePath() {
+            if (source.catalog()) return source.path();
             return source.path().resolve(format().equals("fxb") ? info.filename() : locator);
         }
         void checkFile(Path library) throws IOException {

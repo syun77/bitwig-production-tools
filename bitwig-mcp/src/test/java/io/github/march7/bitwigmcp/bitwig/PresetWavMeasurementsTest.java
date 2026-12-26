@@ -33,6 +33,14 @@ class PresetWavMeasurementsTest {
         assertEquals(0.2, result.releaseSeconds(), 0.01);
         assertFalse(result.releaseReachesEnd());
         assertTrue(result.sideMidDb() > 30);
+        var a=result.acoustics();
+        assertEquals(440,a.centroidHz(),5);
+        assertEquals(-1,a.stereoCorrelation(),.0001);
+        assertTrue(a.harmonicRatio()>.9);
+        assertTrue(a.flatness()<.001);
+        assertTrue(Double.isFinite(a.integratedLufs()));
+        assertTrue(PresetTone.from(result).tags().containsAll(List.of("tonal","phase_risk")));
+        assertTrue(PresetTone.from(result).scores().values().stream().allMatch(n->n>=0 && n<=100));
         assertTrue(result.bandEnergyRatios().get(1) > 0.99); // 440 Hz belongs to 180–800 Hz
     }
 
@@ -67,6 +75,10 @@ class PresetWavMeasurementsTest {
         var measured = new PresetSearch("立ち上がりが速い", "", List.of(), "", "all", "all",
             List.of(), false, 10, 0, true, "rev", List.of("short_release", "side_dominant"));
         assertEquals(1, index.search(measured).get("total"));
+        var tone=new PresetSearch("音程感のある音色", "", List.of(), "", "all", "all",
+            List.of(),false,5,0,true,"",List.of("tonal","phase_risk"));
+        assertEquals(1,index.search(tone).get("total"));
+        assertTrue(previews.get(id).containsKey("tone"));
         assertEquals(1, index.refresh().get("preview_count"));
         Files.writeString(wav, "broken");
         assertThrows(BitwigApiException.class, () -> previews.get(id));
@@ -101,7 +113,50 @@ class PresetWavMeasurementsTest {
         assertEquals(0, index.status().get("preview_count"));
     }
 
+    @Test void batchMatchesLevelsAndRetainsOrderAndPhase() throws Exception {
+        var index = new PresetIndex(directory, directory.resolve("db"));
+        Path folder = Files.createDirectories(directory.resolve("Spire"));
+        for (String name : List.of("A","B")) Files.writeString(folder.resolve(name+".bwpreset"),name);
+        index.refresh();
+        var previews = new PresetPreviews(index,null);
+        var query = new PresetSearch("", "", List.of(), "", "all", "all", List.of(), false, 10, 0, null, "", List.of());
+        var rows = (List<?>)index.search(query).get("presets");
+        String a = (String)((Map<?,?>)rows.get(0)).get("id"), b = (String)((Map<?,?>)rows.get(1)).get("id");
+        Path loud = writeWave(true), soft = writeWave(1<<17,"soft.wav");
+        var original = Files.readAllBytes(loud);
+        previews.analyze(a,loud,"rev",.5);
+        previews.analyze(b,soft,"rev",.5);
+        var result = PresetAuditionBatch.create(index,null,List.of(a,b,a),null,100,-20);
+        var items = (List<?>)result.get("segments");
+        assertEquals(List.of(a,b,a),items.stream().map(x->((Map<?,?>)x).get("id")).toList());
+        assertEquals(1.1,((Map<?,?>)items.get(1)).get("start_s"));
+        assertTrue(Files.isRegularFile(Path.of((String)result.get("manifest_path"))));
+        var data = Files.readAllBytes(Path.of((String)result.get("wav_path")));
+        int stride = RATE*6, gap = stride/10;
+        assertEquals(44+3*stride+2*gap,data.length);
+        for (int i=0; i<gap; i++) assertEquals(0,data[44+stride+i]);
+        for (int i=44; i<44+stride; i+=6) {
+            double left = PresetWavMeasurements.pcm(data,i,3);
+            assertEquals(-left,PresetWavMeasurements.pcm(data,i+3,3),1e-6);
+            assertEquals(left,PresetWavMeasurements.pcm(data,i+stride+gap,3),1e-5);
+            assertEquals(left,PresetWavMeasurements.pcm(data,i+2*(stride+gap),3));
+        }
+        var take = PresetPreview.analyze(loud,"rev",.5);
+        var plan = PresetBatchAudio.plan(List.of(take),0,0);
+        assertTrue(plan.target()<0);
+        Path limited = directory.resolve("limited.wav");
+        PresetBatchAudio.write(limited,List.of(take),plan);
+        assertEquals(-1,PresetWavMeasurements.read(limited,.5).peakDbfs(),.001);
+        org.junit.jupiter.api.Assertions.assertArrayEquals(original,Files.readAllBytes(loud));
+        Files.writeString(soft,"changed");
+        assertThrows(BitwigApiException.class,()->PresetAuditionBatch.create(index,null,List.of(a,b),null,0,-20));
+    }
+
     private Path writeWave(boolean audible) throws IOException {
+        return writeWave(audible ? 1<<22 : 0,"test.wav");
+    }
+
+    private Path writeWave(int amplitude, String filename) throws IOException {
         int dataLength = RATE * 6;
         var buffer = ByteBuffer.allocate(44 + dataLength).order(ByteOrder.LITTLE_ENDIAN);
         buffer.put(new byte[]{'R', 'I', 'F', 'F'}).putInt(36 + dataLength);
@@ -110,12 +165,12 @@ class PresetWavMeasurementsTest {
             .putShort((short) 6).putShort((short) 24);
         buffer.put(new byte[]{'d', 'a', 't', 'a'}).putInt(dataLength);
         for (int frame = 0; frame < RATE; frame++) {
-            int value = audible && frame >= RATE / 10 && frame < RATE * 7 / 10
-                ? (int) ((1 << 22) * Math.sin(2 * Math.PI * 440 * frame / RATE)) : 0;
+            int value = frame >= RATE / 10 && frame < RATE * 7 / 10
+                ? (int) (amplitude * Math.sin(2 * Math.PI * 440 * frame / RATE)) : 0;
             sample(buffer, value);
             sample(buffer, -value);
         }
-        return Files.write(directory.resolve("test.wav"), buffer.array());
+        return Files.write(directory.resolve(filename), buffer.array());
     }
 
     private static void sample(ByteBuffer buffer, int value) {

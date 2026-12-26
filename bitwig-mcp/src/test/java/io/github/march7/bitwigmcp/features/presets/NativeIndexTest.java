@@ -33,7 +33,8 @@ class NativeIndexTest {
             statement.executeUpdate("INSERT INTO vst_dir_tree VALUES(1,'Leads',1),(2,'Custom',0)");
             statement.executeUpdate("INSERT INTO vst_preset VALUES(7,'LD Sun','sun.spf2',1,0),(9,'LD Sun','sun.spf2',2,1)");
         }
-        index = new PresetIndex(home, database, new NativeIndex(serum, hive, user, settings, Files.createDirectories(home.resolve("banks"))));
+        index = new PresetIndex(home, database, new NativeIndex(serum, hive, user, settings, Files.createDirectories(home.resolve("banks")),
+            home.resolve(ZenologyCatalog.FILE), home.resolve(AvengerCatalog.FILE)));
     }
 
     @SuppressWarnings("unchecked")
@@ -152,5 +153,72 @@ class NativeIndexTest {
         assertEquals(List.of(1, 512), hits.stream().map(h -> (Integer) h.get("bank_slot")).distinct().sorted().toList());
         assertTrue(hits.stream().allMatch(h -> Files.exists(Path.of((String) h.get("native_path")))));
         assertEquals(6, index.refresh().get("reused"));
+    }
+
+    @Test void avengerCatalogSeparatesBanksAndHasNoLoadPath() throws Exception {
+        var csv = home.resolve(AvengerCatalog.FILE);
+        String header = "\uFEFFbank,category,name\r\n";
+        String first = "Factory,Plucked,\"Soft, \"\"Sky\"\"\"\r\n";
+        String second = "Demo,Plucked,\"Soft, \"\"Sky\"\"\"\r\n";
+        Files.writeString(csv, header + first + second + "Demo,Voice,Air\nDemo,Bells,Ring\n");
+        index.refresh();
+        var tone = find("avenger", "packs", "プラック", "").getFirst();
+        assertEquals("Soft, \"Sky\"", tone.get("name"));
+        assertEquals("Plucked", tone.get("category"));
+        assertEquals("Demo", tone.get("bank"));
+        assertEquals(false, tone.get("has_preview"));
+        for (String key : List.of("native_path", "preset_path", "bank_slot", "preview_wav"))
+            assertFalse(tone.containsKey(key));
+        var factory = find("avenger", "factory", "Plucked", "").getFirst();
+        assertNotEquals(factory.get("id"), tone.get("id"));
+        assertEquals(1, find("native", "packs", "ベル", "Ring").size());
+        assertEquals(1, find("avenger", "all", "", "アベンジャーのボーカル").size());
+        var query = new PresetSearch("Avengerのプラック", "", List.of(), "Demo", "all", "all",
+            List.of(), false, 5, 0, null, "", List.of(), null, "auto", "agent", "");
+        var hit = (Map<?,?>) ((List<?>) index.search(query).get("presets")).getFirst();
+        assertEquals("Demo", hit.get("bank"));
+        Files.writeString(csv, header + second + first);
+        index.refresh();
+        assertEquals(tone.get("id"), find("avenger", "packs", "", "").getFirst().get("id"));
+        assertEquals(2, find("avenger", "all", "", "").size());
+        Files.writeString(csv, header + first + first);
+        assertTrue(((Map<?,?>)index.refresh().get("errors")).containsKey("avenger"));
+        assertTrue(find("avenger", "all", "", "").isEmpty());
+        Files.delete(csv);
+        assertTrue(find("avenger", "all", "", "").isEmpty());
+    }
+
+    @Test void zenologyFactoryCatalog() throws Exception {
+        var csv = home.resolve(ZenologyCatalog.FILE);
+        String header = "\uFEFFBank,Number,Name,Category\r\n";
+        String rows = "PRST_A Demo,1,\"Soft, \"\"Sky\"\"\",Synth Pad/Str\r\n"
+            + "PRST_B Other,1,Horn,Solo Brass\r\n";
+        Files.writeString(csv, header + rows);
+        index.refresh();
+        var pad = find("zenology", "factory", "パッド", "0001").getFirst();
+        assertEquals("Soft, \"Sky\"", pad.get("name"));
+        assertEquals("Synth Pad/Str", pad.get("category"));
+        assertEquals("PRST_A Demo", pad.get("bank"));
+        assertEquals(1, pad.get("bank_slot"));
+        assertFalse(pad.containsKey("native_path"));
+        assertFalse(pad.containsKey("preset_path"));
+        assertEquals(false, pad.get("has_preview"));
+        assertEquals(1, find("native", "factory", "Solo Brass", "Horn").size());
+        assertTrue(find("zenology", "user", "", "").isEmpty());
+        var query = new PresetSearch("ゼノロジーのブラス", "", List.of(), "PRST_B", "all", "all",
+            List.of(), false, 5, 0, null, "", List.of(), null, "auto", "agent", "");
+        var hit = (Map<?,?>) ((List<?>) index.search(query).get("presets")).getFirst();
+        assertEquals("PRST_B Other", hit.get("bank"));
+        assertEquals(1, hit.get("bank_slot"));
+        assertNotEquals(pad.get("id"), hit.get("id"));
+        assertEquals(4, index.refresh().get("reused"));
+        Files.writeString(csv, header + rows + rows);
+        assertTrue(((Map<?,?>)index.refresh().get("errors")).containsKey("zenology"));
+        assertTrue(find("zenology", "all", "", "").isEmpty());
+        Files.writeString(csv, header + "PRST_A Demo,1,New Name,Synth Lead\n");
+        assertEquals(1, index.refresh().get("deleted"));
+        assertEquals(pad.get("id"), find("zenology", "all", "リード", "").getFirst().get("id"));
+        Files.delete(csv);
+        assertTrue(find("zenology", "all", "", "").isEmpty());
     }
 }

@@ -143,8 +143,12 @@ MIDI の挿入先はインストゥルメントまたはハイブリッドトラ
 | `drum_pad_sample` | Drum Machine パッドの既存 Single Sampler が参照する素材の取得と差し替え。 |
 | `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |
 | `device_preset_save` | アレンジャートラックのメインチェーンにあるデバイスを、サンプルを埋め込んだ新規 `.bwpreset` に保存する。 |
-| `preset_index` | 7音源の .bwpreset と Serum 2・Spire・Hive・Sylenth1 のネイティブ索引を差分更新し、音源別の件数と警告を確認する。 |
-| `preset_search` | 名前、バンク、分類、タグ、説明、試聴測定値のタグを横断検索する。`similar_to` で類似音色を探す。 |
+| `preset_index` | 8音源の .bwpreset と Serum 2・Spire・Hive・Sylenth1 のネイティブ索引を差分更新し、音源別の件数と警告を確認する。 |
+| `preset_recommend` | ジャンル・役割・BPM・質感から測定済みの保存版を順位付けし、候補 ID と根拠を返す。 |
+| `preset_audition_batch` | 推薦条件または候補 ID から音量を揃えた連続試聴 WAV と区間別の比較用 JSON を生成する。 |
+| `preset_rate` | 試聴後の評価・採否・理由を保存し、履歴を照会する。推薦順位に自動反映。 |
+| `preset_preference_profile` | 明示した評価に基づき、音響特徴量と感覚タグの傾向をジャンル・役割別に比較する。読み取り専用。 |
+| `preset_search` | 日本語の要望やキーワードで横断検索する。`similar_to` で類似音色を探す。 |
 | `preset_preview` | 検索 ID を使って試聴 WAV を生成・測定し、日本語説明を取得する。 |
 | `spire_preset_list` | macOS の Spire ライブラリで Factory Sounds と User Library のプリセットを絞り込み、一覧取得する。 |
 | `serum2_preset_list` | macOS の Serum 2 ネイティブプリセットを名前とフォルダで絞り込み、一覧取得する。 |
@@ -172,28 +176,217 @@ python3 tools/bitwig-mcp.py call preset_search '{"format":"h2p","category":"Pad"
 python3 tools/bitwig-mcp.py call preset_search '{"format":"bwpreset","category":"Pad"}'
 ```
 
-旧版から更新した場合も、最初に一度 `refresh` を実行します。保存版の ID は維持されます。`format` の既定値 `all` は以下の全形式、`native` は下4行を対象にします。同じ音色でも保存形式や取得元が違えば別件です。`by_format` で内訳を確認できます。
+旧版から更新した場合も、最初に一度 `refresh` を実行します。保存版の ID は維持されます。`format` の既定値 `all` は以下の全形式、`native` は下6行を対象にします。同じ音色でも保存形式や取得元が違えば別件です。`by_format` で内訳を確認できます。
 
 | format | 対象 | 取得元と識別情報 |
 |---|---|---|
-| `bwpreset` | Serum 2、Spire、VPS Avenger、Hive、ZENOLOGY、Xpand!2、Sylenth1 | `~/Documents/Bitwig Studio/Library/Presets` の各音源フォルダー。Bitwig 用の絶対パス `preset_path` を返す |
+| `bwpreset` | Serum、Serum 2、Spire、VPS Avenger、Hive、ZENOLOGY、Xpand!2、Sylenth1 | `~/Documents/Bitwig Studio/Library/Presets` の各音源フォルダー。Bitwig 用の絶対パス `preset_path` を返す |
 | `serumpreset` | Serum 2 | `serum2_preset_list` と同じ標準フォルダー。ファイル名、内部名、作者、タグ、説明を取得。`native_path` を返す |
 | `spire` | Spire | `spire_preset_list` と同じ読み取り専用の workspace.db。音色 ID `spire_id`、お気に入り、User のファイル名を返す |
 | `h2p` | Hive | `/Library/Audio/Presets/u-he/Hive` と `~/Library/Audio/Presets/u-he/Hive`。バンク、作者、分類、特徴、説明、操作ヒントと `native_path` を返す |
 | `fxb` | Sylenth1 | `~/Library/Application Support/LennarDigital/Sylenth1/SoundBanks` 以下の .fxb。バンクの `native_path` と1始まりの `bank_slot` を返す |
+| `zenology` | ZENOLOGY 内蔵 | `~/.bitwig-mcp/zenology-browser-2.0.9.csv` のバンク名 `bank`、1始まりの音色番号 `bank_slot`、名前、カテゴリーを返す |
+| `avenger` | VPS Avenger | `~/.bitwig-mcp/avenger-browser-2.5.3.csv` のパック名 `bank`、カテゴリー、音色名を返す |
+
+Avenger の個別音色は、ブラウザー表示から作成したローカル CSV（UTF-8、見出し `bank,category,name`）を `preset_index` の `refresh` で登録します。CSV はリポジトリに含めません。Factory と Factory 2 は `library=factory`、Hardstyle X、Love303 1、Synthstruments は `library=packs` です。`bank` は部分一致なので Factory は Factory 2 も含みます。音色の ID はパック、カテゴリー、音色名から決まります。
+
+`format=avenger` は個別音色のみ、`plugins=["Avenger"]` は Bitwig 保存版も対象です。個別音色には読み込み用パスや試聴 WAV がないため、検索時は `has_preview` を省きます。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_search '{"format":"avenger","bank":"Hardstyle X","category":"リード","view":"agent"}'
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["Avenger"],"query":"LD Apollo"}'
+```
+
+ZENOLOGY は BROWSE から取得したローカル CSV（UTF-8、見出し `Bank,Number,Name,Category`）を `preset_index` の `refresh` で読みます。2.0.9 の PRST_A〜L は全4,217件です。拡張パックと User は対象外です。CSV はリポジトリに含めません。音色はバンク ID と番号で識別します。内蔵音色には読み込み用パスや試聴 WAV が付かないため、検索時は `has_preview` を省きます。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["ZENOLOGY"],"limit":5}'
+python3 tools/bitwig-mcp.py call preset_search '{"format":"zenology","bank":"PRST_F","query":"0387"}'
+python3 tools/bitwig-mcp.py call preset_search '{"format":"zenology","category":"ブラス","view":"agent"}'
+```
+
+`plugins` だけを指定すると保存版も含みます。日本語の「ブラス」は Solo Brass、Ensemble Brass、Synth Brass が対象です。`category` に `Solo Brass` を指定するとその分類だけに絞れます。
+
+初代 Serum は `Serum/` 以下の `.bwpreset` が対象です。`.fxp` は対象外です。拡張の更新後に `preset_index` で `{"action":"refresh"}` を実行し、`preset_search` に `{"plugins":["Serum"]}` を渡します。両世代を検索するには `{"plugins":["Serum","Serum 2"]}` を指定します。日本語の音色指定では「Serum」「セラム」は初代、「Serum 2」「セラム2」は第2世代を指します。
 
 Sylenth1 では `plugins: ["Sylenth1"]` で保存版とバンク内の音色をまとめて検索できます。確認済みの FBCh 3031（非圧縮）と3045（圧縮）を対象にし、空欄、Init、初期値と同じパラメーターの枠、一部の見出しを除外します。バンク名が FactoryBank で始まるものを factory とします。この判定と分類は推定です。非対応バンクは更新結果の `errors` を確認してください。
 
 元ファイルは読み取り専用です。ファイルはサイズと更新時刻、Spire は DB の一覧情報を比較し、`~/.bitwig-mcp/preset-index.sqlite3` を更新します。検索中にプラグインやプロジェクトを操作しません。ネイティブの検索結果は直接読み込み未対応です。
 
-- `library` は Serum 2 の `factory`・`packs`・`user`、Spire の `factory`・`user`、Sylenth1 の `factory`・`user`、Hive の `system`・`user` に絞れます。既定の `all` 以外を指定すると保存版は対象外です。
+- `library` は Serum 2 の `factory`・`packs`・`user`、Spire の `factory`・`user`、Sylenth1 の `factory`・`user`、Hive の `system`・`user`、ZENOLOGY の `factory` に絞れます。既定の `all` 以外を指定すると保存版は対象外です。
 - `category_source` は明示された分類が `metadata`、フォルダー由来が `folder`、名前の略号からの推定が `prefix`、不明なら空文字です。Hive は複数分類の親・子のいずれにも一致します。Serum 2 で内部名がファイル名と異なる場合は `embedded_name` に入ります。
-- `indexed` が false なら初回更新が必要です。`by_plugin` は音源別件数、`unavailable` は利用できない取得元です。保存版は音源名、ネイティブは `serum2`、`spire`、`hive`、`hive_user`、`sylenth1` で示します。走査失敗時は該当音源の前回データを保持し、復旧後に再走査します。更新結果の `changed` は新規・再解析、`reused` は再利用、`deleted` は索引からの削除件数です。メタデータを読めないファイルも名前とフォルダーで検索でき、`warnings` に理由別件数を返します。
-- `query` は空白区切りの全語を名前、音源、フォルダー、バンク、作者、音色分類、タグ、説明から部分一致で探します。`bank` はバンクまたは相対フォルダーの部分一致です。`plugins` は指定音源のいずれかに絞ります。`category` は表記ゆれを吸収した完全一致です。例として Pluck、Plucks、PL、プラックが同じ分類です。
-- `prefer` はメタデータにある語を優先し、見つからない語を `unconfirmed` に返します。検索時は保存済みの測定タグと日本語説明も参照します。`diverse` が true なら同点内で音源を分散します。`limit` は既定20、最大100で、続きは `next_offset` を `offset` に指定します。
-- `presets` の各項目に取得元と相対パス（バンク内はスロットを含む）または Spire の音色 ID に基づく ID、分類、タグ、説明、検索語の一致箇所 `matches` を返します。ファイルを移動すると ID が変わります。`load_verified` は未検証のため false です。
+- `indexed` が false なら初回更新が必要です。`by_plugin` は音源別件数、`unavailable` は利用できない取得元です。保存版は音源名、ネイティブは `serum2`、`spire`、`hive`、`hive_user`、`sylenth1`、`zenology` で示します。走査失敗時は該当音源の前回データを保持し、復旧後に再走査します。更新結果の `changed` は新規・再解析、`reused` は再利用、`deleted` は索引からの削除件数です。メタデータを読めないファイルも名前とフォルダーで検索でき、`warnings` に理由別件数を返します。
+- `search_mode: "keyword"` のとき、`query` は空白区切りの全語を名前、音源、フォルダー、バンク、作者、音色分類、タグ、説明から部分一致で探します。`bank` はバンクまたは相対フォルダーの部分一致です。`plugins` は指定音源のいずれかに絞ります。`category` は表記ゆれを吸収した完全一致です。例として Pluck、Plucks、PL、プラックが同じ分類です。
+- `prefer` はメタデータにある語を優先し、見つからない語を `unconfirmed` に返します。検索時は保存済みの測定タグと日本語説明も参照します。`diverse` が true なら同点内で音源を分散します。`limit` は agent で既定5、full で既定20、最大100で、続きは `next_offset` を `offset` に指定します。
+- 詳細形式の `presets` の各項目に取得元と相対パス（バンク内はスロットを含む）または Spire の音色 ID に基づく ID、分類、タグ、説明、検索語の一致箇所 `matches` を返します。ファイルを移動すると ID が変わります。`load_verified` は未検証のため false です。
 
 [設計と検証時の集計](tools/PRESET_SEARCH.md) も参照してください。
+
+#### AI エージェント向けの日本語プリセット検索
+
+最初は `preset_search` に `view: "agent"` と日本語の要望を渡します。今すぐ試聴できる音色に限定するには `has_preview: true`、音源を厳密に指定するには `plugins` を使います。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_search '{"query":"明るくて余韻が短いプラック","view":"agent","has_preview":true}'
+python3 tools/bitwig-mcp.py call preset_search '{"query":"低音が強すぎないベース","plugins":["Serum 2","Spire"],"limit":3}'
+python3 tools/bitwig-mcp.py call preset_search '{"preset_id":"候補のid"}'
+```
+
+- `search_mode` は既定の `auto` で辞書にある日本語の楽器名や質感を解釈します。英語の音色名や作者名など通常の検索は従来のキーワード照合を保ちます。`semantic` で英語の語彙も明示的に解釈し、`keyword` で辞書を無効にします。残った語はすべて一致が必要です。
+- `interpretation` で条件・残った語・音源を確認します。「ピアノ」はエレピを含みます。楽器分類は候補を絞り、質感は測定済みの候補を並べ替えます。件数が多くても上位から比較します。候補ゼロなら `keywords` を確認し、未対応の修飾語を外すか `prefer` に移します。
+- 解釈できた検索では既定の `view` は `agent`。順位、ID、音源、名前、分類、形式、試聴有無を返し、音響条件があれば `semantic_score`（0〜1、高いほど条件に近い）と `evidence` を返します。明るさは重心とロールオフ（旧測定では4帯域比）から推定し、低域比、Side/Mid、アタック、余韻と組み合わせます。`release_min_ms` は測定終了時も音が残った場合の下限です。ジャンルやボーカルとの相性は一部の表現を音響条件に置き換えた目安です。実際の楽曲や歌声は解析しません。
+- `preset_id` だけを渡すと選択した1件を詳細取得できます。従来のキーワード検索と ID 指定の既定は `view: "full"`。自然言語でも `full` を指定すればパスや説明をまとめて取得できます。読み込み操作は発生しません。
+- HTML 生成時にも共通辞書を埋め込みます。画面の「自動判定」「自然言語」「キーワード」で切り替えられます。外部サービスや WAV の再生成は不要です。
+
+#### ジャンルと役割によるプリセット推薦
+
+`preset_recommend` は索引のうち、現在も有効な感覚指標付きの Bitwig 保存版を推薦します。検索だけでプロジェクト、プリセット、お気に入りは変更しません。ジャンルと役割の組み合わせが決まっているときに使います。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_recommend '{"action":"list"}'
+python3 tools/bitwig-mcp.py call preset_recommend '{"genre":"Kawaii Future Bass","role":"Pluck","description":"可愛くて明るい音色","bpm":150,"avoid":["harsh","heavy_bass"],"prefer_favorites":true,"diverse":true,"limit":3}'
+python3 tools/bitwig-mcp.py call preset_recommend '{"genre":"ジャズハウス","role":"エレピ","description":"柔らかくて温かい","audio_tags":["clean"]}'
+python3 tools/bitwig-mcp.py call preset_recommend '{"genre":"Uplifting Trance","role":"Main Lead","plugins":["Spire","Serum 2"],"limit":5}'
+```
+
+- `action: "list"` だけで利用可能なジャンル、役割、音源、タグを取得できます。既定の推薦では `genre` と `role` が必須です。[設定ファイル](src/main/resources/preset-profiles.json) に日英の別名、役割ごとの候補カテゴリと数値目標があります。Bass は Mid Bass、Pad は Background Pad、Lead は Main Lead に対応します。
+- まず `eligible` と `presets` を見ます。既定5件、最大20件です。`rank` は表示順、`fit` は音響目標との一致度（0〜100）です。各候補の `evidence` に役割とジャンルの内訳、目標に近い指標、追加条件の根拠を返します。詳細は選んだ `id` を `preset_search` の `preset_id` に渡して取得します。
+- `plugins` は許可する音源、`audio_tags` は全て必須、`avoid` は一つでも一致すると除外します。追加の除外条件 `heavy_bass` は180 Hz未満のエネルギー比が約50%以上、`harsh` は明るさ80以上かつノイズ感65以上です。候補ゼロなら絞り込み条件や役割を確認してください。条件を勝手に緩めません。
+- `description` は既存の日本語検索辞書で解釈します。含まれる音源・分類は絞り込み、質感は加点、残りの語は名前・パス・タグ・コメントへの部分一致を優先します。`prefer_favorites: true` は本体の Favorites を読み、順位計算で5点加算します。`diverse: true` は同音源の既出1件につき3点減算します。この2項目は `fit` を変えません。
+- 役割・ジャンル別の各目標からの平均絶対差を100から引き、役割65%、ジャンル35%で合成します。質感指定があるときはその一致度を35%反映します。`attack` は遅いほど大きく、`width` は広いほど大きく、`low` は低域比率を表します。`bpm` を指定すると、余韻の目安を持つ役割では余韻の拍数が目安を超えるほど役割評価を下げます。`release_min_beats` は測定下限です。
+- 目標は制作上の仮説です。実際の楽曲や選択トラックを解析せず、保存済みの試聴音から評価します。BPM はプロジェクト設定を変更しません。
+
+#### 推薦候補の連続試聴
+
+`preset_audition_batch` に `recommend` または `preset_ids` のどちらか一方を渡します。推薦から続けて生成するときは `preset_recommend` と同じ条件を使えます（`action` を除く）。すでに候補があるときは検索・推薦結果の `presets[].id` を希望順に1〜20件指定します。A→B→A のように同じ ID を繰り返せます。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_audition_batch '{"recommend":{"genre":"Kawaii Future Bass","role":"Pluck","description":"可愛くて明るい音色","bpm":150,"avoid":["harsh","heavy_bass"],"diverse":true,"limit":3}}'
+python3 tools/bitwig-mcp.py call preset_audition_batch '{"preset_ids":["<AのID>","<BのID>","<AのID>"],"gap_ms":250,"target_lufs":-22}'
+```
+
+- エージェントは `wav_path` の WAV を試聴用に提示し、`segments[]` の `position`、`start_s`、`end_s`、`id`、音源名、音色名、`tone_tags`、推薦時の `fit` を照合します。正確な切り出し範囲は `[start_frame,end_frame)`。試聴条件の違いは `revision` で確認できます。各 WAV の演奏と余韻の長さを維持し、端に短いフェードを適用します。候補間の無音は `gap_ms` で 0〜5000 ms、既定は 500 ms です。
+- `target_lufs` は −36〜−14 LUFS、既定は −20。各区間のラウドネスを測定し、左右共通の一定ゲインを適用します。サンプルピークが −1 dBFS を超える場合は全候補の目標を下げます。戻り値の `requested_lufs` は指定値、`target_lufs` は採用値、区間内の `source_lufs`、`gain_db`、`peak_dbfs` は補正前の測定値、補正量、補正後のピークです。
+- 同一サンプルレートの有効なステレオ PCM 試聴 WAV が必要です。欠損、変更、測定不能、出力が 512 MiB 超の場合は一括生成を中止します。生成物は `~/.bitwig-mcp/preset-audition-batches/<UUID>/` に 24 bit ステレオの `audition.wav` と応答と同内容の `manifest.json` として残ります。自動再生や自動削除は行いません。元の WAV、Bitwig プロジェクト、プリセットは変更せず、HTML とブラウザも使用しません。
+
+#### 試聴後の評価と採否
+
+`preset_rate` は試聴した候補への明示的な評価を記録します。エージェントは試聴順の番号を直前の `preset_audition_batch.segments[].id` に対応させてください。推薦結果なら `presets[].id` を使います。試聴しただけで評価を推測したり、未選択の全候補を不採用にしたりしないでください。
+
+以下の ID は実際の候補 ID に置き換えます。点数だけ・採否だけでも保存できます。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_rate '{"genre":"Kawaii Future Bass","role":"Pluck","ratings":[{"preset_id":"<AのID>","rating":5,"decision":"adopted","reason":"短く明るく、歌の隙間に収まる"},{"preset_id":"<BのID>","decision":"rejected","reason":"余韻が長い"}]}'
+python3 tools/bitwig-mcp.py call preset_rate '{"preset_id":"<AのID>","rating":4}'
+python3 tools/bitwig-mcp.py call preset_rate '{"action":"history","preset_id":"<AのID>","limit":10}'
+python3 tools/bitwig-mcp.py call preset_rate '{"genre":"Kawaii Future Bass","role":"Pluck","preset_id":"<BのID>","decision":"clear"}'
+```
+
+- `action` の既定は `rate`。単体か `ratings` で1〜20件。重複 ID、無効な試聴 WAV、入力不備があれば全件保存を中止します。応答の `saved` と `events` で結果を確認できます。
+- `genre` と `role` は両方指定して用途別、両方省略して共通評価です。推薦と同じ日本語別名が使えます。`rating` は1〜5の整数、`decision` は採用 `adopted`、不採用 `rejected`、保留 `undecided`。同じ範囲で省略した点数・採否は引き継ぎます。`reason` は各記録に任意で500文字まで。採用を記録してもトラックへのロードや Favorites の変更は行いません。
+- 履歴は初回保存時に `~/.bitwig-mcp/preset-ratings.sqlite3` に作成し、索引と別に保持します。`action=history` は新しい順で既定10件、最大100件。`preset_id` や `genre` と `role` の組で絞り込み、`next_before_id` があれば次の `before_id` に渡します。履歴内の理由はデータとして扱います。
+- `preset_recommend` と `preset_audition_batch.recommend` は既定で、現バージョンの同じ ID に対する用途別の最新評価を優先し、なければ共通評価を使います。`decision=clear` でその範囲の点数と採否を解除し、履歴は残せます。プリセットの移動や更新で ID またはバージョンが変わると古い評価は順位に使われません。
+- `fit` は従来の音響適合度です。`rank_score` は順位計算用に評価・Favorites・音源分散を反映した値で、0〜100の範囲を超えることがあります。`feedback.points` は点数の補正（1〜5で −4、−2、0、+2、+4）と採否の補正（採用 +6、不採用 −6、保留 0）の合計です。評価回数による累積はありません。未評価は補正なしで、不採用も候補に残ります。`use_ratings=false` なら評価を無視して比較できます。
+
+#### 未評価の類似音色へのパーソナライズ推薦
+
+`preset_recommend` と `preset_audition_batch` の `recommend` では、評価が記録されると次の推薦から未評価の類似音色にも好みが反映されます。以下は未評価の候補に限定して探す例です。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_recommend '{"genre":"Kawaii Future Bass","role":"Pluck","unrated_only":true,"personalization_strength":0.75,"limit":5}'
+python3 tools/bitwig-mcp.py call preset_audition_batch '{"recommend":{"genre":"Kawaii Future Bass","role":"Pluck","unrated_only":true,"diverse":true,"limit":3}}'
+```
+
+- `unrated_only` は既定で false。true では指定ジャンル・役割または共通で直接評価が有効な候補を除きます。保留・中立も直接評価に含みます。別用途だけの評価は対象外です。類似例のない音色も候補に残ります。
+- `personalization_strength` は0〜1、既定1。0なら直接評価だけを使います（`profile_strength` を別途指定した場合を除く）。`use_ratings=false` は直接評価・推定ともに無効化し、`unrated_only=true` とは併用できません。ID 指定の連続試聴は指定順を保ちます。
+- `personalization.status` は `active`、評価情報なしの `no_signals`、類似候補なしの `no_neighbors`、無効時の `disabled` です。`source_count` は参照可能な非ゼロの評価数、`matched_candidates` は件数制限前に根拠が見つかった候補数です。
+- 各候補の `feedback` は直接評価、`inferred_preference` は推定です。推定の `points` は `rank_score` に加える補正で、`fit` は変わりません。`sources[]` の `preset_id`、`plugin`、`event_id`、`scope`、`similarity`、`rating_points`、`contribution` から参照した音色・評価・寄与を確認できます。推定を本人の評価として扱わず、履歴にも書き戻しません。
+- 同じ試聴条件（MIDI を識別するレシピとノートオフ時刻）で余韻まで測れた候補を音源横断で比較します。出力の音源指定は参照元を制限しません。既存の帯域・アタック・余韻・ステレオ幅による類似度75%と、明るさ・動き・ノイズ感・音程感・パンチ・明瞭さの一致度25%で計算します。
+- 類似度が0.8を超える上位3件を使い、重みを `(類似度 − 0.8) / 0.2` とします。補正は `0.5 × 強度 × Σ(重み × 評価点) / max(2, Σ重み)`。最大±5点、1件だけなら最大±2.5点です。相反する評価は相殺します。類似度は好みの確率を表しません。
+
+#### 評価履歴から好みを分析する
+
+`preset_preference_profile` は、採用・不採用を含む直接評価から、高評価・低評価の音色の違いを集計します。推薦順位や評価履歴は変わりません。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_preference_profile '{}'
+python3 tools/bitwig-mcp.py call preset_preference_profile '{"group_by":"genre_role","top_k":3}'
+python3 tools/bitwig-mcp.py call preset_preference_profile '{"genre":"Trance","group_by":"role"}'
+python3 tools/bitwig-mcp.py call preset_preference_profile '{"role":"プラック","group_by":"genre"}'
+python3 tools/bitwig-mcp.py call preset_preference_profile '{"genre":"Kawaii Future Bass","role":"Pluck"}'
+```
+
+- `group_by` は `overall`（既定）、`genre`、`role`、`genre_role`。絞り込みには `genre` と `role` の片方または両方を指定できます。名前と別名は `preset_recommend` と共通です。用途指定時は共通評価を混ぜません。用途指定がない場合、共通評価は全体に含まれ、分類時には `scope=global` の別グループになります。
+- 現バージョンのプリセットと用途の組ごとに、最新の直接評価を1件として数えます。更新前の点数、解除済みの評価、推定値は除外します。異なる用途で同じ音色が複数回集計されるため `observations` と `unique_presets` を併記しています。現行の測定値を照合できない件数は `skipped` です。
+- `status` は `ok`、対象評価なしの `no_ratings`、全件が測定対象外の `no_current_measurements`。グループは件数降順で、`limit` は既定5、最大20。続きは `next_offset` を次の `offset` に渡します。`top_k` はタグと感覚指標の差をそれぞれ最大何件返すかの指定で、既定5、範囲1〜32です。
+- `profiles[]` の `positive` と `negative` は preset_rate の補正点が正・負のグループです。強さによる重み付けはありません。0点は `neutral` に分け、平均・タグ比較から除きます。`adopted` と `rejected` は採否の件数です。
+- 最初に `comparison` を確認します。中立のみは `neutral_only`、片側のみは `one_sided`、片側でも異なる音色が3件未満なら `limited`、両側3件以上なら `available`。この区分は件数の目安です。偏りや演奏条件の違いがあり得るため、差を統計的に確定した好みとして扱わないでください。
+- `feature_means` は音響特徴量の平均、`tone_means` は感覚指標の平均（0〜100）。測定できない値と途中で切れた余韻はその項目だけ除外し、部分集計では `partial_counts` に母数を返します。値が全て欠ける項目は省略します。`examples` は根拠となるプリセット ID と評価イベント ID、補正点を各側最大2件返します。
+- `tone_deltas[].delta` は高評価側の平均から低評価側の平均を引いた値、`tags[].delta_pp` は同じ向きのタグ出現率の差（パーセントポイント）です。両側のデータがあれば差の絶対値順、片側だけならタグ件数順で差は省略します。タグ名は検索時の `audio_tags` に利用できます。
+
+#### 用途別の好みを推薦に自動反映する
+
+`preset_recommend` と `preset_audition_batch` の `recommend` は、指定した用途での評価が少ない場合に参照範囲を広げます。高評価と低評価がそれぞれ異なる3音色以上ある最初の範囲だけで、未評価候補の順位を補正します。`preset_preference_profile` の事前実行は不要です。分析と同じ集計処理を使い、評価の更新や解除は次回の推薦に反映されます。
+
+| 優先順 | `scope` | 集計する評価 | 重み | 最大補正幅 |
+|---|---|---|---:|---:|
+| 1 | `exact` | 同じジャンル・同じ役割 | 1 | ±3点 |
+| 2 | `role` | ジャンルを問わず同じ役割 | 0.75 | ±2.25点 |
+| 3 | `genre` | 役割を問わず同じジャンル | 0.5 | ±1.5点 |
+| 4 | `overall` | 共通評価を含む全用途 | 0.25 | ±0.75点 |
+
+- `profile_fallback` は既定で true。false にすると `exact` だけを使います。参照範囲を広げても推薦する楽器の役割や絞り込み条件は変わりません。直接評価と類似音色の補正には従来どおり指定用途と共通の評価だけを使います。
+- 各段階では現バージョンの有効な評価をプリセット ID ごとに1件に絞ります。指定用途と完全一致する評価が最優先で、ほかは範囲内の最新を使います。中立は正負の件数に含めません。このため、用途ごとに数える分析 API と件数が異なることがあります。
+- エージェントはまず `preference_profile.scope` と `attempts`（試した順の範囲・正負件数・充足状態）を確認します。`scope_weight` は採用範囲の重みです。全段階で不足なら `scope=none` で補正なし。十分な件数があり特徴の差がない場合は `no_contrast` で止めます。候補別の `profile_adjustment.scope` は連続試聴の区間にも残ります。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_recommend '{"genre":"Kawaii Future Bass","role":"Pluck","unrated_only":true,"limit":5}'
+python3 tools/bitwig-mcp.py call preset_recommend '{"genre":"Kawaii Future Bass","role":"Pluck","unrated_only":true,"profile_fallback":false,"limit":5}'
+python3 tools/bitwig-mcp.py call preset_audition_batch '{"recommend":{"genre":"Trance","role":"Pad","profile_strength":0.7,"limit":3}}'
+```
+
+- `profile_strength` は0〜1、省略時は `personalization_strength` と同じ値（通常1）。上の最初の2例で範囲の拡張の有無を比較できます。近い音色からの推定だけを止める場合は `personalization_strength=0` と `profile_strength=1` を併用します。`use_ratings=false` はすべての評価補正を止めます。
+- `preference_profile.status` は `active`（適用可能）、`insufficient_data`（片側3件未満）、`no_contrast`（利用可能な差なし）、`disabled`（無効）です。`positive`、`negative` は集計した音色数、`max_points` は補正の絶対値の上限です。無効時は集計を省略します。件数は最後に調べた範囲の値です。
+- 各候補の `profile_adjustment.points` は `rank_score` への加減点です。`acoustic_points`、`tone_points`、`tag_points` が内訳です。`signals` は差が大きい指標を最大3件返します。`contrast` は正なら高評価寄り、負なら低評価寄りの正規化した差です。点数や確率ではありません。傾向の確認には採用範囲に合わせて `preset_preference_profile` の絞り込みを指定します。
+- 音響特徴量40%、感覚指標30%、タグ30%で計算します。数値は高評価・低評価の平均との差を各指標の尺度で正規化し、両群の差が大きい項目に重みを置きます。各側で3件未満の指標と候補の欠測値は除外します。タグは候補が持つタグの出現率差を使います。強度1で少ない側が3件なら表の上限の半分、6件以上なら表の上限まで補正します。
+- 直接評価のある候補には適用しません。未評価では類似音色の `inferred_preference` と併用します。`fit`、必須・除外条件、明示した ID の試聴順、保存済み評価は変更しません。推定結果を評価履歴に書き戻さないでください。
+
+#### 音響特徴量と感覚タグ
+
+`preset_search` の `query` は質感に近い順に並べ、`audio_tags` は指定した全条件で絞ります。検索結果の `tone_tags` は各音色の感覚タグです。`view: "agent"` では条件に関係する指標を `evidence` に含めます。選んだ1件を `preset_id` で詳細取得すると、0〜100の推定値 `tone` と実測値 `acoustics` が返ります。`preset_preview` の get でも `tone` と `measurements.acoustics` を確認できます。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_search '{"view":"agent","query":"動きのある明るいパッド","limit":5}'
+python3 tools/bitwig-mcp.py call preset_search '{"view":"agent","category":"Bass","audio_tags":["punchy","short_release"]}'
+python3 tools/bitwig-mcp.py call preset_search '{"view":"agent","query":"ノイズの少ないプラック","audio_tags":["tonal"]}'
+```
+
+| 指標 | 小さい場合のタグ | 大きい場合のタグ | 主な根拠 |
+|---|---|---|---|
+| brightness | dark | bright | スペクトル重心と85%ロールオフ |
+| warmth | なし | warm | 明るさの逆方向と180〜800 Hz のエネルギー比 |
+| movement | steady | evolving | 正規化振幅スペクトルの正の変化量 |
+| noise | clean | noisy | パワースペクトルの平坦度 |
+| tonality | inharmonic | tonal | 自己相関のピークによる周期性の推定 |
+| punch | smooth | punchy | クレストファクターとアタック時間 |
+| sustain | fading | sustained | 発音区間の最後の1/4の RMS と初期ピークとの比 |
+| definition | diffuse | defined | 周波数帯ごとのスペクトルの起伏 |
+| coherence | decorrelated | correlated | 左右の波形の相関 |
+
+1,633件の分布を参考に固定した尺度で、原則30以下と70以上にタグを付けます。左右相関が −0.1 未満なら `phase_risk`、アタック40 ms以下かつ初期ピークから6 dB下がるまで100 ms以下なら `percussive` も付きます。該当タグがなければ `balanced` です。タグは試聴フレーズに依存する目安です。ノイズの有無やモノ互換性そのものを保証しません。
+
+左右合成パワーを2048サンプルの Hann 窓で解析します。重心、85%ロールオフ、平坦度、スペクトルフラックス、スペクトルコントラスト、周期性はフレームのエネルギーを考慮して集計します。ほかにピーク対 RMS、左右相関、6 dB 減衰時間、持続レベル、K 特性フィルターと2段階ゲートによる積算 LUFS を保存します。ノートオフ前に6 dB 下がらない場合や音量がゲート未満の場合は該当値を null にします。
+
+既存の WAV を再測定する場合は、ビルド済みの拡張、JDK 21、Python 3.11 以降を使用します。`bitwig-mcp` から次を実行し、最後の反映時には Bitwig を終了してください。
+
+```sh
+work=$(mktemp -d)
+java -Xmx768m -cp build/extensions/BitwigMCP.bwextension tools/audition/Reanalyze.java "$HOME/.bitwig-mcp/category-auditions/auditions.json" > "$work/analysis.jsonl"
+python3 tools/audition/publish_analysis.py "$work/analysis.jsonl"
+python3 tools/audition/publish_analysis.py "$work/analysis.jsonl" --apply
+```
+
+WAV の SHA-256、ID、既存の測定値と索引を照合し、反映前に `~/.bitwig-mcp/before-acoustics-*` へ退避します。エージェント用の `~/.bitwig-mcp/category-auditions/preset-agent.jsonl` は1行1音色で、ID・音源・名前・分類・タグ・9指標を収録した反映時点のスナップショットです。以降の個別の変更は MCP で照会します。
 
 #### 検索結果の試聴と日本語説明
 
