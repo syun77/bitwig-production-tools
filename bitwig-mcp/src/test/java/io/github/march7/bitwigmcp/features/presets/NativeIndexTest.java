@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.features.presets;
 
+import io.github.march7.bitwigmcp.bitwig.PresetPreview;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -103,6 +104,28 @@ class NativeIndexTest {
         assertFalse(Files.exists(workspace));
         Files.move(moved, workspace);
         assertEquals(2, index.refresh().get("reused"));
+    }
+
+    @Test void cachedRowsFollowExternalUpdatesAndLiveFiles() throws Exception {
+        Path root = Files.createDirectories(home.resolve("Spire"));
+        Path source = Files.writeString(root.resolve("Sun.bwpreset"), "source");
+        index.refresh();
+        index.warmUp();
+        var rows = index.indexed();
+        assertSame(rows, index.indexed());
+        var entry = rows.entries().get("Spire/Sun.bwpreset");
+        var wav = Files.writeString(home.resolve("test.wav"), "placeholder");
+        var preview = new PresetPreview(wav.toString(), PresetPreview.stamp(wav), "hash", "rev", 1, "manual", null);
+        new PresetIndex(home, database).store(Map.of(entry, preview));
+        assertEquals(preview, index.snapshot().previews().get(entry.relative()));
+        var moved = Files.move(wav, home.resolve("away.wav"));
+        assertTrue(index.snapshot().previews().isEmpty());
+        Files.move(moved, wav);
+        assertEquals(preview, index.snapshot().previews().get(entry.relative()));
+        Files.writeString(source, "changed source");
+        assertTrue(index.snapshot().previews().isEmpty());
+        Files.move(root, home.resolve("offline"));
+        assertFalse(index.indexed().entries().containsKey(entry.relative()));
     }
 
     @Test void upgradePreservesSavedIdAndIsolatesMissingRoot() throws Exception {

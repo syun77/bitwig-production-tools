@@ -69,18 +69,80 @@ public final class PresetIndex {
         return new org.sqlite.JDBC().connect("jdbc:sqlite:" + database, new Properties());
     }
 
-    synchronized Snapshot snapshot() throws SQLException {
-        if (!Files.exists(database)) return new Snapshot(Map.of(), Set.copyOf(PLUGINS));
-        try (Connection db = open()) {
-            return read(db);
+    // Cache decoded rows only. Roots, source files and preview WAVs can change independently.
+    private record CacheKey(Object file, long size, java.nio.file.attribute.FileTime modified, Set<String> missing) {}
+    private CacheKey cacheKey;
+    private Snapshot cached;
+
+    private CacheKey key(Set<String> missing) {
+        try {
+            if (!Files.notExists(database.resolveSibling(database.getFileName() + "-wal"))) return null;
+            var attrs = Files.readAttributes(database, BasicFileAttributes.class);
+            return new CacheKey(attrs.fileKey(), attrs.size(), attrs.lastModifiedTime(), missing);
+        } catch (IOException ignored) {
+            return null;
         }
     }
 
-    private Snapshot read(Connection db) throws SQLException {
+    private Set<String> missingRoots(Connection db) throws SQLException {
+        Set<String> missing = nativeIndex == null ? new TreeSet<>() : nativeIndex.offline(db);
+        for (String plugin : PLUGINS) if (!Files.isDirectory(library.resolve(plugin))) missing.add(plugin);
+        return missing;
+    }
+
+    synchronized Snapshot indexed() throws SQLException {
+        if (!Files.exists(database)) return new Snapshot(Map.of(), Set.copyOf(PLUGINS));
+        try (Connection db = open()) {
+            db.setAutoCommit(false);
+            var missing = missingRoots(db);
+            var current = key(missing);
+            if (current != null && current.equals(cacheKey)) return cached;
+            var data = read(db, missing);
+            cached = data;
+            cacheKey = current;
+            return data;
+        }
+    }
+
+    public void warmUp() {
+        try {
+            indexed();
+        } catch (SQLException ignored) {
+            // Startup must not depend on the index. The first request retries and reports errors.
+        }
+    }
+
+    synchronized Snapshot snapshot() throws SQLException {
+        return available(indexed());
+    }
+
+    private PresetPreview currentPreview(Snapshot data, Entry entry) {
+        var preview = data.previews().get(entry.relative());
+        if (preview == null) return null;
+        try {
+            entry.checkFile(library);
+            return preview.available(false) ? preview : null;
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private Snapshot available(Snapshot data) {
+        var previews = new HashMap<String, PresetPreview>();
+        for (String key : data.previews().keySet()) {
+            var preview = currentPreview(data, data.entries().get(key));
+            if (preview != null) previews.put(key, preview);
+        }
+        return new Snapshot(data.entries(), data.offline(), previews);
+    }
+
+    private Snapshot read(Connection db, Set<String> missing) throws SQLException {
         var snapshot = saved(db);
+        snapshot.offline().addAll(missing);
         if (nativeIndex != null) nativeIndex.read(db, snapshot.entries(), snapshot.offline());
         snapshot.entries().values().removeIf(entry -> snapshot.offline().contains(entry.root()));
-        return new Snapshot(snapshot.entries(), snapshot.offline(), PreviewStore.read(db, snapshot.entries(), library));
+        return new Snapshot(Collections.unmodifiableMap(snapshot.entries()), Collections.unmodifiableSet(snapshot.offline()),
+            Collections.unmodifiableMap(PreviewStore.read(db, snapshot.entries())));
     }
 
     private Snapshot saved(Connection db) throws SQLException {
@@ -97,7 +159,6 @@ public final class PresetIndex {
                         rows.getString("device"), rows.getString("warning"))));
             }
         }
-        for (String plugin : PLUGINS) if (!Files.isDirectory(library.resolve(plugin))) offline.add(plugin);
         return new Snapshot(entries, offline);
     }
 
@@ -170,12 +231,13 @@ public final class PresetIndex {
                 reused += nativeCounts.reused();
                 deleted += nativeCounts.deleted();
             }
-            var result = summary(read(db));
+            var result = summary(available(read(db, missingRoots(db))));
             result.put("changed", changed);
             result.put("reused", reused);
             result.put("deleted", deleted);
             result.put("errors", errors);
             db.commit();
+            cacheKey = null;
             return result;
         }
     }
@@ -215,6 +277,7 @@ public final class PresetIndex {
             db.setAutoCommit(false);
             PreviewStore.put(db, previews);
             db.commit();
+            cacheKey = null;
         }
     }
 
@@ -264,13 +327,14 @@ public final class PresetIndex {
         return files;
     }
 
+    Map<String,PresetVoicing> voicings() throws SQLException {
+        if (!Files.exists(database)) return Map.of();
+        try (var db = open()) { return PresetVoicing.read(db); }
+    }
+
     public synchronized Map<String, Object> search(PresetSearch query) throws SQLException {
-        var snapshot = snapshot();
-        Map<String,PresetVoicing> voices = Map.of();
-        if (Files.exists(database)) {
-            try (var db = open()) { voices = PresetVoicing.read(db); }
-        }
-        var result = query.search(library, snapshot.entries().values(), snapshot.previews(), voices);
+        var snapshot = indexed();
+        var result = query.search(library, snapshot.entries().values(), entry -> currentPreview(snapshot, entry), voicings());
         result.put("unavailable", snapshot.offline());
         result.put("indexed", Files.exists(database));
         return result;

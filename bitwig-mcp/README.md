@@ -154,6 +154,7 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `sample_index_register` | 指定フォルダや Bitwig のサウンドコンテンツロケーションを単一 SQLite に差分登録する。 |
 | `sample_index_locations` | Bitwig の設定にあるサウンドコンテンツロケーションを取り込まずに確認する。 |
 | `sample_index_analyze` | 登録済みサンプルの音響特徴をローカルで差分測定する。 |
+| `sample_targets` | 選択楽器トラックの Single Sampler、Drum Machine の空パッドと置換可能なパッドを取得する。 |
 | `sample_load` | 検索結果の絶対パスまたは試聴番号から、元の素材を Sampler または Drum Machine に読み込む。 |
 | `sample_audition_batch` | 検索条件または順序付きの登録済み素材から、音量を揃えた試聴 WAV と区間別の JSON を作る。 |
 | `sample_index_search` | 楽器、素材種別、BPM、キー、長さ、音響タグで絞り込み、類似度、選定理由、絶対パスを返す。 |
@@ -212,6 +213,23 @@ python3 tools/bitwig-mcp.py call preset_search '{"format":"spire","library":"use
 python3 tools/bitwig-mcp.py call preset_search '{"format":"h2p","category":"Pad","query":"soft attack"}'
 python3 tools/bitwig-mcp.py call preset_search '{"format":"bwpreset","category":"Pad"}'
 ```
+
+### 対象トラックの MIDI に合わせて候補を選ぶ
+
+Bitwig 内の `preset_search`、`preset_recommend`、`preset_audition_batch` の `recommend` は、既定で選択中の楽器・ハイブリッドトラックを読み取ります。別のトラックは 0 始まりの `track_index` で指定します。選択や再生、トラックの設定は変更しません。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_search '{"query":"saw","has_preview":true,"track_index":5,"limit":8}'
+python3 tools/bitwig-mcp.py call preset_recommend '{"genre":"EDM","role":"Pluck","limit":8}'
+python3 tools/bitwig-mcp.py call preset_audition_batch '{"recommend":{"genre":"EDM","role":"Pluck","track_index":5,"limit":8}}'
+```
+
+- アレンジャー全体の MIDI クリップを対象に、ミュート、トリミング、ループを反映して異なる音高の重なりを数えます。同音の重複は1音です。1/16拍未満の重なりは、1/32拍以内に発音を開始し十分に重なる短い和音を除き、レガートとして扱います。同時発音、2回以上の和音区間、発音時間の10%以上の重なり、半拍以上の持続のいずれかで複音と判定します。
+- 複音時は必要音数以上の Poly かつグライドなしと確認できた候補を、件数制限より先に優先します。優先グループ内、残りのグループ内では各ツールの従来の順位を使います。上限・グライド不明の候補も残ります。厳密に絞り込む場合は次の発音条件を指定します。
+- 単音では Mono、Legato、Poly を通常の順位で扱います。空トラック、選択なし、取得失敗、投影上限（50,000音）超過でも通常順位です。`match_midi:false` で判定を省略できます。単独 CLI、`preset_id` の個別照会、`preset_ids` による明示的な試聴順には自動優先を適用しません。
+- 結果の `target_midi.kind` は melody / dyads / chords / empty / unknown、`required_voices` は必要音数、`chord_fraction` は無音を除いた和音時間の割合です。複音時の `midi_preferred` は各候補の優先有無です。候補選定と INSERT 後のコード自動対応は独立しています。
+
+### 保存された発音設定で絞り込む
 
 [発音設定の一括解析](../X-TOUCH%20MINI%20Companion/README.md#発音設定の一括解析)後は、`voice_mode`（poly / mono / mixed / unknown）、`min_voices`（2〜256）、`glide`（true / false）で絞り込めます。条件はページ分割前にすべて適用されます。Poly でも上限不明なら最低音数の指定時に除外されます。グライド不明も false には含めません。解析済みの項目だけが結果の `voice_mode`、`voices`、`glide` に入ります。未解析、解析版違い、ファイル変更済みの場合は絞り込み対象外です。Hive 固有形式を含む検索結果すべてが INSERT できるわけではありません。試聴版のあるものには `has_preview` を指定します。
 
@@ -329,6 +347,17 @@ python3 tools/bitwig-mcp.py call preset_recommend '{"genre":"Uplifting Trance","
 - `description` は既存の日本語検索辞書で解釈します。含まれる音源・分類は絞り込み、質感は加点、残りの語は名前・パス・タグ・コメントへの部分一致を優先します。`prefer_favorites: true` は本体の Favorites を読み、順位計算で5点加算します。`diverse: true` は同音源の既出1件につき3点減算します。この2項目は `fit` を変えません。
 - 役割・ジャンル別の各目標からの平均絶対差を100から引き、役割65%、ジャンル35%で合成します。質感指定があるときはその一致度を35%反映します。`attack` は遅いほど大きく、`width` は広いほど大きく、`low` は低域比率を表します。`bpm` を指定すると、余韻の目安を持つ役割では余韻の拍数が目安を超えるほど役割評価を下げます。`release_min_beats` は測定下限です。
 - 目標は制作上の仮説です。実際の楽曲や選択トラックを解析せず、保存済みの試聴音から評価します。BPM はプロジェクト設定を変更しません。
+
+#### 検索してそのまま Companion で試聴する
+
+macOS で試聴まで行う場合は、検索条件を直接バッチに渡して `--open-companion` を付けます。リポジトリ内のビルド済み `X-TOUCH MINI Companion/dist/X-TOUCH MINI Companion.app` に生成した一覧を渡します。開くと現在の試聴は停止し、新しい一覧に切り替わります。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_audition_batch '{"recommend":{"genre":"EDM","role":"Pluck","limit":10}}' --open-companion
+python3 tools/bitwig-mcp.py call sample_audition_batch '{"search":{"library":"sounds","instrument":"kick","limit":10}}' --open-companion
+```
+
+候補を選んだ後は同じオプションで `preset_ids` または `sample_paths` を渡せます。起動に失敗した場合も、生成済みの `manifest_path` は標準出力に残ります。
 
 #### 推薦候補の連続試聴
 
@@ -751,6 +780,10 @@ python3 tools/bitwig-mcp.py call sample_audition_batch '{"sample_paths":["/absol
 試聴は返された `wav_path` を開きます。番号と元のファイルの対応は `segments` と `manifest_path` にあります。元の音声やプロジェクトは変更せず、自動再生もしません。[音量と区間の仕様](tools/SAMPLE_SEARCH.md#連続試聴)
 
 #### 選んだサンプルを読み込む
+
+試聴一覧の各区間には原音の長さ `duration_seconds`、種別 `kind`、`bpm`、`key` を含めます。判定できない属性は null または unknown です。
+
+[Companion](../X-TOUCH%20MINI%20Companion/SAMPLE_INSERT.md) は `sample_targets` に空のオブジェクトを渡して選択トラックの候補を取得します。トラック名の重複は解消してください。`sample_load` の確認付き操作には候補の `chain_id`、パッド内の置換では `pad_id`、置換時は `expected_path`、原音の `source_path` と `source_stamp` を渡します。識別子は実行中のプロジェクト専用です。空パッドへの要求後は候補を再取得してください。
 
 `sample_load` に、検索結果の `absolute_path` または連続試聴の `manifest_path` と1始まりの `position` を渡します。比較用 WAV の音量調整や切り出しは適用されません。
 

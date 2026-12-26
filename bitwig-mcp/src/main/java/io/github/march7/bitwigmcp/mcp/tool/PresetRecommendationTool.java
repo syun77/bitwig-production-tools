@@ -21,7 +21,7 @@ public final class PresetRecommendationTool {
         "tonal","inharmonic","smooth","punchy","fading","sustained","defined","diffuse","correlated",
         "decorrelated","phase_risk","percussive","balanced");
 
-    private static final String PROPERTIES = """
+    private static final String PROPERTIES = PresetMidiTarget.PROPERTIES + """
                   "genre":{"type":"string","description":"Required for recommendations, e.g. Kawaii Future Bass, Electro Swing, Uplifting Trance, Jazz House. Japanese aliases accepted."},
                   "role":{"type":"string","description":"Required, e.g. Main Lead, Background Pad, Chord, Pluck, Sub Bass, Mid Bass, Arpeggio, FX, Electric Piano, Brass."},
                   "description":{"type":"string","description":"Optional Japanese or English preferences, e.g. 明るくて余韻が短い. Recognized categories and plugins constrain results."},
@@ -48,7 +48,7 @@ public final class PresetRecommendationTool {
                 }}
                 """.formatted(PROPERTIES);
 
-    public static McpServerFeatures.SyncToolSpecification specification(PresetIndex index,ClassLoader loader,StructuredLogger logger) {
+    public static McpServerFeatures.SyncToolSpecification specification(PresetIndex index,ClassLoader loader,StructuredLogger logger,PresetMidiTarget target) {
         var tool=McpSchema.Tool.builder().name(OP)
             .description("Recommend measured Bitwig presets for genre + musical role. Read only. Use action=list for supported names. fit is acoustic target match (0-100), not probability. Use preset_search with preset_id=id for paths and measurements.")
             .inputSchema(McpJson.MAPPER,SCHEMA).build();
@@ -60,12 +60,16 @@ public final class PresetRecommendationTool {
                     catalog.put("audio_tags",new TreeSet<>(TAGS));
                     return catalog;
                 }
-                return PresetRecommender.recommend(index,loader,parse(args));
+                return PresetRecommender.recommend(index,loader,parse(args,target));
             })).build();
     }
 
     static PresetRecommender.Request parse(Map<String,Object> args) {
-        if (!Set.of("action","genre","role","description","bpm","plugins","audio_tags","avoid",
+        return parse(args,null);
+    }
+
+    static PresetRecommender.Request parse(Map<String,Object> args, PresetMidiTarget target) {
+        if (!Set.of("track_index","match_midi","action","genre","role","description","bpm","plugins","audio_tags","avoid",
                     "prefer_favorites","diverse","limit","use_ratings","personalization_strength","unrated_only","profile_strength","profile_fallback").containsAll(args.keySet())
                 || !"recommend".equals(args.getOrDefault("action","recommend")))
             throw invalid("Expected genre and role or action=list alone");
@@ -105,7 +109,7 @@ public final class PresetRecommendationTool {
             throw invalid("Unknown tag. Use measured audio_tags or avoid harsh/heavy_bass");
         if (!Collections.disjoint(required,avoid)) throw invalid("Cannot require and avoid the same tag");
         return new PresetRecommender.Request(genre,role,description,bpm,plugins,required,avoid,favorites,diverse,limit.intValue(),
-            useRatings,strength.doubleValue(),unrated,profileStrength.doubleValue(),fallback);
+            useRatings,strength.doubleValue(),unrated,profileStrength.doubleValue(),fallback, PresetMidiTarget.resolve(target,args,OP));
     }
 
     private static List<String> strings(Map<String,Object> args,String key) {

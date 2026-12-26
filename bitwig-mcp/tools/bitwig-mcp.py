@@ -3,6 +3,8 @@
 
 import argparse
 import json
+from pathlib import Path
+import subprocess
 import sys
 import time
 import urllib.error
@@ -109,6 +111,17 @@ def connect(port, timeout, wait, required=None):
             time.sleep(min(0.5, max(0, deadline - time.monotonic())))
 
 
+def open_companion(tool, result):
+    data = json.loads(result["content"][0]["text"])["data"]
+    manifest = Path(data["manifest_path"]).resolve(strict=True)
+    kind = tool.split("_", 1)[0]
+    batches = (Path.home() / ".bitwig-mcp" / f"{kind}-audition-batches").resolve()
+    if manifest.name != "manifest.json" or manifest.parent.parent != batches or not manifest.is_file():
+        raise McpError("Unexpected audition manifest path")
+    app = Path(__file__).resolve().parents[2] / "X-TOUCH MINI Companion/dist/X-TOUCH MINI Companion.app"
+    subprocess.run(["/usr/bin/open", "-a", str(app), str(manifest)], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=61169)
@@ -120,7 +133,11 @@ def main():
     call_parser = actions.add_parser("call", help="Call a tool from the current tool list")
     call_parser.add_argument("tool")
     call_parser.add_argument("arguments", help="JSON object of arguments, or - for stdin")
+    call_parser.add_argument("--open-companion", action="store_true",
+                             help="Open the generated sample or preset audition in X-TOUCH MINI Companion")
     args = parser.parse_args()
+    if args.action == "call" and args.open_companion and args.tool not in ("sample_audition_batch", "preset_audition_batch"):
+        parser.error("--open-companion requires sample_audition_batch or preset_audition_batch")
     if args.timeout is None:
         args.timeout = 720 if getattr(args, "tool", None) == "arrangement_transcribe_to_midi" else 15
     if not 1 <= args.port <= 65535 or not args.timeout > 0 or not args.wait >= 0:
@@ -137,6 +154,11 @@ def main():
         else:
             result = client.request("tools/call", {"name": args.tool, "arguments": arguments})
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        if args.action == "call" and args.open_companion and not result.get("isError"):
+            try:
+                open_companion(args.tool, result)
+            except (OSError, subprocess.CalledProcessError, KeyError, TypeError, ValueError, IndexError, McpError) as error:
+                raise McpError(f"Audition created but Companion could not open it: {error}") from error
         return int(args.action == "call" and result.get("isError", False))
     except (urllib.error.URLError, TimeoutError, McpError, ValueError, KeyError) as failure:
         print(str(failure), file=sys.stderr)

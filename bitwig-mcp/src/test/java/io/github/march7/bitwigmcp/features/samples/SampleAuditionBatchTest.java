@@ -67,6 +67,9 @@ class SampleAuditionBatchTest {
         var rows = (List<?>)result.get("segments");
         var first = (Map<?,?>)rows.getFirst();
         var second = (Map<?,?>)rows.get(1);
+        assertEquals(0.2, ((Number) first.get("duration_seconds")).doubleValue(), 0.001);
+        assertTrue(first.keySet().containsAll(List.of("kind", "key", "bpm")));
+        assertEquals(SampleIndex.sourceStamp(a), first.get("source_stamp"));
         assertEquals(9600L, first.get("end_frame"));
         assertEquals(21600L, second.get("start_frame"));
         assertEquals(20, (double)second.get("gain_db") - (double)first.get("gain_db"), 0.01);

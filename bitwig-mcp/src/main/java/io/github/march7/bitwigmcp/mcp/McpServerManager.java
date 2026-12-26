@@ -40,6 +40,7 @@ import io.github.march7.bitwigmcp.mcp.tool.PresetAuditionTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetDescriptionTool;
 import io.github.march7.bitwigmcp.mcp.tool.Serum2PresetTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetLibraryTool;
+import io.github.march7.bitwigmcp.mcp.tool.PresetMidiTarget;
 import io.github.march7.bitwigmcp.mcp.tool.PresetLoadTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetPreviewTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetRecommendationTool;
@@ -198,6 +199,7 @@ public class McpServerManager {
 
         var sampleIndex = SampleIndex.local();
         var presetIndex = PresetIndex.local();
+        var midiTarget = new PresetMidiTarget(bitwigApiFacade::selectedInstrumentIndex, arrangementController::presetNotes);
         auditionServlet = new ServletHolder(new AuditionServlet(bitwigApiFacade, presetIndex, getHost().getClass().getClassLoader()));
         McpServer.sync(this.transportProvider)
             .serverInfo("Bitwig MCP", extensionDefinition.getVersion())
@@ -242,6 +244,7 @@ public class McpServerManager {
                 SampleIndexTool.analyze(sampleIndex, structuredLogger),
                 SampleIndexTool.search(sampleIndex, structuredLogger),
                 SampleIndexTool.audition(sampleIndex, structuredLogger),
+                SampleLoadTool.targets(bitwigApiFacade, arrangementController, structuredLogger),
                 SampleLoadTool.specification(sampleIndex, bitwigApiFacade, arrangementController, structuredLogger),
                 BrowserInventoryTool.chains(arrangementController, structuredLogger),
                 DrumMachineTool.specification(bitwigApiFacade, structuredLogger),
@@ -295,10 +298,10 @@ public class McpServerManager {
                 NoteTool.velocitySpecification(noteController, structuredLogger)
             )
             .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
-            .tools(PresetLibraryTool.specifications(structuredLogger, presetIndex))
+            .tools(PresetLibraryTool.specifications(structuredLogger, presetIndex, midiTarget))
             .tools(PresetLoadTool.specification(presetIndex, bitwigApiFacade, structuredLogger))
-            .tools(PresetRecommendationTool.specification(presetIndex, getHost().getClass().getClassLoader(), structuredLogger))
-            .tools(PresetAuditionBatchTool.specification(presetIndex, getHost().getClass().getClassLoader(), structuredLogger))
+            .tools(PresetRecommendationTool.specification(presetIndex, getHost().getClass().getClassLoader(), structuredLogger, midiTarget))
+            .tools(PresetAuditionBatchTool.specification(presetIndex, getHost().getClass().getClassLoader(), structuredLogger, midiTarget))
             .tools(PresetRateTool.specification(presetIndex, structuredLogger))
             .tools(PresetPreferenceProfileTool.specification(presetIndex, structuredLogger))
             .tools(PresetPreviewTool.specification(presetIndex, presetAudition, structuredLogger))
@@ -307,6 +310,9 @@ public class McpServerManager {
             .tools(MsegCurveTool.specification(arrangementController, structuredLogger))
             .build();
         logger.info("McpServerManager: MCP server built and tools registered");
+
+        Thread.ofPlatform().daemon().name("Bitwig MCP preset index").priority(Thread.MIN_PRIORITY)
+            .start(presetIndex::warmUp);
 
         // 4. Return the MCP servlet
         return new ServletHolder(this.transportProvider);

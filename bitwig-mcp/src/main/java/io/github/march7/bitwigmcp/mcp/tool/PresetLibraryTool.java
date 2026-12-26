@@ -21,6 +21,11 @@ public final class PresetLibraryTool {
     }
 
     public static List<McpServerFeatures.SyncToolSpecification> specifications(StructuredLogger logger, PresetIndex index) {
+        return specifications(logger,index,null);
+    }
+
+    public static List<McpServerFeatures.SyncToolSpecification> specifications(StructuredLogger logger, PresetIndex index,
+            PresetMidiTarget target) {
         var refresh = McpSchema.Tool.builder().name("preset_index")
             .description("Refresh or inspect native Serum 2, Hive, Spire, Sylenth1, VPS Avenger, ZENOLOGY, KORG M1 and .bwpreset indexes for Serum, Serum 2, Spire, VPS Avenger, Hive, ZENOLOGY, Sylenth1 and Xpand!2. Does not change presets.")
             .inputSchema(McpJson.MAPPER, """
@@ -32,6 +37,7 @@ public final class PresetLibraryTool {
             .description("Find indexed synth presets by Japanese request. Prefer view=agent, limit=5. Use has_preview=true for measured sounds. Omit it for Avenger browser tones (bank and category only), KORG M1 (bank Program or Combination) and ZENOLOGY factory tones (bank and bank_slot). semantic_score (0-1) ranks measured preferences, not confidence. Use preset_id for full details and .bwpreset path, preset_load for loadable M1 results, similar_to for audio neighbors. Read only.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
+                  %s
                   "view":{"type":"string","enum":["agent","full"],"description":"agent: compact ranked candidates, default for interpreted requests. full: paths, tags and descriptions, default for legacy keyword searches and preset_id."},
                   "preset_id":{"type":"string","minLength":1,"description":"Retrieve one preset by its search result id. Omit previous search filters."},
                   "search_mode":{"type":"string","enum":["auto","semantic","keyword"],"default":"auto","description":"auto interprets Japanese and recognized timbre requests. semantic enables the local dictionary for English too. keyword requires all literal words."},
@@ -55,7 +61,7 @@ public final class PresetLibraryTool {
                   "limit":{"type":"integer","minimum":1,"maximum":100,"description":"Default 5 for agent, 20 for full."},
                   "offset":{"type":"integer","minimum":0,"default":0}
                 }}
-                """).build();
+                """.formatted(PresetMidiTarget.PROPERTIES)).build();
         return List.of(
             McpServerFeatures.SyncToolSpecification.builder().tool(refresh)
                 .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation("preset_index",
@@ -70,11 +76,15 @@ public final class PresetLibraryTool {
             McpServerFeatures.SyncToolSpecification.builder().tool(search)
                 .callHandler((exchange, request) -> McpErrorHandler.executeWithValidation("preset_search",
                     request.arguments() == null ? Map.of() : request.arguments(), logger,
-                    PresetLibraryTool::parse, index::search)).build());
+                    (args,op) -> parse(args,op,target), index::search)).build());
     }
 
     public static PresetSearch parse(Map<String, Object> args, String op) {
-        if (!Set.of("query", "search_mode", "view", "preset_id", "plugins", "category", "bank", "format", "library", "prefer", "diverse", "limit", "offset", "has_preview", "render_revision", "audio_tags",
+        return parse(args,op,null);
+    }
+
+    public static PresetSearch parse(Map<String,Object> args, String op, PresetMidiTarget target) {
+        if (!Set.of("track_index","match_midi","query", "search_mode", "view", "preset_id", "plugins", "category", "bank", "format", "library", "prefer", "diverse", "limit", "offset", "has_preview", "render_revision", "audio_tags",
                 "similar_to", "other_plugins_only", "same_recipe", "voice_mode", "min_voices", "glide")
                 .containsAll(args.keySet())) throw invalid("Unexpected parameter");
         String mode=args.containsKey("search_mode")?string(args,"search_mode"):"auto";
@@ -114,7 +124,8 @@ public final class PresetLibraryTool {
         return new PresetSearch(query, string(args, "category"), plugins, string(args, "bank"), format, library,
             strings(args, "prefer"), diverse, integer(args, "limit", view.equals("agent")?5:20, 1, 100),
             integer(args, "offset", 0, 0, Integer.MAX_VALUE), (Boolean) args.get("has_preview"),
-            string(args, "render_revision"), strings(args, "audio_tags"), similarity, mode, view, idFilter, voiceMode, minVoices, (Boolean) args.get("glide"));
+            string(args, "render_revision"), strings(args, "audio_tags"), similarity, mode, view, idFilter, voiceMode, minVoices, (Boolean) args.get("glide"),
+            PresetMidiTarget.resolve(target,args,op));
     }
 
     private static String string(Map<String, Object> args, String key) {

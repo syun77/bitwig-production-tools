@@ -72,12 +72,78 @@ struct PanelDragArea: NSViewRepresentable {
   func updateNSView(_ view: Handle, context: Context) {}
 }
 
+extension Rating {
+  var preferenceBrightness: Double { 0.65 + 0.07 * Double(stars) }
+  var fitBrightness: Double { 0.70 + 0.30 * Double(fit) / Double(Review.fits.count - 1) }
+  var reasonBrightness: Double { isIdeal ? 1 : 0.80 }
+}
+
+struct DialDrag {
+  private var horizontal: Bool?
+  private var consumed: CGFloat = 0
+
+  // Lock the axis once per drag so small sideways movements don't change the value.
+  mutating func steps(for index: Int, translation: CGSize) -> Int {
+    if horizontal == nil {
+      guard max(abs(translation.width), abs(translation.height)) >= 3 else { return 0 }
+      horizontal = abs(translation.width) > abs(translation.height)
+    }
+    let distance = horizontal == true ? translation.width : -translation.height
+    let step: CGFloat = (4...6).contains(index) ? 2 : 12
+    let delta = Int((distance - consumed) / step)
+    consumed += CGFloat(delta) * step
+    return delta
+  }
+}
+
+private struct DialControl: ViewModifier {
+  @ObservedObject var review: Review
+  let index: Int
+  @State private var drag = DialDrag()
+
+  func adjust(_ delta: Int) {
+    let lower = index == 6 ? 1 : 0
+    let current = review.values[index]
+    let next = min(review.limits[index], max(lower, current + delta))
+    if current != next { review.turn(index, next - current) }
+  }
+
+  private func update(_ translation: CGSize) {
+    let delta = drag.steps(for: index, translation: translation)
+    if delta != 0 { adjust(delta) }
+  }
+
+  func body(content: Content) -> some View {
+    content.contentShape(Rectangle())
+      .gesture(
+        DragGesture(minimumDistance: 3, coordinateSpace: .global)
+          .onChanged { update($0.translation) }
+          .onEnded { value in
+            update(value.translation)
+            drag = DialDrag()
+          }
+      )
+      .help("上・右にドラッグで増加、下・左で減少")
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(Review.labels[index])
+      .accessibilityValue(review.captions[index])
+      .accessibilityAdjustableAction { direction in
+        switch direction {
+        case .increment: adjust(1)
+        case .decrement: adjust(-1)
+        @unknown default: break
+        }
+      }
+  }
+}
+
 struct Panel: View {
   @ObservedObject var review: Review
   var sync: RatingSync? = nil
   let open: () -> Void
   let close: () -> Void
   @State private var requiredNotes = 5
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var accent: Color {
     review.inserting ? Color(white: 0.82) : Color(red: 0.36, green: 0.91, blue: 0.76)
   }
@@ -114,7 +180,7 @@ struct Panel: View {
       .padding(.bottom, 16)
       .background { PanelDragArea() }
       .background(headerBackground)
-      VStack(spacing: 16) {
+      VStack(spacing: review.isSample ? 10 : 16) {
         Group {
           if review.items.isEmpty {
             VStack(spacing: 12) {
@@ -122,55 +188,104 @@ struct Panel: View {
               Text("試聴する候補を選択").font(.title2.bold())
               Text("プリセットまたはサンプルの manifest.json を開いてください").foregroundStyle(.secondary)
             }
+          } else if review.visibleIndices.isEmpty {
+            Text("すべて見送りです。「非表示」をもう一度押すと一覧に戻ります。")
+              .foregroundStyle(.secondary)
           } else {
             ScrollViewReader { proxy in
               ScrollView {
                 VStack(spacing: 3) {
-                  ForEach(review.items.indices, id: \.self) { i in
+                  ForEach(review.visibleIndices, id: \.self) { i in
                     row(i).id(i)
                   }
                 }
-              }.onChange(of: review.index) { i in proxy.scrollTo(i, anchor: .center) }
+              }
+              .onAppear { proxy.scrollTo(review.index, anchor: .center) }
+              .onChange(of: review.visibleIndices) { _ in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                  proxy.scrollTo(review.index, anchor: .center)
+                }
+              }
+              .onChange(of: review.index) { i in
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                  proxy.scrollTo(i, anchor: .center)
+                }
+              }
             }
           }
         }.frame(maxWidth: .infinity, minHeight: 170, maxHeight: 170).padding(8)
           .background(.black.opacity(0.27), in: RoundedRectangle(cornerRadius: 10))
-        HStack {
-          if !review.error.isEmpty {
-            Text(review.error).foregroundStyle(review.inserting ? Color.gray : .orange).lineLimit(2)
-          } else if let receipt = review.receipt {
-            Text(receipt).font(.callout).foregroundStyle(receipt.contains("⚠") ? .orange : accent)
-              .lineLimit(2).help(receipt)
-          } else {
-            Text(review.current?.name ?? "上段 8 で評価モードを切り替え").lineLimit(1).foregroundStyle(accent)
+        if let item = review.current, !item.isPreset {
+          SampleTiming(review: review, item: item)
+          HStack {
+            Text(
+              review.destination?.label ?? (item.prefersSampler ? "INSERT → Sampler（自動）" : "挿入先を選択")
+            ).lineLimit(1).truncationMode(.middle)
+            if let path = review.destination?.samplePath {
+              Text(review.receipt ?? URL(fileURLWithPath: path).lastPathComponent).lineLimit(1)
+                .foregroundStyle(
+                  .secondary)
+            }
+            Spacer()
+            if review.destination != nil {
+              Button("変更") { review.insert(review.index, confirm: true) }.disabled(
+                !review.canInsert(item))
+              Button("解除") {
+                review.clearDestination()
+                review.refreshLights()
+              }
+            }
+            Button("Bitwigへ") { review.insert(review.index, confirm: true) }.buttonStyle(
+              .borderedProminent
+            ).disabled(!review.canInsert(item))
           }
-          Spacer()
-          if review.current?.isPreset == true {
-            Stepper("必要 \(requiredNotes)音", value: $requiredNotes, in: 2...16)
-              .fixedSize().help("同時に鳴らしたい音数。発音数の設定が足りない候補をオレンジで表示します。")
-            Button(review.inspecting ? "判定中…" : "発音判定") { review.inspectVoices(refresh: true) }
-              .disabled(review.inspecting)
-              .help("保存版の発音設定を再取得します。Bitwig の選択トラックは変更しません。")
+        }
+        if !review.isSample || !review.error.isEmpty
+          || review.current.map({ review.unavailable.contains($0.key) }) == true
+        {
+          HStack {
+            if let item = review.current, review.unavailable.contains(item.key) {
+              Text("原音を確認できません。試聴一覧を再生成してください。").foregroundStyle(.orange)
+            } else if !review.error.isEmpty {
+              Text(review.error).foregroundStyle(review.inserting ? Color.gray : .orange).lineLimit(
+                2)
+            } else if let receipt = review.receipt {
+              Text(receipt).font(.callout).foregroundStyle(receipt.contains("⚠") ? .orange : accent)
+                .lineLimit(2).help(receipt)
+            } else {
+              Text(review.current?.name ?? (review.items.isEmpty ? "上段 8 で評価モードを切り替え" : "表示中の候補なし"))
+                .lineLimit(1).foregroundStyle(accent)
+            }
+            Spacer()
+            if review.current?.isPreset == true {
+              Stepper("必要 \(requiredNotes)音", value: $requiredNotes, in: 2...16)
+                .fixedSize().help("同時に鳴らしたい音数。発音数の設定が足りない候補をオレンジで表示します。")
+              Button(review.inspecting ? "判定中…" : "発音判定") { review.inspectVoices(refresh: true) }
+                .disabled(review.inspecting)
+                .help("保存版の発音設定を再取得します。Bitwig の選択トラックは変更しません。")
+              LiveVoiceButton(required: requiredNotes)
+              Button {
+                review.stop()
+                review.pendingLoad = review.current
+              } label: {
+                Label("Bitwigへ", systemImage: "pianokeys")
+              }
+              .buttonStyle(.borderedProminent)
+              .disabled(
+                review.current?.id == nil || review.current?.revision == nil
+                  || review.current?.plugin == nil
+              )
+              .help("選択トラックと音源を確認して読み込む（プリセットのみ）")
+            }
           }
-          LiveVoiceButton(required: requiredNotes)
-          Button {
-            review.stop()
-            review.pendingLoad = review.current
-          } label: {
-            Label("Bitwigへ", systemImage: "pianokeys")
-          }
-          .buttonStyle(.borderedProminent)
-          .disabled(
-            review.current?.id == nil || review.current?.revision == nil
-              || review.current?.plugin == nil
-          )
-          .help("選択トラックと音源を確認して読み込む（プリセットのみ）")
         }
         HStack(spacing: 8) { ForEach(0..<8) { i in dial(i) } }
-        keys(["INSERT", "見送り", "保留", "採用", "", "", "", "終了"], Review.upper)
-        keys(["取消", "A固定", "前へ", "次へ", "", "", "", ""], Review.lower)
+        keys(review.upperLabels, Review.upper)
+        keys(["反復", "A固定", "非表示", "", "", "", "", ""], Review.lower)
       }
-      .allowsHitTesting(review.pendingLoad == nil && review.insertError == nil)
+      .allowsHitTesting(
+        review.pendingLoad == nil && review.insertError == nil && review.choice == nil
+      )
       .overlay {
         if let insertError = review.insertError {
           VStack(spacing: 14) {
@@ -182,8 +297,13 @@ struct Panel: View {
             Button("試聴に戻る") { review.insertError = nil }
           }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(white: 0.105))
+        } else if let choice = review.choice {
+          SampleConfirm(review: review, choice: choice).id(choice.id)
         } else if let item = review.pendingLoad {
-          BitwigLoadView(item: item) { review.pendingLoad = nil }.id(item.key)
+          BitwigLoadView(item: item) {
+            review.pendingLoad = nil
+            review.refreshLights()
+          }.id(item.key)
         }
       }
       .padding([.horizontal, .bottom], 20)
@@ -212,7 +332,8 @@ struct Panel: View {
   func row(_ i: Int) -> some View {
     let item = review.items[i]
     let r = review.ratings[item.key] ?? Rating()
-    let skipped = item.isPreset && r.decision == 3
+    let rowAccent = r.dimsRow ? Color.gray : accent
+    let acceptedColor = Color(red: 0.72, green: 1, blue: 0.84)
     return HStack(spacing: 6) {
       Button {
         review.select(i)
@@ -224,64 +345,128 @@ struct Panel: View {
           Text(item.name).lineLimit(1).truncationMode(.middle)
           Spacer()
           if review.reference == i { Text("A").bold() }
-          Text(item.plugin ?? "Sample").foregroundStyle(.secondary)
-          Text(r.starSymbols).foregroundStyle(review.inserting ? Color.gray : .yellow).frame(
-            width: 80)
-          Text(Review.decisions[r.decision]).frame(width: 50)
-        }.padding(8).background(
-          i == review.index ? accent.opacity(0.17) : .clear, in: RoundedRectangle(cornerRadius: 6)
-        ).contentShape(Rectangle())
+          Text(item.plugin ?? SampleTime.label(item.durationSeconds)).monospacedDigit()
+            .foregroundStyle(.secondary)
+          RatingStars(
+            rating: r, feedback: i == review.index && !review.inserting ? review.feedback : nil,
+            color: review.inserting || r.dimsRow ? .gray : .yellow
+          )
+          .frame(width: 80)
+          Text(Review.decisions[r.decision])
+            .foregroundStyle(r.isAccepted ? acceptedColor : Color.primary)
+            .fontWeight(r.isAccepted ? .semibold : .regular)
+            .frame(width: 50)
+        }.padding(8)
+          .shadow(color: item.isPreset ? .clear : .black, radius: 2)
+          .background {
+            if r.isAccepted {
+              RoundedRectangle(cornerRadius: 6).fill(acceptedColor.opacity(0.13))
+                .overlay {
+                  RoundedRectangle(cornerRadius: 6).strokeBorder(acceptedColor.opacity(0.42))
+                }
+            }
+            if item.isPreset {
+              RoundedRectangle(cornerRadius: 6).fill(
+                i == review.index ? rowAccent.opacity(0.17) : .clear)
+            } else {
+              RowWave(review: review, item: item, index: i, color: rowAccent).id(
+                "\(review.manifest?.path ?? "")/\(i)/\(item.sourceStamp ?? "")")
+            }
+          }.contentShape(Rectangle())
       }.buttonStyle(.plain)
+        .overlay {
+          if !item.isPreset {
+            WaveMouse(index: i, item: item, review: review)
+              .help("クリックで選択・試聴、選択中の波形をクリックで位置指定、ドラッグで原音全体を配置")
+          }
+        }
       if let voice = review.voicings[item.key] {
         VoiceBadge(voice: voice, required: requiredNotes)
       }
-      if item.isPreset {
-        Button("INSERT") { review.insert(i) }
-          .font(.caption.bold()).controlSize(.small)
-          .help("選択中のトラックに直接挿入します。既存の音源は設定・内部チェーンごと置き換わります。")
+      if item.isPreset || item.absolutePath != nil {
+        Button {
+          review.insert(i)
+        } label: {
+          InsertLabel(state: review.insertLight(for: item), accent: rowAccent, compact: true)
+        }.buttonStyle(.plain)
+          .help(
+            item.isPreset
+              ? "選択中のトラックに直接挿入します。既存の音源は設定・内部チェーンごと置き換わります。"
+              : "Sampler または Drum Machine に原音を読み込みます。"
+          )
+          .disabled(!review.canInsert(item))
           .accessibilityLabel("INSERT " + item.name)
       }
     }
-    .grayscale(skipped ? 1 : 0)
-    .opacity(skipped ? (review.index == i ? 0.7 : 0.53) : 1)
+    .grayscale(r.dimsRow ? 1 : 0)
+    .opacity(r.dimsRow ? (review.index == i ? 0.7 : 0.53) : 1)
   }
+  private func dialColor(_ index: Int) -> Color {
+    if review.inserting { return controllerAccent }
+    let brightness: Double
+    switch index {
+    case 1: brightness = review.rating.preferenceBrightness
+    case 2: brightness = review.rating.fitBrightness
+    case 3: brightness = review.rating.reasonBrightness
+    case 4...7: return Color(red: 0.26, green: 0.81, blue: 0.94)
+    default: return controllerAccent
+    }
+    return Color(hue: 0.19, saturation: 0.72, brightness: brightness)
+  }
+
   func dial(_ i: Int) -> some View {
-    VStack(spacing: 5) {
+    let color = dialColor(i)
+    return VStack(spacing: 5) {
       Text(Review.labels[i]).font(.caption)
       ZStack {
-        Circle().trim(from: 0, to: 0.76).stroke(.white.opacity(0.14), lineWidth: 4)
+        Circle().trim(from: 0, to: 0.76).stroke(
+          i == 0 ? Color.white.opacity(0.14) : color.opacity(0.24), lineWidth: 4)
         Circle().trim(from: 0, to: 0.76 * CGFloat(review.rings[i]) / 127).stroke(
-          controllerAccent, lineWidth: 4)
-        Text("\(i+1)").rotationEffect(.degrees(-133)).monospacedDigit()
+          color, lineWidth: 4)
+        Text("\(i+1)").rotationEffect(.degrees(-133)).monospacedDigit().foregroundStyle(
+          i == 0 ? Color.primary : color)
       }.rotationEffect(.degrees(133)).frame(width: 39, height: 39)
-      Text(review.captions[i]).font(.system(size: 11, weight: .medium)).lineLimit(1)
-      HStack {
-        Button("−") { review.turn(i, -1) }
-        Button("+") { review.turn(i, 1) }
-      }.controlSize(.small)
+        .modifier(
+          RatingGlow(start: review.inserting ? nil : review.feedback.glow(for: i), color: color))
+      Group {
+        if i == 1 && review.rating.stars > 0 {
+          RatingStars(
+            rating: review.rating, feedback: review.inserting ? nil : review.feedback,
+            color: review.inserting ? .gray : .yellow)
+        } else {
+          Text(review.captions[i])
+        }
+      }.font(.system(size: 11, weight: .medium)).lineLimit(1)
     }.padding(.vertical, 8).frame(maxWidth: .infinity)
       .background(
-        review.highlight == i ? controllerAccent.opacity(0.25) : .white.opacity(0.045),
-        in: RoundedRectangle(cornerRadius: 8))
+        review.highlight == i ? color.opacity(0.25) : .white.opacity(0.045),
+        in: RoundedRectangle(cornerRadius: 8)
+      )
+      .modifier(DialControl(review: review, index: i))
   }
   func keys(_ labels: [String], _ notes: [Int]) -> some View {
     HStack(spacing: 8) {
       ForEach(labels.indices, id: \.self) { i in
         let n = notes[i]
-        let lit = review.isLit(n)
+        let lit = n != Review.insertNote && review.isLit(n)
         Button {
           if n == 45 { close() } else { review.press(n) }
         } label: {
-          Text(labels[i]).frame(maxWidth: .infinity).padding(.vertical, 7).foregroundStyle(
-            lit ? Color.black : .white
-          )
-          .background(lit ? accent : Color(white: 0.21), in: RoundedRectangle(cornerRadius: 5))
-          .contentShape(Rectangle())
+          if n == Review.insertNote {
+            InsertLabel(state: review.insertLight(for: review.current), accent: accent)
+          } else {
+            Text(labels[i]).frame(maxWidth: .infinity).padding(.vertical, 7).foregroundStyle(
+              lit ? Color.black : .white
+            )
+            .background(lit ? accent : Color(white: 0.21), in: RoundedRectangle(cornerRadius: 5))
+            .contentShape(Rectangle())
+          }
         }.buttonStyle(.plain)
           .disabled(
             labels[i].isEmpty
-              || (n == Review.insertNote && review.current?.isPreset != true)
+              || (n == Review.insertNote && review.current.map(review.canInsert) != true)
           )
+          .help(n == 91 ? "見送りの候補を表示／非表示" : labels[i])
           .opacity(labels[i].isEmpty ? 0.25 : 1)
           .accessibilityHidden(labels[i].isEmpty)
       }

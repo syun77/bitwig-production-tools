@@ -16,9 +16,15 @@ import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.*;
 public final class BitwigDrumPadSample {
     public static final String OPERATION = "drum_pad_sample";
 
+    public record Guard(String chain, String pad, String path, Runnable checkSelection) {}
+
     /** A null note addresses the main-chain Sampler directly. */
     public record Request(int track, int device, Integer note, int samplerIndex, String projectName, Path replacement,
-                          String trackName, boolean replace, boolean dryRun) {
+                          String trackName, boolean replace, boolean dryRun, Guard guard) {
+        public Request(int track, int device, Integer note, int samplerIndex, String projectName, Path replacement,
+                       String trackName, boolean replace, boolean dryRun) {
+            this(track, device, note, samplerIndex, projectName, replacement, trackName, replace, dryRun, null);
+        }
         public Request(int track, int device, int note, int samplerIndex, String projectName, Path replacement) {
             this(track, device, note, samplerIndex, projectName, replacement, null, true, false);
         }
@@ -55,6 +61,8 @@ public final class BitwigDrumPadSample {
                     throw invalid("The addressed Drum Machine pad has no device chain");
                 List<?> children = asList(invoke(invoke(pad, "getDeviceChain"), "getDevices"));
                 if (request.samplerIndex() >= children.size()) throw invalid("No device at sampler_index on the pad");
+                if (request.guard() != null && !SampleTargets.deviceIds(children).equals(request.guard().pad()))
+                    throw invalid("パッド内の構成が変わりました。");
                 device = children.get(request.samplerIndex());
                 result.put("note", request.note());
                 result.put("sampler_index", request.samplerIndex());
@@ -71,6 +79,13 @@ public final class BitwigDrumPadSample {
             if (sample != null && replacement != null && !request.replace())
                 throw invalid("Sampler already contains a sample. Set replace=true to replace it.");
             String previous = samplePath(sample);
+            if (request.guard() != null) {
+                Guard guard = request.guard();
+                if (!SampleTargets.identity(document, track, devices).equals(guard.chain())
+                        || !java.util.Objects.equals(previous, guard.path()))
+                    throw invalid("挿入先または素材が変わりました。");
+                guard.checkSelection().run();
+            }
             Class<?> samplerType = loader.loadClass("Jfh");
             var resourceWrapper = loader.loadClass("com.bitwig.flt.document.api.document.ApiSingleSampleResource")
                 .getConstructor(samplerType);
@@ -152,7 +167,7 @@ public final class BitwigDrumPadSample {
         invoke(target, method, new Class<?>[]{double.class}, value);
     }
 
-    private static String samplePath(Object sample) throws ReflectiveOperationException {
+    static String samplePath(Object sample) throws ReflectiveOperationException {
         Object reference = sample == null ? null : invoke(sample, "wAo");
         File file = reference == null ? null : (File) invoke(reference, "xFN");
         return file == null ? null : file.toPath().toAbsolutePath().normalize().toString();

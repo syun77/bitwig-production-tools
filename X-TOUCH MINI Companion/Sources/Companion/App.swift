@@ -58,7 +58,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
       }
     }
     do { try bridge.listen() } catch { review.error = error.localizedDescription }
-    if let path = UserDefaults.standard.string(forKey: "manifest") {
+    if review.manifest == nil, let path = UserDefaults.standard.string(forKey: "manifest") {
       do { try review.load(URL(fileURLWithPath: path)) } catch { review.error = "前回の試聴一覧を開けません" }
     }
     if review.items.isEmpty || !review.error.isEmpty { show() }
@@ -66,9 +66,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
   @objc func show() {
     if !panel.isVisible { PanelPosition.restore(panel) }
     if review.voicings.isEmpty && !review.inspecting { review.inspectVoices() }
+    review.refreshLights()
     panel.orderFrontRegardless()
   }
   @objc func hide() {
+    review.clearDestination()
     review.pendingLoad = nil
     bridge.end()
     review.stop()

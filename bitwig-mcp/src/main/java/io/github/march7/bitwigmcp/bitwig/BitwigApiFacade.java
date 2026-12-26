@@ -4033,6 +4033,8 @@ public class BitwigApiFacade {
             if (request.action() instanceof DrumMachineRequest.LoadSample load && load.trackName() != null
                     && !load.trackName().equals(target.track().name().get()))
                 throw BitwigDrumPads.invalid("The destination track does not match track_name");
+            if (request.action() instanceof DrumMachineRequest.LoadSample load && load.guard() != null)
+                load.guard().run();
             return targetedDrumPads.execute(request);
         });
     }
@@ -4572,6 +4574,14 @@ public class BitwigApiFacade {
 
         logger.info("BitwigApiFacade: Retrieved " + parameters.size() + " existing project parameters");
         return parameters;
+    }
+
+    /** Use cursor position, not a name lookup: multiple tracks can share a title. */
+    public int selectedInstrumentIndex() {
+        if (!cursorTrack.exists().get() || cursorTrack.isGroup().get()) return -1;
+        String type = cursorTrack.trackType().get();
+        return "instrument".equalsIgnoreCase(type) || "hybrid".equalsIgnoreCase(type)
+            ? cursorTrack.position().get() : -1;
     }
 
     /**

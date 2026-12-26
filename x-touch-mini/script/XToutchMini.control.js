@@ -349,7 +349,7 @@ function init() {
 // current in the observers so it can be restored on any disconnect.
 var reviewLink = null;
 const reviewButtons = [89,90,40,41,42,43,44,45,87,88,91,92,86,93,94,95];
-const reviewUnused = [42,43,44,BTN_LOOPING,BTN_RECORDING];
+const reviewUnused = [42,92,BTN_LOOPING,BTN_RECORDING];
 
 function normalLED(status, key, value) {
   if (!reviewLink || !reviewLink.active || (status === XTOUCH_BTN_STATUS && key === BTN_PLAYING)) {
@@ -389,7 +389,7 @@ function reviewState(link, bytes) {
   if (link !== reviewLink || bytes.length > 60) return;
   var text = "";
   for (var i = 0; i < bytes.length; ++i) text += String.fromCharCode(bytes[i]);
-  if (!/^([0-9]{1,3},){8}[01],[0-3],[01]$/.test(text)) return;
+  if (!/^([0-9]{1,3},){8}[01],[0-3],[01],[01],[01]$/.test(text)) return;
   var v = text.split(",").map(Number);
   if (v.some(function(n) { return n > 127; })) return;
   link.missed = 0;
@@ -400,12 +400,13 @@ function reviewState(link, bytes) {
   if (link.last === text) return;
   link.last = text;
   for (var k = 0; k < 8; k++) midiOut.sendMidi(XTOUCH_KNOB_STATUS,48+k,getLedValue(v[k]));
-  // Rings 1–8, INSERT busy, decision (hold/adopt/reject), A pinned.
+  // Rings 1–8, INSERT LED, decision (hold/adopt/reject), A pinned, repeat, hide rejected.
   reviewButtons.forEach(function(note) {
     if (note === BTN_PLAYING) return; // Bitwig owns the transport LED.
     var lit = (note === 89 && v[8]) || (note === 90 && v[9] === 3) ||
       (note === 40 && v[9] === 1) || (note === 41 && v[9] === 2) ||
-      note === BTN_REVIEW || (note === 88 && v[10]);
+      note === BTN_REVIEW || (note === 88 && v[10]) ||
+      (note === 87 && v[11]) || (note === 91 && v[12]);
     midiOut.sendMidi(XTOUCH_BTN_STATUS,note,lit ? 127 : 0);
   });
 }

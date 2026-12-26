@@ -44,7 +44,7 @@ final class NativeIndex {
         return rows;
     }
 
-    void read(Connection db, Map<String, PresetIndex.Entry> entries, Set<String> offline) throws SQLException {
+    Set<String> offline(Connection db) throws SQLException {
         Set<String> online = new HashSet<>();
         try (var statement = db.createStatement();
              var tables = statement.executeQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='native_roots'")) {
@@ -56,11 +56,18 @@ final class NativeIndex {
                 }
             }
         }
+        Set<String> offline = new TreeSet<>();
         for (var source : sources) {
             if (!online.contains(source.key()) || !Files.exists(source.path())) {
                 offline.add(source.key());
-                continue;
             }
+        }
+        return offline;
+    }
+
+    void read(Connection db, Map<String, PresetIndex.Entry> entries, Set<String> offline) throws SQLException {
+        for (var source : sources) {
+            if (offline.contains(source.key())) continue;
             rows(db, source).forEach((locator, row) -> {
                 String key = "native/" + source.key() + "/" + locator;
                 entries.put(key, new PresetIndex.Entry(source.plugin(), key, row.stamp(), row.info().meta(),

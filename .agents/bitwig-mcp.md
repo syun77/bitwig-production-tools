@@ -145,3 +145,9 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - plugin_parameters の display_values は1回最大16件。Serum 2 の Porta Time は正規化値 0 の表示が 0.0 ms。arrangement_get_note_clips の content_beat は素材の位置なので content_start_beat、duration_beats、loop を併用し、muted と truncated を確認する。
 
 - preset_search の voice_mode、min_voices、glide は preset_voicings の保存版だけを照合し、未知の発音上限とグライドを各条件の判定から除外する。Bitwig 起動中でも JDK 21 とビルド済み拡張で tools/SearchPresets.java に同じ JSON を渡して確認できる。Hive の .h2p は native/hive/ または native/hive_user/ と locator、M1 の保存版は .loads.json の ID を使う。
+
+- preset_search と preset_recommend、preset_audition_batch の recommend は cursorTrack.position または track_index で対象を特定し、ミュート・ループ・トリミング反映後のノートを解析する。起動直後に選択情報が未確定だと target_midi.kind=unknown になる場合があり、プロジェクト読み込み完了後に再照会する。match_midi=false で元の順位を比較できる。
+
+- sample_targets は選択トラックの空パッドを drum_pad、読み込み後の同じノートを pad_sampler として返す。合成 WAV 2件でノート36の初回読み込みと置換を確認。置換後も pad_name は旧名のまま残ることがあるため、sample_path と sampler_index を再取得する。
+
+- [検索から Companion まで](../bitwig-mcp/README.md#検索してそのまま-companion-で試聴する) は、ルートの `./audition sample kick` または `./audition preset "Kawaii Future Bass" Pluck` で tools/list を省きバッチを直接呼ぶ。ジャンルなしの `./audition preset "明るいパッド"` はプレビュー付きの検索結果を同一セッションで試聴に渡す。`--search-only` は検索だけを実行する。別途検索済みなら `sample_paths` / `preset_ids` を渡す。再起動後の実機で両バッチの自動表示を確認。Companion の manifest 設定と応答の manifest_path の一致、CGWindowListCopyWindowInfo の画面上の同アプリのパネルを併せて確認する。プリセット索引は起動時に行データを先読みし、索引・ルートの変更で再読込する。WAV と元ファイルは検索時にも確認する。

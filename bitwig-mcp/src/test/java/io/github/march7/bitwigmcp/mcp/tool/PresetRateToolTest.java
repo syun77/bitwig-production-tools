@@ -2,6 +2,7 @@ package io.github.march7.bitwigmcp.mcp.tool;
 
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.features.presets.*;
+import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollSnapshot.*;
 import java.nio.*;
 import java.nio.file.*;
 import java.util.*;
@@ -332,5 +333,50 @@ class PresetRateToolTest {
             assertThrows(BitwigApiException.class,()->rate(bad));
         }
         assertEquals(List.of(),rate(Map.of("action","history")).get("events"));
+    }
+
+    @Test void midiRankingAppliesBeforeLimitAndFlowsIntoAuditions() throws Exception {
+        seed();
+        var original = recommend(options);
+        var winner = original.getLast().get("id");
+        var chord = new PresetMidiTarget(()->5, track->new TrackLane(track,"Keys",0,true,List.of(),
+            List.of(new NoteOccurrence(0,1,60),new NoteOccurrence(0,1,64),new NoteOccurrence(0,1,67))));
+        var lead = new PresetMidiTarget(()->6, track->new TrackLane(track,"Lead",0,true,List.of(),
+            List.of(new NoteOccurrence(0,1.01,60),new NoteOccurrence(1,2,64))));
+        try (var db = new org.sqlite.JDBC().connect("jdbc:sqlite:"+root.resolve("db"),new Properties());
+             var stmt=db.createStatement()) {
+            stmt.execute("CREATE TABLE preset_voicings(preset_id TEXT PRIMARY KEY,plugin,path,stamp,mode,voices,glide,analyzer_version)");
+            try (var insert=db.prepareStatement("INSERT INTO preset_voicings VALUES(?,'Hive',?,?,?,?,?,1)")) {
+                for (var item:original) {
+                    boolean poly = item.get("id").equals(winner);
+                    var path=root.resolve("Hive/"+item.get("name")+".bwpreset");
+                    insert.setObject(1,item.get("id"));
+                    insert.setString(2,path.toString());
+                    insert.setString(3,Files.size(path)+"/"+Files.getLastModifiedTime(path).to(java.util.concurrent.TimeUnit.NANOSECONDS));
+                    insert.setString(4,poly?"poly":"mono");
+                    insert.setInt(5,poly?3:1);
+                    insert.setInt(6,poly?0:1);
+                    insert.executeUpdate();
+                }
+            }
+        }
+        var ranked=PresetRecommender.recommend(index,null,PresetRecommendationTool.parse(options,chord));
+        var first=(Map<?,?>)((List<?>)ranked.get("presets")).getFirst();
+        assertEquals(winner,first.get("id"));
+        assertEquals(true,first.get("midi_preferred"));
+        assertEquals(2,((List<?>)ranked.get("presets")).size());
+        var melody=PresetRecommender.recommend(index,null,PresetRecommendationTool.parse(options,lead));
+        assertEquals(original,melody.get("presets"));
+        var batch=PresetAuditionBatchTool.run(index,null,Map.of("recommend",options),chord);
+        assertEquals(winner,((Map<?,?>)((List<?>)batch.get("segments")).getFirst()).get("id"));
+        assertEquals(3,((Map<?,?>)batch.get("target_midi")).get("required_voices"));
+        var result=index.search(PresetLibraryTool.parse(Map.of("limit",1,"diverse",true,"track_index",2),"preset_search",chord));
+        assertEquals(2,((Map<?,?>)result.get("target_midi")).get("track_index"));
+        assertEquals(winner,((Map<?,?>)((List<?>)result.get("presets")).getFirst()).get("id"));
+        var bypass=index.search(PresetLibraryTool.parse(Map.of("match_midi",false),"preset_search",chord));
+        assertFalse(bypass.containsKey("target_midi"));
+        var fallback=index.search(PresetLibraryTool.parse(Map.of(),"preset_search",new PresetMidiTarget(()->5,i->{throw new IllegalStateException();})));
+        assertEquals(bypass.get("presets"),fallback.get("presets"));
+        assertEquals("unknown",((Map<?,?>)fallback.get("target_midi")).get("kind"));
     }
 }

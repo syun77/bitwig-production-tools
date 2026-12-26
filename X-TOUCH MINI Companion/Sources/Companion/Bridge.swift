@@ -71,7 +71,8 @@ final class Bridge {
     guard review.linked else { return }
     let values =
       review.rings + [
-        review.inserting ? 1 : 0, review.rating.decision, review.reference == nil ? 0 : 1,
+        review.isLit(Review.insertNote) ? 1 : 0, review.rating.decision,
+        review.reference == nil ? 0 : 1, review.repeatAudio ? 1 : 0, review.hideRejected ? 1 : 0,
       ]
     peer?.send(
       content: Wire.frame(values.map(String.init).joined(separator: ",")), completion: .idempotent)

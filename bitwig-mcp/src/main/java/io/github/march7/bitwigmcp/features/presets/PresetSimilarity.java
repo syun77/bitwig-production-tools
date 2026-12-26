@@ -24,10 +24,10 @@ public record PresetSimilarity(String id, boolean otherPluginsOnly, boolean same
         }
     }
 
-    Reference resolve(Collection<PresetIndex.Entry> entries, Map<String, PresetPreview> previews) {
+    Reference resolve(Collection<PresetIndex.Entry> entries, java.util.function.Function<PresetIndex.Entry, PresetPreview> previews) {
         for (var entry : entries) {
-            if (!previews.containsKey(entry.relative()) || !entry.id().equals(id)) continue;
-            var preview = previews.get(entry.relative());
+            if (!entry.id().equals(id)) continue;
+            var preview = previews.apply(entry);
             if (usable(preview)) return new Reference(entry.plugin(), preview);
             break;
         }

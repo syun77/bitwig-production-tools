@@ -89,7 +89,30 @@ public final class SampleIndex {
                 || !Double.isFinite(target) || target < -36 || target > -14)
             throw new IllegalArgumentException("Invalid audition timing or target");
         checkSources(paths);
-        return SampleAuditionBatch.create(database.resolveSibling("sample-audition-batches"), paths, gapMs, seconds, target);
+        var metadata = new LinkedHashMap<Path, Map<String, Object>>();
+        try (var db = open(); var query = db.prepareStatement("""
+                SELECT duration, kind, bpm, musical_key FROM assets
+                LEFT JOIN sample_metadata USING(path) WHERE path=?
+                """)) {
+            for (Path path : paths) {
+                query.setString(1, path.toString());
+                try (var rows = query.executeQuery()) {
+                    if (!rows.next()) continue;
+                    var fields = new LinkedHashMap<String, Object>();
+                    fields.put("duration_seconds", rows.getObject("duration"));
+                    fields.put("kind", rows.getString("kind"));
+                    fields.put("bpm", rows.getObject("bpm"));
+                    fields.put("key", rows.getString("musical_key"));
+                    metadata.put(path, fields);
+                }
+            }
+        }
+        return SampleAuditionBatch.create(database.resolveSibling("sample-audition-batches"), paths,
+            gapMs, seconds, target, metadata);
+    }
+
+    public static String sourceStamp(Path path) throws IOException {
+        return SampleAuditionBatch.stamp(path);
     }
 
     /** Resolve a numbered preview to its original file. Never load the comparison mix. */

@@ -4,6 +4,42 @@ import XCTest
 @testable import Companion
 
 final class PanelTests: XCTestCase {
+  func testRatingDialBrightness() {
+    let preference = (0...5).map { Rating(stars: $0).preferenceBrightness }
+    let fit = Review.fits.indices.map { Rating(fit: $0).fitBrightness }
+    for levels in [preference, fit] {
+      XCTAssertTrue(zip(levels, levels.dropFirst()).allSatisfy { $0 < $1 })
+      XCTAssertEqual(levels.last, 1)
+    }
+    for (index, reason) in Review.reasons.enumerated() {
+      let brightness = Rating(reason: index).reasonBrightness
+      XCTAssertEqual(brightness, reason == "理想的" ? 1 : 0.8)
+    }
+  }
+
+  func testDialDragDirectionsAndSteps() {
+    for index in 0..<8 {
+      let step: CGFloat = (4...6).contains(index) ? 2 : 12
+      for sign: CGFloat in [-1, 1] {
+        var horizontal = DialDrag()
+        var vertical = DialDrag()
+        XCTAssertEqual(horizontal.steps(for: index, translation: CGSize(width: 1, height: 0)), 0)
+        let distance = 2 * step * sign
+        XCTAssertEqual(
+          horizontal.steps(for: index, translation: CGSize(width: distance, height: 1)),
+          Int(2 * sign))
+        XCTAssertEqual(
+          vertical.steps(for: index, translation: CGSize(width: 1, height: -distance)),
+          Int(2 * sign))
+        XCTAssertEqual(
+          vertical.steps(for: index, translation: CGSize(width: 40, height: -distance)), 0)
+        XCTAssertEqual(
+          vertical.steps(for: index, translation: CGSize(width: 40, height: -distance / 2)),
+          Int(-sign))
+      }
+    }
+  }
+
   @MainActor
   func testOnlyHeaderStartsPanelDrag() async throws {
     _ = NSApplication.shared

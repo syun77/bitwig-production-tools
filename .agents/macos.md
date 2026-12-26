@@ -18,3 +18,15 @@
 - Panel の INSERT 処理中の外観は Review の sendPreset に遅延を注入し、NSHostingView の cacheDisplay で確認できる。オフスクリーンでは grayscale 単独だとアクセントが残るため、処理中は色も直接グレーに指定する。
 
 - Companion は preset_voicings の ID・解析版・ファイルサイズ・更新時刻(ns)を照合する。パネルの自動取得は試聴版が一致するキャッシュから優先し、発音判定ボタンは再解析する。Tools/index-voices.py は再実行で未処理分を再開可能。Avenger の未使用 PITCH は別の音色の値が残るため毎回インスタンスを作り直す。実音源13件で単独読み込みと全パラメーターが一致した。
+
+- SampleAuditionBatch の各行は position（1始まり）、absolute_path、source_stamp、source_start_s、truncated を含む。Companion の Segment はこれらと duration_seconds、kind、bpm、key を読む。source_stamp はファイルサイズと UTC の更新時刻を / で連結した値。macOS の stat のナノ秒まで比較する。SampleIndex は一覧に source_stamp がある場合に原音と照合する。
+
+- Companion の波形から NSDraggingItem に原音の NSURL を渡し、操作を copy に限定して Bitwig アレンジャーへドロップできる。合成 WAV の配置後に arrangement_get_audio_clips の source_path を確認。試聴 WAV と原音を区別する。
+
+- Companion を manifest.json 指定で起動すると AppDelegate の open が起動完了より前に呼ばれる場合がある。一覧が読み込み済みなら起動時の復元を省き、適用状態の非同期照合が破棄されるのを防ぐ。行背景の波形は表示だけ各行のピークで正規化する。
+
+- Companion の DragGesture は onChanged と onEnded で同じ差分計算を使い、最後の移動も取り込む。実画面で左ドラッグを4方向へ各20 pt送ると、音量は各10%ずつ変化する。
+
+- Companion の自動スクロールはテスト用 NSPanel に NSHostingView を載せ、配下の NSScrollView.contentView.bounds.minY を短い間隔で取得すると移動経過を確認できる。Review.select の audition: false で試聴せず検証可能。
+
+- 一時評価データと非アクティブな NSPanel に載せた NSHostingView の cacheDisplay を使うと、評価更新から約85 ms後の星とリングの発光と、さらに600 ms後の通常表示を比較できる。

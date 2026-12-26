@@ -16,6 +16,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static io.github.march7.bitwigmcp.bitwig.SampleBatchAudio.RATE;
 
@@ -26,31 +29,21 @@ final class SampleAuditionBatch {
         return Files.size(path) + "/" + Files.getLastModifiedTime(path);
     }
 
-    static Map<String, Object> create(Path root, List<Path> paths, int gapMs, double seconds, double requested)
+    static Map<String, Object> create(Path root, List<Path> paths, int gapMs, double seconds, double requested,
+            Map<Path, Map<String, Object>> metadata)
             throws IOException {
         Files.createDirectories(root);
         Path temp = Files.createTempDirectory(root, ".render-");
         Path dest = root.resolve(UUID.randomUUID().toString());
-        Path raw = temp.resolve("decode.f32");
         try {
-            var cache = new LinkedHashMap<Path, Excerpt>();
+            var cache = excerpts(temp, paths, (int)Math.round(seconds * RATE));
             var clips = new ArrayList<Clip>();
             double target = requested;
-            int maxFrames = (int)Math.round(seconds * RATE);
             for (Path path : paths) {
-                Excerpt excerpt = cache.get(path);
-                if (excerpt == null) {
-                    try {
-                        excerpt = decode(path, raw, maxFrames);
-                    } catch (IOException error) {
-                        throw new IOException("Cannot audition " + path + ": " + error.getMessage(), error);
-                    }
-                    cache.put(path, excerpt);
-                }
-                clips.add(excerpt.clip());
-                target = Math.min(target, excerpt.clip().maxTarget());
+                Clip clip = cache.get(path).clip();
+                clips.add(clip);
+                target = Math.min(target, clip.maxTarget());
             }
-            Files.delete(raw);
             int gap = gapMs * (RATE / 1000);
             var segments = new ArrayList<Map<String, Object>>();
             long frame = 0;
@@ -61,6 +54,7 @@ final class SampleAuditionBatch {
                 double gain = target - clip.lufs();
                 if (i > 0) frame += gap;
                 var item = new LinkedHashMap<String, Object>();
+                item.putAll(metadata.getOrDefault(path, Map.of()));
                 item.put("position", i + 1);
                 item.put("name", path.getFileName().toString());
                 item.put("absolute_path", path.toString());
@@ -93,12 +87,41 @@ final class SampleAuditionBatch {
             Files.move(temp, dest, StandardCopyOption.ATOMIC_MOVE);
             return result;
         } catch (IOException | RuntimeException error) {
-            Files.deleteIfExists(raw);
             Files.deleteIfExists(temp.resolve("audition.wav"));
             Files.deleteIfExists(temp.resolve("manifest.json"));
             Files.deleteIfExists(temp);
             throw error;
         }
+    }
+
+    private static Map<Path, Excerpt> excerpts(Path temp, List<Path> paths, int maxFrames) throws IOException {
+        var jobs = new LinkedHashMap<Path, Future<Excerpt>>();
+        var result = new LinkedHashMap<Path, Excerpt>();
+        // Bound simultaneous FFmpeg processes and wait for cleanup before publishing the batch.
+        try (var pool = Executors.newFixedThreadPool(Math.min(4, paths.size()))) {
+            for (Path path : paths) {
+                jobs.computeIfAbsent(path, source -> pool.submit(() -> {
+                    Path raw = Files.createTempFile(temp, "decode-", ".f32");
+                    try {
+                        return decode(source, raw, maxFrames);
+                    } finally {
+                        Files.deleteIfExists(raw);
+                    }
+                }));
+            }
+            for (var job : jobs.entrySet()) {
+                try {
+                    result.put(job.getKey(), job.getValue().get());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Interrupted during sample audition", e);
+                } catch (ExecutionException e) {
+                    pool.shutdownNow();
+                    throw new IOException("Cannot audition " + job.getKey() + ": " + e.getCause().getMessage(), e.getCause());
+                }
+            }
+        }
+        return result;
     }
 
     private static Excerpt decode(Path path, Path raw, int maxFrames) throws IOException {

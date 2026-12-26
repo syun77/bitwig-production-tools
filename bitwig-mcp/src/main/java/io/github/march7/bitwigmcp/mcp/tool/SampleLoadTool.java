@@ -1,6 +1,7 @@
 package io.github.march7.bitwigmcp.mcp.tool;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
+import io.github.march7.bitwigmcp.bitwig.SampleTargets;
 import io.github.march7.bitwigmcp.bitwig.BitwigDrumPadSample;
 import io.github.march7.bitwigmcp.common.data.DrumMachineRequest;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
@@ -24,7 +25,17 @@ public final class SampleLoadTool {
     private static final String OP = "sample_load";
     private static final Set<String> FIELDS = Set.of("absolute_path", "manifest_path", "position",
         "project_name", "track_name", "track_index", "device_index", "target", "note",
-        "sampler_index", "replace", "dry_run");
+        "sampler_index", "replace", "dry_run", "chain_id", "pad_id", "expected_path", "source_path", "source_stamp");
+
+    public static McpServerFeatures.SyncToolSpecification targets(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        var tool = McpSchema.Tool.builder().name("sample_targets")
+            .description("List Single Samplers and available Drum Machine pads on the selected instrument track.")
+            .inputSchema(McpJson.MAPPER, "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}").build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling("sample_targets", logger,
+                () -> arranger.sampleTargets(api))).build();
+    }
 
     public static McpServerFeatures.SyncToolSpecification specification(SampleIndex index, BitwigApiFacade api,
             ArrangementController arranger, StructuredLogger logger) {
@@ -45,6 +56,11 @@ public final class SampleLoadTool {
                   "target":{"type":"string","enum":["sampler","drum_pad","pad_sampler"]},
                   "note":{"type":"integer","minimum":0,"maximum":127,"description":"MIDI note for either pad target"},
                   "sampler_index":{"type":"integer","minimum":0,"default":0,"description":"Only for pad_sampler"},
+                  "chain_id":{"type":"string","description":"From sample_targets. Requires original path and stamp."},
+                  "pad_id":{"type":"string"},
+                  "expected_path":{"type":"string"},
+                  "source_path":{"type":"string"},
+                  "source_stamp":{"type":"string"},
                   "replace":{"type":"boolean","default":false},
                   "dry_run":{"type":"boolean","default":false}
                 },"required":["project_name","track_name","track_index","device_index","target"]}
@@ -83,6 +99,32 @@ public final class SampleLoadTool {
             throw new BitwigApiException(ErrorCode.RESOURCE_UNAVAILABLE, OP, "Cannot resolve sample: " + e.getMessage(), e);
         }
 
+        BitwigDrumPadSample.Guard guard = null;
+        if (args.containsKey("chain_id")) {
+            String chain = text(args,"chain_id");
+            String pad = target.equals("pad_sampler") ? text(args,"pad_id") : null;
+            String previous = replace ? text(args,"expected_path") : null;
+            String stamp = text(args,"source_stamp");
+            if (!path.toString().equals(text(args,"source_path"))) throw invalid("試聴一覧が変わりました。");
+            var selected = SampleTargets.selection(api);
+            if (!project.equals(selected.project()) || !trackName.equals(selected.name()))
+                throw invalid("選択トラックが変わりました。");
+            if (target.equals("drum_pad")) {
+                var targets = (java.util.List<?>) arranger.sampleTargets(api).get("targets");
+                if (targets.stream().noneMatch(value -> value instanceof Map<?,?> row
+                        && chain.equals(row.get("chain_id")) && target.equals(row.get("target"))
+                        && note.equals(row.get("note")) && Integer.valueOf(track).equals(row.get("track_index"))
+                        && Integer.valueOf(device).equals(row.get("device_index"))))
+                    throw invalid("空パッドを確認できません。");
+            }
+            guard = new BitwigDrumPadSample.Guard(chain, pad, previous, () -> {
+                if (!selected.equals(SampleTargets.selection(api))) throw invalid("選択トラックが変わりました。");
+                try {
+                    if (!stamp.equals(SampleIndex.sourceStamp(path))) throw invalid("原音が変わりました。");
+                } catch (IOException e) { throw invalid("原音を確認できません。"); }
+            });
+        }
+
         var result = new LinkedHashMap<String, Object>();
         result.put("target", target);
         result.put("project_name", project);
@@ -96,11 +138,11 @@ public final class SampleLoadTool {
         if (target.equals("drum_pad")) {
             // The controller queues insertFile. Never claim the asynchronous import has completed.
             result.putAll(api.drumMachine(new DrumMachineRequest(project, track, device,
-                new DrumMachineRequest.LoadSample(note, path.toString(), trackName, dryRun))));
+                new DrumMachineRequest.LoadSample(note, path.toString(), trackName, dryRun, guard == null ? null : guard.checkSelection()))));
             result.put("status", dryRun ? "validated" : "requested");
         } else {
             result.putAll(arranger.drumPadSample(new BitwigDrumPadSample.Request(track, device, note, sampler,
-                project, path, trackName, replace, dryRun)));
+                project, path, trackName, replace, dryRun, guard)));
             Object current = result.get("sample_path");
             boolean confirmed = path.toString().equals(current) ||
                 (current != null && Boolean.TRUE.equals(result.get("changed")));

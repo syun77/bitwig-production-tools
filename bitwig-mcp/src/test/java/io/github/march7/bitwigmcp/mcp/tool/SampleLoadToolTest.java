@@ -73,6 +73,37 @@ class SampleLoadToolTest {
         assertEquals(a, index.source(null, manifest, 3));
     }
 
+    @Test void guardedPadRejectsSelectionChangeBeforeWriting() throws Exception {
+        var params = args("drum_pad");
+        params.put("note", 36);
+        params.put("source_stamp", SampleIndex.sourceStamp(a));
+        params.put("source_path", a.toString());
+        params.put("chain_id", "selected");
+        when(api.selectedInstrumentIndex()).thenReturn(2, 3);
+        when(api.getSelectedTrackInfo()).thenReturn(Map.of("name", "Drums"));
+        when(api.getProjectName()).thenReturn("Test");
+        when(api.getTrackBankSize()).thenReturn(3);
+        when(api.getTrackNameByIndex(2)).thenReturn("Drums");
+        when(arranger.sampleTargets(api)).thenReturn(Map.of("targets", List.of(params)));
+        when(api.drumMachine(any())).thenAnswer(invocation -> {
+            DrumMachineRequest request = invocation.getArgument(0);
+            ((DrumMachineRequest.LoadSample)request.action()).guard().run();
+            fail("Selection changed");
+            return null;
+        });
+        assertThrows(BitwigApiException.class, () -> SampleLoadTool.run(index, api, arranger, params));
+        verify(api).drumMachine(any());
+    }
+
+    @Test void guardedLoadRejectsChangedManifest() {
+        var params = args("sampler");
+        params.put("chain_id", "selected");
+        params.put("source_path", b.toString());
+        params.put("source_stamp", "changed");
+        assertThrows(BitwigApiException.class, () -> SampleLoadTool.run(index, api, arranger, params));
+        verifyNoInteractions(api, arranger);
+    }
+
     @Test void emptyPadAndExistingPadUseDifferentRoutes() {
         var params = args("drum_pad");
         params.put("note", 36);

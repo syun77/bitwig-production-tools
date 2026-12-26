@@ -3,8 +3,6 @@ package io.github.march7.bitwigmcp.features.presets;
 import io.github.march7.bitwigmcp.bitwig.PresetPreview;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
@@ -13,7 +11,7 @@ import java.util.*;
 final class PreviewStore {
     private static final JsonMapper JSON = JsonMapper.shared();
 
-    static Map<String, PresetPreview> read(Connection db, Map<String, PresetIndex.Entry> entries, Path library)
+    static Map<String, PresetPreview> read(Connection db, Map<String, PresetIndex.Entry> entries)
             throws SQLException {
         Map<String, PresetPreview> result = new HashMap<>();
         try (var query = db.createStatement();
@@ -25,11 +23,10 @@ final class PreviewStore {
                 var entry = entries.get(rows.getString("source"));
                 if (entry == null || !entry.version().equals(rows.getString("version"))) continue;
                 try {
-                    entry.checkFile(library);
                     var preview = JSON.readValue(rows.getString("preview"), PresetPreview.class);
-                    if (preview.available(false)) result.put(entry.relative(), preview);
-                } catch (IOException | tools.jackson.core.JacksonException ignored) {
-                    // A moved source or invalidated cache must not affect other search hits.
+                    if (preview != null) result.put(entry.relative(), preview);
+                } catch (tools.jackson.core.JacksonException ignored) {
+                    // An invalid record must not affect other search hits.
                 }
             }
         }

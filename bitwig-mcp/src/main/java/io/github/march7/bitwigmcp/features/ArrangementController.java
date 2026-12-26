@@ -3,6 +3,8 @@ package io.github.march7.bitwigmcp.features;
 import io.github.march7.bitwigmcp.common.data.RemotePageMapping;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigDrumPadSample;
+import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
+import io.github.march7.bitwigmcp.bitwig.SampleTargets;
 
 import io.github.march7.bitwigmcp.common.data.AutomationClipRequest;
 import io.github.march7.bitwigmcp.common.data.MsegCurveRequest;
@@ -26,6 +28,7 @@ import io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementNoteQuery;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollImage;
 import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollQuery;
+import io.github.march7.bitwigmcp.common.data.ArrangementPianoRollSnapshot.TrackLane;
 import io.github.march7.bitwigmcp.common.data.LauncherScenePianoRollQuery;
 
 import java.nio.file.Path;
@@ -42,6 +45,12 @@ public class ArrangementController {
     public ArrangementController(BitwigArrangementReader arrangementReader, Logger logger) {
         this.arrangementReader = arrangementReader;
         this.logger = logger;
+    }
+
+    public TrackLane presetNotes(int track) {
+        // Project the entire track with the same mute, trim, loop and note limit as the piano roll.
+        var query = new ArrangementPianoRollQuery(List.of(track), track, 1, Integer.MAX_VALUE);
+        return arrangementReader.readPianoRoll(query).tracks().getFirst();
     }
 
     public Map<String, Object> getNoteClips(ArrangementNoteQuery query) {
@@ -71,6 +80,10 @@ public class ArrangementController {
 
     public Map<String, Object> groupTracks(List<Integer> indexes) {
         return arrangementReader.groupTracks(indexes);
+    }
+
+    public Map<String, Object> sampleTargets(BitwigApiFacade api) {
+        return SampleTargets.read(arrangementReader, api);
     }
 
     public Map<String, Object> drumPadSample(BitwigDrumPadSample.Request request) {

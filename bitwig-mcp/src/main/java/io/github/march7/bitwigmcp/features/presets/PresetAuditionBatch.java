@@ -11,11 +11,13 @@ public final class PresetAuditionBatch {
 
     public static Map<String,Object> create(PresetIndex index, ClassLoader loader, List<String> ids,
             PresetRecommender.Request request, int gapMs, double target) throws Exception {
-        var snapshot = index.snapshot();
+        // Explicit IDs are checked individually below. Ranking needs all current previews.
+        var snapshot = request == null ? index.indexed() : index.snapshot();
         var result = new LinkedHashMap<String,Object>();
         var candidates = new HashMap<String,Map<?,?>>();
         if (request!=null) {
             var ranked = PresetRecommender.recommend(snapshot, index, loader, request);
+            request.midi().describe(result);
             result.put("genre",ranked.get("genre"));
             result.put("role",ranked.get("role"));
             result.put("personalization",ranked.get("personalization"));
@@ -55,7 +57,7 @@ public final class PresetAuditionBatch {
             item.put("revision",take.revision());
             if (candidates.containsKey(id)) {
                 var candidate=candidates.get(id);
-                for (String key:List.of("fit","rank_score","feedback","inferred_preference","profile_adjustment"))
+                for (String key:List.of("fit","rank_score","midi_preferred","voice_mode","voices","glide","feedback","inferred_preference","profile_adjustment"))
                     if (candidate.containsKey(key)) item.put(key,candidate.get(key));
             }
             if (take.measurements().acoustics()!=null) item.put("tone_tags",PresetTone.from(take.measurements()).tags());

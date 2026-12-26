@@ -26,7 +26,14 @@ public final class PresetRecommender {
     public record Request(String genre, String role, String description, Double bpm, List<String> plugins,
                           List<String> required, List<String> avoid, boolean preferFavorites, boolean diverse, int limit,
                           boolean useRatings, double personalizationStrength, boolean unratedOnly, double profileStrength,
-                          boolean profileFallback) {
+                          boolean profileFallback, PresetMidi midi) {
+        public Request(String genre,String role,String description,Double bpm,List<String> plugins,
+                       List<String> required,List<String> avoid,boolean preferFavorites,boolean diverse,int limit,
+                       boolean useRatings,double personalizationStrength,boolean unratedOnly,double profileStrength,
+                       boolean profileFallback) {
+            this(genre,role,description,bpm,plugins,required,avoid,preferFavorites,diverse,limit,
+                useRatings,personalizationStrength,unratedOnly,profileStrength,profileFallback,PresetMidi.NONE);
+        }
         public Request(String genre,String role,String description,Double bpm,List<String> plugins,
                        List<String> required,List<String> avoid,boolean preferFavorites,boolean diverse,int limit,
                        boolean useRatings,double personalizationStrength,boolean unratedOnly,double profileStrength) {
@@ -155,7 +162,7 @@ public final class PresetRecommender {
                 if ("already_favorite".equals(state)) result.add(path);
             });
             return result;
-        },observations);
+        },observations,request.midi().chords() ? index.voicings() : Map.of());
     }
 
     @FunctionalInterface
@@ -163,11 +170,11 @@ public final class PresetRecommender {
 
     static Map<String,Object> recommend(PresetIndex.Snapshot snapshot,Path library,Request request,Favorites favorites)
             throws Exception {
-        return recommend(snapshot,library,request,favorites,List.of());
+        return recommend(snapshot,library,request,favorites,List.of(),Map.of());
     }
 
     private static Map<String,Object> recommend(PresetIndex.Snapshot snapshot,Path library,Request request,
-            Favorites favorites,List<PresetRatings.Observation> observations) throws Exception {
+            Favorites favorites,List<PresetRatings.Observation> observations, Map<String,PresetVoicing> voicings) throws Exception {
         String genreName=genre(request.genre());
         String roleName=role(request.role());
         var feedback=PresetRatings.direct(observations,genreName,roleName);
@@ -180,6 +187,7 @@ public final class PresetRecommender {
             request.useRatings()?request.profileStrength():0,request.profileFallback());
         var adjustments=new HashMap<String,PresetProfileRanking.Adjustment>();
         var predictions=new HashMap<String,PresetPersonalization.Prediction>();
+        var verified = new HashMap<String,PresetVoicing>();
         for (var e:snapshot.previews().entrySet()) {
             var entry=snapshot.entries().get(e.getKey());
             if (entry==null || entry.info()!=null) continue;
@@ -191,10 +199,15 @@ public final class PresetRecommender {
                 profile.score(e.getValue()).ifPresent(adj->adjustments.put(candidate.id(),adj));
                 model.predict(e.getValue()).ifPresent(prediction->predictions.put(candidate.id(),prediction));
             }
+            var voice = voicings.get(candidate.id());
+            if (voice != null && voice.current(library,entry)) {
+                verified.put(candidate.id(),voice);
+            }
             pool.add(candidate);
         }
         var starred=request.preferFavorites()?favorites.read(pool.stream().map(Candidate::path).toList()):Set.<Path>of();
         var result=new LinkedHashMap<String,Object>();
+        request.midi().describe(result);
         result.put("genre",genreName);
         result.put("role",roleName);
         result.put("genre_targets",genre.targets());
@@ -220,15 +233,18 @@ public final class PresetRecommender {
             +(adjustments.containsKey(c.id())?adjustments.get(c.id()).points():0)
             +(starred.contains(c.path())?5:0)
             -(request.diverse()?3*counts.getOrDefault(c.plugin(),0):0);
+        var order = Comparator.comparing((Candidate c)->request.midi().preferred(verified.get(c.id()))).reversed()
+            .thenComparing(Comparator.comparingDouble(ranking).reversed()).thenComparing(Candidate::id);
         while (!pool.isEmpty() && picks.size()<request.limit()) {
-            var best=pool.stream().min(Comparator.comparingDouble(ranking).reversed()
-                .thenComparing(Candidate::id)).orElseThrow();
+            var best=pool.stream().min(order).orElseThrow();
             double score=ranking.applyAsDouble(best);
             pool.remove(best);
             counts.merge(best.plugin(),1,Integer::sum);
             var item=new LinkedHashMap<String,Object>();
             item.put("rank",picks.size()+1);
             item.put("id",best.id());
+            if (request.midi().chords()) item.put("midi_preferred",request.midi().preferred(verified.get(best.id())));
+            if (verified.containsKey(best.id())) verified.get(best.id()).describe(item);
             item.put("plugin",best.plugin());
             item.put("name",best.name());
             item.put("category",best.category());
