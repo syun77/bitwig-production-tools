@@ -159,3 +159,7 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - sample_targets は選択トラックの空パッドを drum_pad、読み込み後の同じノートを pad_sampler として返す。合成 WAV 2件でノート36の初回読み込みと置換を確認。置換後も pad_name は旧名のまま残ることがあるため、sample_path と sampler_index を再取得する。
 
 - [検索から Companion まで](../bitwig-mcp/README.md#検索してそのまま-companion-で試聴する) は、ルートの `./audition sample kick` または `./audition preset "Kawaii Future Bass" Pluck` で tools/list を省きバッチを直接呼ぶ。ジャンルなしの `./audition preset "明るいパッド"` はプレビュー付きの検索結果を同一セッションで試聴に渡す。`--search-only` は検索だけを実行する。別途検索済みなら `sample_paths` / `preset_ids` を渡す。再起動後の実機で両バッチの自動表示を確認。Companion の manifest 設定と応答の manifest_path の一致、CGWindowListCopyWindowInfo の画面上の同アプリのパネルを併せて確認する。プリセット索引は起動時に行データを先読みし、索引・ルートの変更で再読込する。WAV と元ファイルは検索時にも確認する。
+
+- SV2 v4 では synthv_list の bound を確認し track_name / source_track で歌詞を扱う。初回のみ synthv_bind で channelId を登録しホスト内保存する。登録前は自動起動時にパネルの先頭12桁を synthv_list の ID と照合する。手動なら1台ずつ起動して増えた ID を照合する。順序は不定。synthv_get_notes、synthv_set_lyrics、synthv_copy_lyrics は通常 VST3 2.3.1 の両画面を閉じた状態で確認。既定はプレビュー、変更後は別呼び出しで対象範囲を再取得する。
+
+- SV2 通常 VST3 2.3.1 で plugin_parameters は確認した3台すべて空。list_tracks と device_chain_list の番号はグループ行の有無でずれる。Bitwig の Channel.channelId() は API 20 以降のチャンネル UUID。SelectedPresetTarget の利用例には音源／ハイブリッド制限があり、オーディオトラックの照合には別途 channelId を観測する。

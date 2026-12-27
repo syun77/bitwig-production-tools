@@ -1354,3 +1354,79 @@
 ## SV2 直接送信の検討
 
 - 調査完了。公式仕様、PlistBuddy で通常 VST3 2.3.1、rg で転送元を照合。node vm で PasteBitwigMidi.js に合成データを埋め込み、モックで歌詞2組・音程・位置・長さ・グループ位置の検証に成功。.agents/midi-copy.md に記録。実装変更なし。実装時は Lua のファイル往復・非表示時動作か動的 JS 再読込を実機で検証する。
+
+## SV2 同位置転送の実機検証
+
+- 完了。arrangement_get_note_clips と clip_attributes で照合、node --check、モックの再送拒否、swiftc、Swift 補助ツールと一時 JS で転送。SV2 内の新規グループを読み戻し全69件の音程・位置・長さ一致。一時 JS は cmp 後に scripts から撤去し再スキャン。保存なし。知見は .agents/midi-copy.md と .agents/macos.md。残作業・障害なし。
+
+## SV2 の GUI 操作省略の調査
+
+- 完了。公式 SV と SidePanelSection の仕様、既存 Lua 連携例を照合し .agents/midi-copy.md に記録。初回自動起動と非表示時動作は保証未確認。実機・実装変更なし。調査の残件なし。
+
+## SV2 常駐 Lua 転送
+
+- 完了。midi-copy/ の synthv/BitwigReceiver.lua、bridge/sv2.py、tests/test_sv2.py、README.md、.agents/midi-copy.md を更新。既存 MCP のノート取得と属性照合を使用。luac -p、python3 -m unittest discover -s tests -v 全15件通過。
+- install 後 Swift 補助ツールで一度起動し対象 SV2 画面を閉じた。ping、probe で69件の追加・全件読戻し・試験分撤去を2回確認、既存位置は重複拒否。最終 ping でグループ・ライブラリとも元の2件。保存なし。受信は稼働中。再起動時は README の起動手順を使用。残作業・障害なし。
+
+## SV2 A2 歌詞転送
+
+- 完了。luac -p、Swift 補助ツールと一時 Lua で読取・転送・照合。72件から同一開始拍の68件へ対応付け、4音を直前と結合。連結歌詞一致・他属性不変。臨時スクリプト撤去、既存受信の ping 成功。保存なし。残作業なし。
+
+## SV2 歌詞 MCP
+
+- 完了。SynthVTool.java、SynthVToolTest.java、McpServerManager.java、BitwigReceiver.lua、sv2.py、両 README・開発ガイドを更新。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 120件、python3 -m unittest discover -s tests -v 15件、luac -p、git diff --check 成功。旧版退避・導入・cmp、許可済みの保存と再起動後に CLI list で4件確認。
+- 通常 VST3 2台の画面を閉じて list・get_notes、コピーのプレビュー、set_lyrics の1件変更と確認、copy_lyrics の結合4件・転送68件・変更1件、再読取で元と一致。検証後の保存なし。両セッション稼働中。再起動時は README の手順で受信を再開。残作業・障害なし。
+
+## SidePanelSection 起動検証
+
+- 完了。一時 Lua に読み込み・初期化・受信開始の記録を追加し luac -p 後、検証コピー2件でエンジン切替。スクリプトパネル非表示→表示→表示（追加の遅延処理なし）→非表示の順に synthv_list 応答0/3/3/0。表示時はエディターを開かず3台の get_notes 成功。非表示時はエディターを開くだけでは起動せずパネル表示で起動。検証用 Lua とセッション撤去、元プロジェクト・通常受信2件を復旧。製品コード変更なし。残作業なし。
+
+## SV2 自動起動正式対応
+
+- 完了。midi-copy の BitwigReceiver.lua、bridge/sv2.py、tests/test_sv2.py、docs/manual-test.md と両 README、開発ガイドを更新。install で既存版を退避後に自動版と手動版を導入。luac -p、python3 -m unittest discover -s tests -v 全16件、git diff --check 成功。
+- macOS 通常 VST3 2.3.1 で自動→手動の二重起動防止と停止後の手動再開を確認。検証用プロジェクトで3台が自動応答。対象 ID 照合後、両画面を閉じて set_lyrics、copy_lyrics（72→68、結合4、変更68）、get_notes で3台の前後一致。検証コピーは保存せず終了。元プロジェクトでエンジン稼働と3台の自動応答を再確認。パネル表示オン、エディターは閉じた。残作業なし。
+
+## SV2 接続先とトラック名の照合検討
+
+- 調査完了。公式 API、ローカル Channel.html と SelectedPresetTarget、MCP list_tracks・device_chain_list・plugin_parameters・synthv_list・get_notes を照合。3台のセッション継続、2台の対象範囲完全一致と番号差を確認。両開発ガイドを更新。初回対応付け＋channelId と ScriptData の保存案。実装・プロジェクト変更なし。採用時は再起動・複製・改名の検証が必要。
+
+## SV2 チャンネル UUID 登録
+
+- 目的：channelId と SV2 の ScriptData を連携し、指定3台を登録、保存・再読み込み後にエディター非表示で UUID・接続先・内容を確認する。
+- project_snapshot、synthv_list と get_notes で対象3台を確認。保存ファイルと比較用データをローカル退避。初回登録のみ画面で照合し、再読込後は MCP のみにする。
+- trackBank の channelId 観測、synthv_bind、list の名前解決と重複拒否、Lua の ScriptData 書き込み・照合、名前指定テストを追加。JDK21 テスト開始。
+- Java 121件、Python 16件、luac、git diff --check 成功。現在の編集を保存・退避。新拡張と Lua を導入して再起動へ。
+- 初回のみ3台の Editor 名とパネル ID を照合。登録前後の UUID 3件が一意で bound。project_save 実行。再起動で接続 ID 変更と永続化を確認する。
+- VST3 状態の projectPath を読み取り、2台が同じ外部 .svp を参照していると判明。元の2ファイルも退避。個別保存後に Bitwig を保存して再検証する。
+- 外部参照を上書きせず3台をホスト内保存に変更。保存された各 VST3 state の UUID を直接照合。
+- 完了。Bitwig 再起動後、SV2 画面なしで synthv_list が3台とも新規 session・元の channel_id・bound。synthv_get_notes の名前指定で全3台の範囲内データ一致。synthv_copy_lyrics 名前指定のプレビューも差分なし。元の外部ファイルは cmp で一致。
+- BitwigApiFacade、McpServerManager、SynthVTool とテスト、BitwigReceiver.lua、両 README、manual-test と知見を更新。git diff --check 成功。残作業なし。
+## Melodyne のクリップ編集
+- 進行中。Bitwig 6.2 で割り当て後の編集画面の開き方を公式資料で確認し案内する。
+- 完了。公式 6.2 Beta 1 リリースノートで Show Plug-in Window の3か所と Alt クリックを確認し AGENTS.md に追記。実機操作なし。
+## ARA の編集範囲
+- 完了。公式 6.2 ARA Clip Arranger で音程編集とクリップ操作の分担、ノート変換を確認し AGENTS.md に記録。
+## Melodyne 発音位置
+- 完了。Celemony の公式マニュアルで essential のメインツールの領域と操作を確認し AGENTS.md に記録。
+## Melodyne ツールバー確認
+- 完了。公式資料で開始方向とタイムツールを確認。画像のみでは移動できない原因は未特定。
+## Melodyne 連結音の境界
+- 完了。公式資料で連結音の伸縮と独立移動の条件を照合し AGENTS.md に記録。
+## essential の連結音
+- 完了。Celemony の essential メインツール解説で左端の移動と隣接音の連動伸縮を確認。
+## ARA のバウンス
+- 完了。公式の ARA クリップ処理と Pre-FX の置換仕様を照合。Melodyne の実機バウンスは未実施。
+## Beta 3 の ARA 反映
+- 完了。ユーザー報告を AGENTS.md に追記。公式の別トラック録音手順を確認。Beta 3 の原因・修正情報・実機の出力は未確認。
+## ARA バウンス後の再生不能の公開報告
+- 完了。Beta 3 の変更履歴転載で #9036 等を確認。検索範囲で同一症状の公開報告は未発見。公式のベータ報告先を確認。
+## Beta 3 通常バウンスとの比較
+- 完了。通常の Bounce では問題が見られないとのユーザー報告を AGENTS.md に反映して照合。独立した実機検証は未実施。
+## B2 Piano1 → テトA
+- 目的・完了条件：52〜56のMIDIを同位置にコピーし、内容を照合する。配置を確認中。
+- Piano1 B2 は204〜223.971875拍、40音。synthv_list が空のため受信状態を確認する。
+- テトA の Synthesizer V エディターを開いて受信再確認。
+- テトA の受信パネルで Connected を確認。既存ノートとの重複を確認して転送。
+- 初回送信前に終端の丸め差（約0.00000019拍）で停止。開始・名前・非ループ・オフセット0一致。終端の精度を揃えて再実行。
+- 204拍へ送信成功。受信側 verified=40。
+- 完了：テトAの空き区間にB2を追加。コピー側のみ6音の重複末尾を短縮。独立した synthv_get_notes で全40音の音程・開始・調整後の長さ一致。歌詞la、未保存。

@@ -59,6 +59,11 @@ python3 tools/bitwig-mcp.py --wait 10 call device_preset_page_list '{"track_inde
 | `arrangement_set_audio_event` | イベントの固定ゲイン、ストレッチ方式、ストレッチマーカー、移動、両端のトリム、分割を操作する。固定ゲインの指定はゲインエンベロープ全体を置き換える。 |
 | `arrangement_split_audio_clip` | 指定トラックのオーディオクリップを指定拍で分割する。既存の境界を指定すると `changed: false` を返す。 |
 | `arrangement_bounce_audio_in_place` | 範囲が完全に一致する単一クリップをプリ FX でバウンスし、その位置で差し替える。結果に新しい WAV のパスを返す。 |
+| `synthv_list` | 応答する SV2 の接続 ID、登録状態、対応するトラック名と UUID を返す。 |
+| `synthv_bind` | 初回に SV2 のプロジェクトへ Bitwig チャンネル UUID を登録する。既定はプレビュー。 |
+| `synthv_get_notes` | 指定セッションの範囲内で始まるノートの歌詞・開始拍・長さ・音程を取得する。 |
+| `synthv_set_lyrics` | 開始拍順に1ノート1要素で歌詞を設定する。既定はプレビュー。 |
+| `synthv_copy_lyrics` | 2つの受信セッション間で開始位置を照合し、歌詞だけを転送する。既定はプレビュー。 |
 | `midi_copy_to_clipboard` | 選択中のアレンジャー MIDI クリップを Synthesizer V 用に macOS クリップボードへコピーする。 |
 | `arrangement_get_note_clips` | MIDI クリップの一覧を取得し、指定クリップの元ノートを詳しく読む。ループの繰り返しは展開しない。 |
 | `arrangement_transcribe_to_midi` | [トラックを区間指定で採譜](#トラックを区間指定で採譜)し、同じ位置に新しい MIDI クリップを配置して読み戻す。 |
@@ -907,6 +912,36 @@ Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Sin
 | モジュレーション | 任意のパラメーターへのデバイスモジュレーターのマッピング、アレンジャーの Event Modulators、オーディオイベントの Event Modulators、ノートの変調カーブ点・Spread編集は未対応です。公開 `NoteStep` で確認できる変調操作はノートからパラメーターへの量の読み書きです。 |
 | オートメーションクリップ | Launcher 上のクリップ、音量・パン以外のレーン、クリップの移動・トリム・ループ、エイリアスの作成・独立化。公開 Controller API にはクリップ単位のポイント編集用メソッドが見当たらず、対応済み操作は Bitwig 6.2 Beta 3 の内部モデルを使用します。 |
 | オートメーション | `list_parameters` に現れない外部プラグインパラメーターの個別ポイント編集。内部 `getParameterWithID` は複数点の書き込みを提供しますが、単一点の書き込みや既存ポイントの列挙は提供しません。ロード済みプラグインが公開したパスでは個別ポイントを編集できます。 |
+
+## Synthesizer V Studio 2 の歌詞編集（macOS）
+
+[常駐 Lua の導入手順](../midi-copy/README.md) に沿ってBitwig MIDI Receiver v4 を導入し、SV2 のスクリプトパネルを表示したままにします。次回からオーディオエンジンの有効化で自動起動します。パネルが非表示のときは引き続き手動起動できます。
+初回登録時はパネルの ID 先頭12桁を `synthv_list` の完全な ID と照合します。手動で1台ずつ起動する場合は増えた ID からも確認できます。配列順は不定です。
+
+1. 登録する各トラックに一意の名前を付け、通常のデバイス列に SV2 を1台置きます。SV2 の「ファイル」から「ホスト内に保存」を選ぶと、Bitwig が各インスタンスを個別に保存します。外部保存では各台に別の .svp が必要です。Bitwig の保存だけでは外部ファイルは更新されません。
+2. `project_snapshot` のプロジェクト名と照合した接続 ID を使って、各台で次のプレビューを実行します。登録先が正しければ引数に `"dry_run":false` を追加して再実行します。既存の別 UUID を置き換える場合のみ `"replace":true` も必要です。
+
+```sh
+python3 tools/bitwig-mcp.py call synthv_bind '{"project_name":"曲名","track_name":"歌A","session":"A_ID"}'
+```
+
+3. `synthv_list` で `status` が `bound` になったことを確認し、プロジェクトを保存します。再読み込み後は接続 ID が変わっても、SV2 の ScriptData に保存した `channel_id` から現在のトラック名を取得できます。トラックの複製で UUID の登録が重複したときは、複製先の接続 ID を確認して再登録してください。
+
+登録後は SV2 の画面を閉じたまま `track_name` で編集先、`source_track` でコピー元を指定できます。各指定は接続 ID と併用できません。歌詞の読み書きは MCP 拡張から直接行い、Python の常駐は不要です。
+
+`session` は編集先、`source_session` はコピー元です。拍は 0 起点の四分音符単位で、開始拍を含み終了拍を含みません。
+以下は 4/4 の44〜51小節をプレビューする例です。トラック名を実際の値に置き換えてください。
+
+```sh
+python3 tools/bitwig-mcp.py call synthv_list '{}'
+python3 tools/bitwig-mcp.py call synthv_get_notes '{"track_name":"歌B","start_beat":172,"end_beat":204}'
+python3 tools/bitwig-mcp.py call synthv_copy_lyrics '{"source_track":"歌A","track_name":"歌B","start_beat":172,"end_beat":204,"merge_extra":true}'
+```
+
+- 設定・コピーとも `dry_run` は既定で true です。返された `lyrics`、差分数 `changed`、結合数 `merged` を確認し、反映時だけ `"dry_run":false` を追加します。反映時に両端のデータを再取得し、書き込み後に照合します。プロジェクトの保存は別操作です。
+- 直接編集は `synthv_set_lyrics` に `track_name` または `session`、`start_beat`、`end_beat` とノート数に一致する `lyrics` 配列を渡します。例として2音なら `["あ","い"]` です。
+- コピーは開始拍の完全一致が既定です。`merge_extra:true` はコピー元だけにある音の歌詞を直前の対応音へ区切りなしで連結します。空白・特殊記号の発音は自動調整しません。先頭が合わない場合やコピー先だけにある音は拒否します。
+- 同時開始、共有グループへの書き込み、制御文字、範囲内2000音超、128 KiB を超える要求には対応しません。タイムアウト時は再送前に対象を再取得します。
 
 ## 選択クリップを Synthesizer V にコピーする（macOS）
 

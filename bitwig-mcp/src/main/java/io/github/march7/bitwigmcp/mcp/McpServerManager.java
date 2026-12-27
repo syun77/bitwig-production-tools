@@ -58,6 +58,7 @@ import io.github.march7.bitwigmcp.mcp.tool.GetDeviceDetailsTool;
 import io.github.march7.bitwigmcp.mcp.tool.ListScenesTool;
 import io.github.march7.bitwigmcp.mcp.tool.GetClipsInSceneTool;
 import io.github.march7.bitwigmcp.mcp.tool.MidiCopyTool;
+import io.github.march7.bitwigmcp.mcp.tool.SynthVTool;
 import io.github.march7.bitwigmcp.mcp.tool.MidiExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.AudioExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.TranscriptionTool;
@@ -302,6 +303,7 @@ public class McpServerManager {
                 NoteTool.updateSpecification(noteController, structuredLogger),
                 NoteTool.velocitySpecification(noteController, structuredLogger)
             )
+            .tools(SynthVTool.specifications(structuredLogger, bitwigApiFacade::synthVTracks))
             .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
             .tools(PresetLibraryTool.specifications(structuredLogger, presetIndex, midiTarget))
             .tools(PresetLoadTool.specification(presetIndex, bitwigApiFacade, structuredLogger))

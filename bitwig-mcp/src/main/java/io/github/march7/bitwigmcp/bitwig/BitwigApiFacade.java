@@ -374,6 +374,7 @@ public class BitwigApiFacade {
         for (int trackIndex = 0; trackIndex < trackBank.getSizeOfBank(); trackIndex++) {
             Track track = trackBank.getItemAt(trackIndex);
             track.name().markInterested();
+            track.channelId().markInterested();
             track.exists().markInterested();
             track.trackType().markInterested();
             track.isGroup().markInterested();
@@ -3909,6 +3910,27 @@ public class BitwigApiFacade {
                 application.redo();
             }
             return true;
+        });
+    }
+
+    public record SynthVTrack(String name, String uuid, int index, int devices) {}
+
+    public List<SynthVTrack> synthVTracks(String expectedProject) {
+        return onActiveProject(expectedProject == null ? getProjectName() : expectedProject, "synthv_list", name -> {
+            if (!isAudioEngineActive()) throw new IllegalStateException("Audio engine is inactive");
+            List<SynthVTrack> result = new ArrayList<>();
+            for (int i = 0; i < trackBank.getSizeOfBank(); i++) {
+                var track = trackBank.getItemAt(i);
+                if (!track.exists().get()) continue;
+                var bank = trackDeviceBanks.get(i);
+                int count = 0;
+                for (int j = 0; j < bank.getSizeOfBank(); j++) {
+                    var device = bank.getItemAt(j);
+                    if (device.exists().get() && "Synthesizer V Studio 2 Plugin".equals(device.name().get())) count++;
+                }
+                if (count > 0) result.add(new SynthVTrack(track.name().get(), track.channelId().get(), i, count));
+            }
+            return List.copyOf(result);
         });
     }
 

@@ -34,3 +34,5 @@
 - Companion の「評価」は @AppStorage("ShowPresetRatings") で未設定時 ON。全件見送り時は Review.current が nil になるため、一覧種別は items.first から判定する。PanelTests.testPresetRatingVisibility で設定復元と表示サイズを検証する。
 
 - Bitwig の CoreMIDI 初期化失敗は ~/Library/Logs/Bitwig/engine.log の Initializing CoreMIDI client と continuing without it を起点に、macOS の log show で com.apple.coremidi と MIDIServer を同時刻で比較する。ioreg の USB 認識、別プロセスの MIDIClientCreate と入出力列挙、Bitwig 内の接続成否は別々に確認する。
+
+- SV2 のスクリプトメニューとサブメニューはホストの別ウィンドウ（menu）。親を前面化してメニューを開き、以後は再アクティブ化を省いた一時版で各 ID を取得してクリックできた。画面倍率はキャプチャとウィンドウの寸法から照合する。
