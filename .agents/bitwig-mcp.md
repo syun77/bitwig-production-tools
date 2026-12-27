@@ -19,6 +19,10 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ## 蓄積した知見
 
+- Bitwig 6.2 Beta 3 では isUsingBetaAPI() を false にすると Launcher の進捗・周回数のほか、createBrowserPanel と PopupBrowser の clearAllFiltersAction、searchText も使用不可。起動障害は Java 一時ディレクトリの bitwig-mcp.log で例外の最初の API 呼び出しを確認する。Extension Loaded だけでは成功と判断せず Server started と CLI list を確認する。非ベータ設定で MCP の 61169 と X-TOUCH MINI 専用 TCP 61179 の待受を実機確認済み。
+
+- midi_copy_to_clipboard は API 26 の NoteStep.offset() をステップ単位で加算し、読み取り末尾の負の offset 用に1セル余分に監視する。MidiCopyTest で境界を検証。ビルドした拡張で MidiCopy.Payload を JsonMapper.shared() から JSON にし、Node で midi-copy/synthv/PasteBitwigMidi.js の validatePayload に渡して合成ノートの形式を確認できる。
+
 - [プリセットとサンプルの自動検索タグ](../bitwig-mcp/README.md#プリセットとサンプルの自動検索タグ) は [英日対訳表](search-tags.md) からルートで `python3 bitwig-mcp/tools/build_search_tags.py` を実行し、辞書を再生成してビルドする。Java の判定規則だけを変更するときは SearchTags.VERSION の接頭辞を更新する。preset_search の query、preset_recommend の description、sample_index_search の purpose で順位に反映する。sample は楽器を instrument に指定し、tag_match_count が0なら条件内の候補にタグ一致はない。
 - タグ導入時は preset_index refresh の changed が0でも search_tags は作成される。sample_index_search の楽器フィルター付き初回検索でも全素材に反映される。処理済み件数は search_tags の行数、タグあり件数は tags が空配列以外の行数で照合する。
 - 自動付与の検討時は `preset-language.json` の検索方向に注意。「かわいい」から明るく軽い音を優先する規則を逆に使うと、明るく軽いだけの音に Cute が付く。検索語からの連想、`preset-profiles.json` の用途別適合度、素材ごとの測定結果を分けて扱う。サンプルの `assets.folder` は絶対パスなので、名称の照合は登録ルート配下に限定する。

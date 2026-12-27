@@ -378,17 +378,26 @@ function finishReview(link) {
   updateRecordingLED();
 }
 
-function reviewSend(link, text) {
+function sendCommand(socket, text) {
   var packet = "@" + text + "\n";
   var bytes = [];
   for (var i = 0; i < packet.length; ++i) bytes.push(packet.charCodeAt(i));
-  try { link.socket.send(bytes); } catch (e) { finishReview(link); }
+  socket.send(bytes);
+}
+
+function reviewSend(link, text) {
+  try { sendCommand(link.socket,text); } catch (e) { finishReview(link); }
+}
+
+function commandText(bytes) {
+  var text = "";
+  for (var i = 0; i < bytes.length; ++i) text += String.fromCharCode(bytes[i]);
+  return text;
 }
 
 function reviewState(link, bytes) {
   if (link !== reviewLink || bytes.length > 60) return;
-  var text = "";
-  for (var i = 0; i < bytes.length; ++i) text += String.fromCharCode(bytes[i]);
+  var text = commandText(bytes);
   if (!/^([0-9]{1,3},){8}[01],[0-3],[01],[01],[01]$/.test(text)) return;
   var v = text.split(",").map(Number);
   if (v.some(function(n) { return n > 127; })) return;
@@ -433,11 +442,49 @@ function startReview() {
   } catch (e) { finishReview(link); }
 }
 
+// SHIFT + 上段8。評価モードとは別の接続で、1回の押下につき1回だけ送る。
+var midiCopyRequest = null;
+
+function copySelectedMidi() {
+  if (midiCopyRequest) return;
+  var request = { socket: null };
+  midiCopyRequest = request;
+  host.showPopupNotification("MDIクリップのコピー開始");
+  function finish(message) {
+    if (midiCopyRequest !== request) return;
+    midiCopyRequest = null;
+    if (request.socket) {
+      try { request.socket.disconnect(); } catch (e) { println(String(e)); }
+    }
+    if (message) host.showPopupNotification(message);
+  }
+  request.cancel = function() { finish(null); };
+  var unavailable = "MIDIコピー: Bitwig MCP の接続を確認してください";
+  try {
+    host.connectToRemoteHost("127.0.0.1",61179,function(socket) {
+      if (!socket) { finish(unavailable); return; }
+      if (midiCopyRequest !== request) { socket.disconnect(); return; }
+      request.socket = socket;
+      socket.setDisconnectCallback(function() { finish(unavailable); });
+      socket.setReceiveCallback(function(bytes) {
+        if (bytes.length > 12) { finish(unavailable); return; }
+        var reply = commandText(bytes);
+        if (/^[1-9][0-9]*$/.test(reply)) finish("MIDIコピー: " + reply + " ノートをコピーしました");
+        else if (reply === "CLIP") finish("MIDIコピー: 選択クリップのノートと再生範囲を確認してください");
+        else finish("MIDIコピーに失敗しました");
+      });
+      try { sendCommand(socket,"midi_copy_to_clipboard"); } catch (e) { finish(unavailable); }
+    });
+    host.scheduleTask(function() { finish(unavailable); }, 12000);
+  } catch (e) { finish(unavailable); }
+}
+
 function routeReview(status,key,value) {
   var down = status === XTOUCH_BTN_STATUS && value > 0;
   if (down && key === BTN_REVIEW) {
     if (isPopupBrowserOpen()) popupBrowser.commit();
     else if (reviewLink) finishReview(reviewLink);
+    else if (isPressedShift) copySelectedMidi();
     else startReview();
     return true;
   }
@@ -1080,6 +1127,7 @@ function isPopupBrowserOpen() {
 }
 
 function exit() {
+  if (midiCopyRequest) midiCopyRequest.cancel();
   if (reviewLink) finishReview(reviewLink);
 }
 

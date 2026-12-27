@@ -1,6 +1,7 @@
 const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
 const sends = [], leds = [], tasks = [];
 let browser = "", commits = 0;
+const notices = [], ports = [];
 const socket = {
   send(data) { sends.push(String.fromCharCode(...data)); },
   setReceiveCallback(fn) { this.receive = fn; },
@@ -10,8 +11,8 @@ const socket = {
 const context = {
   host: {
     setShouldFailOnDeprecatedUse(){}, defineController(){}, defineMidiPorts(){},
-    connectToRemoteHost(host,port,fn) {assert.equal(host,"127.0.0.1");assert.equal(port,61178);fn(socket);},
-    scheduleTask(fn){tasks.push(fn);}, showPopupNotification(){}
+    connectToRemoteHost(host,port,fn) {assert.equal(host,"127.0.0.1");ports.push(port);fn(socket);},
+    scheduleTask(fn){tasks.push(fn);}, showPopupNotification(text){notices.push(text);}
   },
   loadAPI(){}, println(){},
   midiOut:{sendMidi(...args){leds.push(args);}},
@@ -24,12 +25,32 @@ context.transport = {
   togglePlay() {transportCalls.push("togglePlay");},
   stop() {transportCalls.push("stop");}
 };
+midi(144,87,127);
+midi(144,45,127);
+midi(144,45,127);
+midi(128,45,0);
+assert.deepEqual(ports,[61179]);
+assert.deepEqual(notices,["MDIクリップのコピー開始"]);
+assert.deepEqual(sends.splice(0),["@midi_copy_to_clipboard\n"]);
+assert.equal(context.reviewLink,null);
+socket.receive(Buffer.from("70"));
+assert.match(notices.at(-1),/70 ノート/);
+midi(144,45,127);
+socket.receive(Buffer.from("CLIP"));
+assert.match(notices.at(-1),/クリップ/);
+midi(144,45,127);
+while(tasks.length) tasks.shift()();
+assert.equal(context.midiCopyRequest,null);
+assert.match(notices.at(-1),/MCP/);
+sends.length=0;
 browser = "open";
 midi(144,45,127);
 assert.equal(commits,1);
 assert.equal(context.reviewLink,null);
 browser = "";
+midi(144,87,0);
 midi(144,45,127);
+assert.equal(ports.at(-1),61178);
 assert.equal(sends[0],"@1\n");
 assert.equal(context.reviewLink.active,false);
 socket.receive(Buffer.from("0,50,127,0,0,0,127,0,0,0,0,0"));

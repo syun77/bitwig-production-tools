@@ -32,3 +32,5 @@
 - 一時評価データと非アクティブな NSPanel に載せた NSHostingView の cacheDisplay を使うと、評価更新から約85 ms後の星とリングの発光と、さらに600 ms後の通常表示を比較できる。
 
 - Companion の「評価」は @AppStorage("ShowPresetRatings") で未設定時 ON。全件見送り時は Review.current が nil になるため、一覧種別は items.first から判定する。PanelTests.testPresetRatingVisibility で設定復元と表示サイズを検証する。
+
+- Bitwig の CoreMIDI 初期化失敗は ~/Library/Logs/Bitwig/engine.log の Initializing CoreMIDI client と continuing without it を起点に、macOS の log show で com.apple.coremidi と MIDIServer を同時刻で比較する。ioreg の USB 認識、別プロセスの MIDIClientCreate と入出力列挙、Bitwig 内の接続成否は別々に確認する。

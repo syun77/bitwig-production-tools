@@ -59,6 +59,7 @@ python3 tools/bitwig-mcp.py --wait 10 call device_preset_page_list '{"track_inde
 | `arrangement_set_audio_event` | イベントの固定ゲイン、ストレッチ方式、ストレッチマーカー、移動、両端のトリム、分割を操作する。固定ゲインの指定はゲインエンベロープ全体を置き換える。 |
 | `arrangement_split_audio_clip` | 指定トラックのオーディオクリップを指定拍で分割する。既存の境界を指定すると `changed: false` を返す。 |
 | `arrangement_bounce_audio_in_place` | 範囲が完全に一致する単一クリップをプリ FX でバウンスし、その位置で差し替える。結果に新しい WAV のパスを返す。 |
+| `midi_copy_to_clipboard` | 選択中のアレンジャー MIDI クリップを Synthesizer V 用に macOS クリップボードへコピーする。 |
 | `arrangement_get_note_clips` | MIDI クリップの一覧を取得し、指定クリップの元ノートを詳しく読む。ループの繰り返しは展開しない。 |
 | `arrangement_transcribe_to_midi` | [トラックを区間指定で採譜](#トラックを区間指定で採譜)し、同じ位置に新しい MIDI クリップを配置して読み戻す。 |
 | `arrangement_import_midi_notes` | 標準 MIDI ファイルからノートを読み込み、指定トラック・開始拍に新しいノートクリップを置く。条件を指定して既存クリップの差し替えもできる。`clip_length_beats` で末尾休符を含む長さを指定できる。 |
@@ -124,7 +125,7 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `scene_manage` | シーンの作成、挿入、改名、移動、複製、削除、起動を行う。 |
 | `create_launcher_clip`、`launch_launcher_clip` | 指定スロットに空のクリップを作る、またはクリップを起動する。 |
 | `launcher_clip_alias` | 同じトラックの既存の空スロットへエイリアスを作成し、または選択したクリップを独立化する。 |
-| `launcher_playback` | トラックのLauncher再生・キュー状態、クリップ進捗率、ループ周回数を取得し、アレンジャーへ再生を戻す。 |
+| `launcher_playback` | トラックのLauncher再生・キュー状態を取得し、アレンジャーへ再生を戻す。 |
 | `launcher_note_event_modulation` | Launcher の1ノートから同一トラックの音量・パンまたはデバイスリモートへの Event Modulation 量を取得・設定する。 |
 | `launcher_clip_manage` | スロットを指定して録音・停止・移動・複製・削除・改名し、ループを設定する。移動・複製の対象先は空スロットを指定する。 |
 | `note_read`、`note_add`、`note_delete`、`note_update`、`note_set_velocities` | 選択中の Launcher クリップ、またはトラックとシーンで指定したスロットのノートを読み取り・編集する。 |
@@ -135,7 +136,7 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 
 `launcher_playback` の `status` は `list_tracks` の `track_index` を指定します。Launcher が再生を担当しているか、復帰がキューに入っているか、どのスロットが再生中・録音中・キュー中かを返します。`return_to_arrangement` を実行する場合は `project_name` も指定します。
 
-`status` の `clip_progress` は Bitwig が返す0〜1の再生位置（1/64刻み）、`loop_count` は完了した周回数です。最初の周回は0、次は1で、アレンジャーへ戻ると両方が0になります。トラック単位の値です。Bitwig 6.2 Beta 3 では、この2項目は Controller API 26 のベータ機能の有効化が必要です。
+コントローラー設定でベータ API を使用しないため、Bitwig 6.2 Beta 3 でベータ API が必要な `clip_progress`（進捗率）と `loop_count`（周回数）は返しません。
 
 `launcher_note_event_modulation` は `track_index`、`scene_index`、`step`、`midi_note`、`parameter` で指定します。`step` は0起点で、`step_size_beats` の既定は0.25拍、`channel` の既定は0です。`parameter` は `volume`、`pan`、`device_remote` のいずれかです。リモートの場合は対象トラック内の `device_index` と現在のMCPページの `remote_index`（0〜7）も指定します。書き込み時は `project_name` と `amount`（−1〜1）を渡します。書き込み応答の `amount` は変更前の値で、変更後は `amount` を省いた呼び出しで確認できます。
 
@@ -158,7 +159,6 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `sample_load` | 検索結果の絶対パスまたは試聴番号から、元の素材を Sampler または Drum Machine に読み込む。 |
 | `sample_audition_batch` | 検索条件または順序付きの登録済み素材から、音量を揃えた試聴 WAV と区間別の JSON を作る。 |
 | `sample_index_search` | 楽器、素材種別、BPM、キー、長さ、音響タグで絞り込み、類似度、選定理由、絶対パスを返す。 |
-| `browser_panel_search` | 右側のブラウザーパネルで検索し、カテゴリ・タグなどで絞り込む。候補名とフィルターの選択肢を取得する。 |
 | `browser_search` | トラックの挿入ブラウザーで検索し、カテゴリ・作者・タグで絞り込む。絞り込み候補も取得できる。 |
 | `device_nested_insert` | 選択状態に依存せず、親デバイスの単一 FX チェーンへ標準デバイスを UUID で挿入して照合する。 |
 | `device_nested_parameters` | 指定したネスト済み標準デバイスの基準値を一覧・一括設定し、実際に保存される値を読み戻す。 |
@@ -841,10 +841,11 @@ Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Sin
 
 トップレベルの Sampler と素材を絶対パスで照合します。検出値は `bitwig_pitch_hz`、`bitwig_midi_note`、`bitwig_tags` に保存され、例えば MIDI ノート69は `midi69` で検索できます。Bitwig 由来の平均ピッチ登録は指定した Sampler の素材が対象です。結果の `absolute_path` は既存の `device_manage/load_resource` に渡せます。
 
-### Bitwig のブラウザーパネル
+### Bitwig の挿入ブラウザー
 
-- `browser_panel_search` は右側のブラウザーパネルを開き、Bitwig 6.2 Beta 3 の検索結果を表示します。まず `{}` で `available_sources` を取得し、そこに出る「Samples + Clips」や「Drum Hits」に相当する表示名を `source` に指定します。例えば日本語 UI で 909 系のキックを探すなら `{"source":"サンプル","query":"kick 909","limit":6}` を使い、試聴して選びます。用途は Bitwig のライブラリに合う検索語に置き換えます。候補は Bitwig の検索結果で、音声の自動解析による推薦は行いません。戻り値の `matches` はパネルと同じ順の候補名、`result_count` は全件数です。`limit`（1〜64、既定20）は MCP の返却件数に適用します。検索時は以前の絞り込みを解除します。維持する場合は `reset_filters:false` を指定します。`query:""` は検索語を消し、`query` の省略は検索語を維持します。
-- 右側パネルの絞り込みには、`browser_panel_search` の `filter_options` に出るセクションの `name` と、その `options` 内の `name` を `filters` に指定します。各候補の `hit_count` と `selected` も確認できます。例えば日本語 UI で `{"source":"サンプル","query":"kick 909","filters":{"カテゴリー":"キック","タグ":"rhythmic"},"limit":6}` と指定できます。セクションはソースによって変わり、プリセットでは「作成者」「デバイス」なども選べます。絞り込みをやり直す場合は `reset_filters:true` と、残したい条件を `filters` に渡します。これはライブラリを検索するための条件です。各候補のメタデータ編集には対応していません。
+通常版ではベータ API が必要な右側パネルの `browser_panel_search` は登録しません。サンプルの検索には `sample_index_search`、プリセットの検索には `preset_search` を使えます。
+
+- `browser_search` はカテゴリー・作者・タグの絞り込みをリセットしてから指定の条件を適用します。検索語は空白で区切り、大文字小文字を区別せず、すべての語を含む候補名を MCP 側で探します。Bitwig 側の検索欄やその他のフィルターは変更しません。最大1,024件を調べ、返却上限を超えたページで停止します。`scanned_count` は確認した件数、`result_count` はそのうち一致した件数です。`truncated` が true のときは未返却の一致や未確認のページがあります。
 - `browser_search` は `list_tracks` の `track_index` を使います。`query`、`category`、`creator`、`tag`、`limit`（1〜64、既定20）は任意です。例えば `{"track_index":0,"category":"EQ","creator":"Bitwig","limit":8}` で、フィルターを組み合わせられます。フィルターの値は `filter_options` に出る現在の表示名で指定してください。結果はデバイスチェーン末尾の挿入コンテキストに従います。検索では項目を読み込まず、処理後に検索用ポップアップを閉じます。すでにポップアップを開いている場合は先に閉じてください。
 - `device_manage` のプリセット差し替えは `{"action":"replace_preset","project_name":"My Project","track_index":0,"device_index":0,"preset_path":"/path/to/Preset.bwpreset"}` の形で呼び出します。`preset_path` は読み取り可能な .bwpreset の絶対パスです。指定位置のデバイスを置き換えるため、プリセットによってはデバイスの種類も変わります。応答の `requested` は依頼を示します。反映は `get_device_details` で確認できます。
 - `device_chain_list` は、アレンジャー側の `track_index` を指定します。各デバイスに `chains` があり、レイヤーは `chain_index`、Drum Machine のパッドは `midi_note` で区別できます。ネストしたSamplerの `nested_path` は、トップレベルの `device_index` と組み合わせて `sampler_get_slices`／`sampler_edit_slices` に渡せます。最大512デバイス・深さ16で、制限に達すると `truncated` が true になります。
@@ -906,6 +907,24 @@ Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Sin
 | モジュレーション | 任意のパラメーターへのデバイスモジュレーターのマッピング、アレンジャーの Event Modulators、オーディオイベントの Event Modulators、ノートの変調カーブ点・Spread編集は未対応です。公開 `NoteStep` で確認できる変調操作はノートからパラメーターへの量の読み書きです。 |
 | オートメーションクリップ | Launcher 上のクリップ、音量・パン以外のレーン、クリップの移動・トリム・ループ、エイリアスの作成・独立化。公開 Controller API にはクリップ単位のポイント編集用メソッドが見当たらず、対応済み操作は Bitwig 6.2 Beta 3 の内部モデルを使用します。 |
 | オートメーション | `list_parameters` に現れない外部プラグインパラメーターの個別ポイント編集。内部 `getParameterWithID` は複数点の書き込みを提供しますが、単一点の書き込みや既存ポイントの列挙は提供しません。ロード済みプラグインが公開したパスでは個別ポイントを編集できます。 |
+
+## 選択クリップを Synthesizer V にコピーする（macOS）
+
+1. Bitwig のアレンジャーで MIDI クリップを1つ選択します。
+2. MCP の `midi_copy_to_clipboard` を引数 `{}` で呼びます。開始時に「MDIクリップのコピー開始」と表示します。成功するとクリップボードが上書きされ、応答の `note_count` でノート数を確認できます。
+3. Synthesizer V Studio 2 Pro で[既存の貼り付けスクリプト](../midi-copy/README.md)「Bitwig MIDIを貼り付け」を実行します。
+
+[X-TOUCH MINI](../x-touch-mini/README.md) の通常モードでは、下段1（SHIFT）を押しながら上段8を押すと同じコピー処理を実行します。MCP 拡張はこの操作専用に TCP `127.0.0.1:61179` で待ち受け、コピー要求にノート数またはエラーを返します。ほかのツールの呼び出しやノートデータの取得には使えません。ポートが使用中の場合はコントローラー設定で拡張のログを確認してください。
+
+リポジトリ直下から付属の MCP クライアントで呼ぶ場合は次のコマンドを使います。
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call midi_copy_to_clipboard '{}'
+```
+
+MCP 拡張が選択クリップを直接読み、`/usr/bin/pbcopy` に `bitwig-synthv-midi` v1 の JSON を渡します。旧 Bitwig MIDI Copy コントローラー、Python ブリッジ、Companion は不要です。従来のコピー手順も引き続き使えます。
+
+再生開始位置を0拍とし、再生範囲内で始まるノートを終了位置までコピーします。ループは展開しません。クリップ内の再生終了位置の上限は 16384/240 拍（約68.27拍）です。1/240拍のグリッド内で同じチャンネル・音程の複数の開始位置が同じセルに収まると区別できません。未選択、ノートなし、範囲外の場合は書き込み前に中止します。
 
 ## アレンジャーの MIDI ノート編集
 

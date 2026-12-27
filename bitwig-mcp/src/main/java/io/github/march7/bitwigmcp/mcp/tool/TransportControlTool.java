@@ -20,7 +20,7 @@ public final class TransportControlTool {
     public static McpServerFeatures.SyncToolSpecification launcherPlayback(BitwigApiFacade facade, StructuredLogger logger) {
         String operation = "launcher_playback";
         var tool = McpSchema.Tool.builder().name(operation)
-            .description("Read the Launcher playback state, clip progress and loop count of a track or return its playback to the Arranger.")
+            .description("Read the Launcher playback and queue state of a track or return its playback to the Arranger.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "action":{"type":"string","enum":["status","return_to_arrangement"]},

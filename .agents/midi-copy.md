@@ -24,3 +24,11 @@
 
 - [Bitwig 6.2 Beta 1 Controller API 26](https://downloads.bitwig.com/6.2%20Beta%201/Release-Notes-6.2-Beta-1.html#controller-api-additions) adds `NoteStep.offset()` for recovering note timing relative to the grid. API 26 assigns notes to the nearest step, so validate same-pitch notes sharing a step and notes near scan-window boundaries before increasing the step size.
 - The 6.2 Beta 1 Controller API additions do not list an OS clipboard writer for arbitrary text. The MIDI-copy script hands JSON to the macOS bridge, which writes it with `/usr/bin/pbcopy`.
+
+## Synthesizer V 2 の歌詞入力
+
+- MCP の MidiCopy.Note に歌詞欄はなく、PasteBitwigMidi.js は新規ノートに setLyrics("la") を設定し、最後にグループを選択する。[標準の歌詞一括入力](https://sv2.docs.dreamtonics.com/ja/enter-notes)はグループ内の対象ノートを選択して右クリックする。
+
+## SV2 の外部連携
+
+- [公式スクリプト仕様](https://resource.dreamtonics.com/scripting/) は JS ES5.1 と Lua 5.4、SV.setTimeout による待機に対応。[SV2 の Lua ファイル通信例](https://qiita.com/claudecat/items/9212b7b2dfb4c8afce09)は Windows。macOS VST3 の待機・読み書きは実機確認が必要。MidiCopy の startBeat はクリップ内部の再生開始位置であり、配置拍は別途照合する。

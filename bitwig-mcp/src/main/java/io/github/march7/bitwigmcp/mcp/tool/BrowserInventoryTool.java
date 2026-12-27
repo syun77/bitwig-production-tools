@@ -19,7 +19,7 @@ public final class BrowserInventoryTool {
     public static McpServerFeatures.SyncToolSpecification browser(BitwigApiFacade facade, StructuredLogger logger) {
         String operation = "browser_search";
         var tool = McpSchema.Tool.builder().name(operation)
-            .description("Search Bitwig's insertion browser and filter by category, creator, and tag. Returns available filter values.")
+            .description("Filter the insertion browser by category, creator and tag. Match all query words against up to 1024 result names. result_count counts scanned matches only when truncated.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "track_index":{"type":"integer","minimum":0,"description":"Index from list_tracks"},

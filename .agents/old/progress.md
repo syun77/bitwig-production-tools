@@ -2,6 +2,34 @@
 
 ## Bitwig Production Tools
 
+### 非ベータ起動エラー解消と MIDI コピー開始通知
+
+- bitwig-mcp.log から createBrowserPanel と clearAllFiltersAction のベータ依存を確認。BitwigApiFacade、McpServerManager、BrowserInventoryTool、MidiCopyTool、XToutchMini.control.js、両 README、開発メモ、PopupSearchTest、MidiCopyToolTest と controller.cjs を更新。通常版ではサイドパネルを登録せず、挿入検索は wildcard と候補名照合に変更。SHIFT＋8 と MCP 直接呼び出しの開始通知を追加。
+- JDK 21 で ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 全116件、標準・個別版の node --check、controller.cjs、git diff --check 成功。導入前に両ファイルをバックアップし個別編集を保持。途中版の起動で追加の beta 依存を発見。修正後に通常終了と再起動を行い、実機で MCP Server started、lsof の 61169 / 61179、engine.log の X-TOUCH MINI 入出力、付属 CLI list で midi_copy_to_clipboard と browser_search の登録、browser_panel_search の除外を確認。クリップボードへの実書込は行わず、実ボタン確認は PROGRESS.md。
+
+### CoreMIDI -304 と MCP 起動の調査
+
+- engine.log、BitwigStudio の直近2ログ、macOS log show、launchctl print、lsof、ioreg を照合。CoreMIDI クライアント作成中に XPC 接続無効、MIDIServer の PID 切替、前回終了値0。USB 排他ログは以前の MCP 動作時にも存在。失敗後は MCP の両ポート未待受。別プロセスの MIDIClientCreate は成功し X-TOUCH MINI 入出力を列挙。MCP は入出力0で直接 CoreMIDI を開かない。設定・実装変更なし。復旧確認は PROGRESS.md。
+
+### X-TOUCH MINI の SHIFT＋上段8 と MCP ベータ設定解除
+
+- XToutchMini.control.js、Companion Tests/controller.cjs、MCP の MidiCopySocket とテスト、拡張定義・起動終了・McpServerManager・MidiCopyTool・BitwigApiFacade・TransportControlTool、両 README と開発知見を更新。ベータ専用の Launcher 進捗・周回数を除外した。
+- 最終整理で JS の通信変換と MCP コピー処理を共通化。標準版と個別編集を維持した導入版の node --check、node 'X-TOUCH MINI Companion/Tests/controller.cjs' 対象ファイル、JDK 21 の ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension（115件）、git diff --check 成功。合成ボタンとビルド済み Java 受信部をループバック接続し70ノート通知を確認。
+- 両現行ファイルに .before-shift8-20261227121405.backup を作成し導入、cmp 一致。再起動後の実機確認は PROGRESS.md に記録。
+
+### MIDI Copy の MCP 移植・導入
+
+- bitwig-mcp の MidiCopy、MidiCopyTool、BitwigApiFacade、McpServerManager、対応テスト2本、README と開発知見を更新。既存 midi-copy/ は git diff --exit-code で差分なし。
+- JDK 21 で ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension が112件全成功。ビルド版の合成 JSON が既存 JS の validatePayload を通過。差し替え前に BitwigMCP.bwextension.before-midi-copy-20261227120250.backup を作成し、導入後 cmp 一致。再起動後、付属 CLI の midi_copy_to_clipboard が実機で70ノート・32拍の成功を返した。貼り付けは未確認。
+
+### MIDI Copy の MCP 移行案
+
+- 調査完了。head と rg で Python の UDP 分割復元・検証、Java の外部プロセス利用を照合。既存ブリッジを専用ツールから呼ぶ案と Java 移植の差を整理。進捗記録のみ、残作業・障害なし。
+
+### 上段8からの外部起動可否
+
+- 完了。rg で導入版と標準版、同梱 API、Java の ProcessBuilder 使用例を照合。知見を x-touch-mini.md に記録。実装変更・残作業・障害なし。
+
 ### MIDI コピーのパネル依存確認
 
 - 完了。rg と sed で midi-copy の送受信、README、x-touch-mini/script を照合。Python の EXPORT 要求と pbcopy はパネルから独立。物理ボタンのコピー割当は未実装。進捗記録のみ、残作業・障害なし。
@@ -1318,3 +1346,11 @@
 
 - 完了。Companion の Panel.swift に評価表示の切替と設定保存を追加。全件見送り時にも操作でき、サンプルは対象外。README.md、PanelTests.swift、.agents/macos.md を更新。
 - 最終整理で再生ラベルと下段ノートを共用。./swift-local test は整理前後とも36件成功。再表示時の星、設定復元、NSHostingView のサイズを確認。./build.sh で dist のアプリを更新し署名検証成功。git diff --check 成功。実機操作未確認。残作業・障害なし。
+
+## Synthesizer V 2 歌詞入力の調査
+
+- 完了。MCP の転送範囲と省力化案を調査し .agents/midi-copy.md に記録。rg で MidiCopy と受信処理を確認し、cmp で導入済み JS 2本の一致を確認。公式マニュアルで一括入力を照合。実機編集・機能変更なし。残作業・障害なし。
+
+## SV2 直接送信の検討
+
+- 調査完了。公式仕様、PlistBuddy で通常 VST3 2.3.1、rg で転送元を照合。node vm で PasteBitwigMidi.js に合成データを埋め込み、モックで歌詞2組・音程・位置・長さ・グループ位置の検証に成功。.agents/midi-copy.md に記録。実装変更なし。実装時は Lua のファイル往復・非表示時動作か動的 JS 再読込を実機で検証する。

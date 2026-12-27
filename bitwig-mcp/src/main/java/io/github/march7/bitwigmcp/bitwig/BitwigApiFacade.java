@@ -111,7 +111,7 @@ public class BitwigApiFacade {
     private final BrowserResultsItemBank browserPanelResults;
     private final HardwareActionBindable clearBrowserPanelFilters;
     private final PopupBrowser popupBrowser;
-    private final HardwareActionBindable clearPopupFilters;
+    private final List<BrowserFilterItem> popupWildcards;
     private final BrowserResultsItemBank popupResults;
     private final Map<String, BrowserFilterItemBank> popupFilters;
     private final CursorTrack browserCursorTrack;
@@ -124,6 +124,7 @@ public class BitwigApiFacade {
     private final PresetBrowsingSession presetBrowsingSession;
     private final BrowserResultsItemBank deviceBrowserResults;
     private final BrowserResultsItemBank presetBrowserResults;
+    private final MidiCopy midiCopy;
     private final Clip selectedLauncherCursorClip;
 
     /**
@@ -132,7 +133,7 @@ public class BitwigApiFacade {
      * @param host   The Bitwig ControllerHost
      * @param logger The logger for logging operations
      */
-    public BitwigApiFacade(ControllerHost host, Logger logger) {
+    public BitwigApiFacade(ControllerHost host, Logger logger, boolean betaApi) {
         this.host = host;
         this.transport = host.createTransport();
         transport.arrangerLoopStart().markInterested();
@@ -231,33 +232,44 @@ public class BitwigApiFacade {
             0,
             false
         );
-        this.browserPanel = host.createBrowserPanel();
-        browserPanel.exists().markInterested();
-        browserPanel.searchText().markInterested();
-        browserPanel.selectedSourceName().markInterested();
-        browserPanel.filterSummary().markInterested();
-        this.browserPanelSources = browserPanel.allSources();
-        browserPanelSources.names().markInterested();
-        browserPanelSources.selectedIndex().markInterested();
-        this.clearBrowserPanelFilters = browserPanel.clearAllFiltersAction();
-        this.browserPanelFilters = browserPanel.createFilterBank(12);
-        for (int i = 0; i < browserPanelFilters.getSizeOfBank(); i++) {
-            BrowserFilterColumn column = browserPanelFilters.getItemAt(i);
-            column.exists().markInterested();
-            column.name().markInterested();
-            column.filterSummary().markInterested();
-            browserPanelFilterItems.add(observeBrowserFilter(column, Constants.BROWSER_RESULT_COUNT));
+        // Bitwig 6.2 Beta 3 gates the side browser separately from the popup browser.
+        if (betaApi) {
+            this.browserPanel = host.createBrowserPanel();
+            browserPanel.exists().markInterested();
+            browserPanel.searchText().markInterested();
+            browserPanel.selectedSourceName().markInterested();
+            browserPanel.filterSummary().markInterested();
+            this.browserPanelSources = browserPanel.allSources();
+            browserPanelSources.names().markInterested();
+            browserPanelSources.selectedIndex().markInterested();
+            this.clearBrowserPanelFilters = browserPanel.clearAllFiltersAction();
+            this.browserPanelFilters = browserPanel.createFilterBank(12);
+            for (int i = 0; i < browserPanelFilters.getSizeOfBank(); i++) {
+                BrowserFilterColumn column = browserPanelFilters.getItemAt(i);
+                column.exists().markInterested();
+                column.name().markInterested();
+                column.filterSummary().markInterested();
+                browserPanelFilterItems.add(observeBrowserFilter(column, Constants.BROWSER_RESULT_COUNT));
+            }
+            this.browserPanelResults = browserPanel.resultsColumn().createItemBank(Constants.BROWSER_RESULT_COUNT);
+            browserPanel.resultsColumn().entryCount().markInterested();
+            browserPanelResults.scrollPosition().markInterested();
+            markBrowserResultsInterested(browserPanelResults);
+        } else {
+            browserPanel = null;
+            browserPanelSources = null;
+            browserPanelFilters = null;
+            browserPanelResults = null;
+            clearBrowserPanelFilters = null;
         }
-        this.browserPanelResults = browserPanel.resultsColumn().createItemBank(Constants.BROWSER_RESULT_COUNT);
-        browserPanel.resultsColumn().entryCount().markInterested();
-        browserPanelResults.scrollPosition().markInterested();
-        markBrowserResultsInterested(browserPanelResults);
 
         this.popupBrowser = host.createPopupBrowser();
         popupBrowser.exists().markInterested();
-        clearPopupFilters = popupBrowser.clearAllFiltersAction();
+        popupWildcards = List.of(popupBrowser.categoryColumn().getWildcardItem(),
+            popupBrowser.creatorColumn().getWildcardItem(), popupBrowser.tagColumn().getWildcardItem());
         this.popupResults = popupBrowser.resultsColumn().createItemBank(Constants.BROWSER_RESULT_COUNT);
-        popupBrowser.resultsColumn().entryCount().markInterested();
+        popupResults.scrollPosition().markInterested();
+        popupResults.canScrollForwards().markInterested();
         markBrowserResultsInterested(popupResults);
         this.popupFilters = Map.of(
             "category", observeBrowserFilter(popupBrowser.categoryColumn(), 128),
@@ -280,6 +292,7 @@ public class BitwigApiFacade {
         this.trackBank = host.createTrackBank(Constants.MAX_TRACKS, 0, Constants.MAX_SCENES);
         this.trackBank.itemCount().markInterested();
         this.sceneBankFacade = new SceneBankFacade(host, logger, Constants.MAX_SCENES); // Support up to 128 scenes for full functionality
+        this.midiCopy = new MidiCopy(host);
         this.selectedLauncherCursorClip = host.createLauncherCursorClip(
             Constants.NOTE_GRID_WIDTH,
             Constants.NOTE_GRID_HEIGHT
@@ -407,8 +420,6 @@ public class BitwigApiFacade {
 
             track.isLauncherActive().markInterested();
             track.isQueuedForReturnToArrangement().markInterested();
-            track.launcherClipProgress().markInterested();
-            track.launcherClipLoopCount().markInterested();
             ClipLauncherSlotBank trackSlots = track.clipLauncherSlotBank();
             for (int slotIndex = 0; slotIndex < trackSlots.getSizeOfBank(); slotIndex++) {
                 ClipLauncherSlot slot = trackSlots.getItemAt(slotIndex);
@@ -2368,6 +2379,9 @@ public class BitwigApiFacade {
 
     public synchronized Map<String, Object> searchBrowserPanel(
             String source, String query, boolean resetFilters, Map<String, String> filters, int limit, String operation) {
+        if (browserPanel == null) {
+            throw new BitwigApiException(ErrorCode.DEVICE_UNAVAILABLE, operation, "Browser Panel requires the Beta API");
+        }
         runAfterBrowserSettles(operation, () -> {
             application.focusPanel("BROWSER");
             return null;
@@ -2512,32 +2526,73 @@ public class BitwigApiFacade {
                 if (!popupBrowser.exists().get()) {
                     throw new BitwigApiException(ErrorCode.OPERATION_FAILED, operation, "Bitwig did not open the insertion browser");
                 }
-                clearPopupFilters.invoke();
-                popupBrowser.searchText().set(query);
+                popupWildcards.forEach(item -> item.isSelected().set(true));
                 return null;
             });
             waitForBrowserResults(operation);
             for (var entry : filters.entrySet()) {
                 selectBrowserFilter(popupFilters.get(entry.getKey()), entry.getKey(), entry.getValue(), operation);
             }
-            return runAfterBrowserSettles(operation, () -> {
-                List<String> matches = new ArrayList<>();
-                for (int index = 0; index < limit; index++) {
-                    BrowserResultsItem item = popupResults.getItemAt(index);
-                    if (item.exists().get()) matches.add(item.name().get());
-                }
-                Map<String, List<String>> available = new LinkedHashMap<>();
-                popupFilters.forEach((field, bank) -> available.put(field, browserFilterNames(bank)));
-                int count = popupBrowser.resultsColumn().entryCount().get();
-                return Map.of("track_index", trackIndex, "query", query, "filters", filters,
-                    "filter_options", available, "matches", matches, "result_count", count, "truncated", count > matches.size());
+            var available = runAfterBrowserSettles(operation, () -> {
+                Map<String, List<String>> options = new LinkedHashMap<>();
+                popupFilters.forEach((field, bank) -> options.put(field, browserFilterNames(bank)));
+                popupResults.scrollPosition().set(0);
+                return options;
             });
+            // BrowserSearch.searchText is beta-only. Read fixed pages without changing the user's query.
+            var matches = new ArrayList<String>();
+            var matchesQuery = popupQuery(query);
+            int count = 0;
+            int scanned = 0;
+            boolean more = false;
+            for (int page = 0; page < 16; page++) {
+                int start = page * Constants.BROWSER_RESULT_COUNT;
+                PopupPage rows = runAfterBrowserSettles(operation, () -> readPopupPage(start));
+                scanned += rows.names().size();
+                for (String name : rows.names()) {
+                    if (matchesQuery.test(name)) {
+                        count++;
+                        if (matches.size() < limit) matches.add(name);
+                    }
+                }
+                more = rows.more();
+                if (!more || count > limit || rows.names().isEmpty()) break;
+            }
+            return Map.of("track_index", trackIndex, "query", query, "filters", filters,
+                "filter_options", available, "matches", matches, "result_count", count,
+                "scanned_count", scanned, "truncated", count > limit || more);
         } finally {
             runAfterBrowserSettles(operation, () -> {
                 if (popupBrowser.exists().get()) popupBrowser.cancel();
                 return null;
             });
         }
+    }
+
+    private record PopupPage(List<String> names, boolean more) {}
+
+    private PopupPage readPopupPage(int start) {
+        var names = new ArrayList<String>();
+        // The last page can overlap the previous one when the host clamps the scroll position.
+        int skip = Math.max(0, start - popupResults.scrollPosition().get());
+        for (int i = skip; i < popupResults.getSizeOfBank(); i++) {
+            BrowserResultsItem item = popupResults.getItemAt(i);
+            if (item.exists().get()) names.add(item.name().get());
+        }
+        boolean more = popupResults.canScrollForwards().get();
+        if (more) popupResults.scrollPosition().set(start + Constants.BROWSER_RESULT_COUNT);
+        return new PopupPage(names, more);
+    }
+
+    static Predicate<String> popupQuery(String query) {
+        var words = query.toLowerCase(java.util.Locale.ROOT).split("\\s+");
+        return name -> {
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
+            for (String word : words) {
+                if (!lower.contains(word)) return false;
+            }
+            return true;
+        };
     }
 
     private void selectBrowserFilter(BrowserFilterItemBank bank, String field, String value, String operation) {
@@ -3857,6 +3912,10 @@ public class BitwigApiFacade {
         });
     }
 
+    public MidiCopy.Payload selectedMidiForClipboard() {
+        return onActiveProject(getProjectName(), "midi_copy_to_clipboard", name -> midiCopy.snapshot());
+    }
+
     private String requireActiveProject(String expectedProjectName, String operation) {
         String projectName = application.projectName().get();
         if (projectName == null || projectName.isBlank()) {
@@ -4004,8 +4063,7 @@ public class BitwigApiFacade {
                 }
             }
             return Map.of("track_index", trackIndex, "launcher_active", track.isLauncherActive().get(),
-                "return_to_arrangement_queued", track.isQueuedForReturnToArrangement().get(), "slots", activeSlots,
-                "clip_progress", track.launcherClipProgress().get(), "loop_count", track.launcherClipLoopCount().get());
+                "return_to_arrangement_queued", track.isQueuedForReturnToArrangement().get(), "slots", activeSlots);
         });
     }
 

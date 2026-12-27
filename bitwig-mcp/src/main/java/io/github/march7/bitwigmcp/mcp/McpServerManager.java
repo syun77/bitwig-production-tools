@@ -57,6 +57,7 @@ import io.github.march7.bitwigmcp.mcp.tool.GetTrackDetailsTool;
 import io.github.march7.bitwigmcp.mcp.tool.GetDeviceDetailsTool;
 import io.github.march7.bitwigmcp.mcp.tool.ListScenesTool;
 import io.github.march7.bitwigmcp.mcp.tool.GetClipsInSceneTool;
+import io.github.march7.bitwigmcp.mcp.tool.MidiCopyTool;
 import io.github.march7.bitwigmcp.mcp.tool.MidiExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.AudioExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.TranscriptionTool;
@@ -98,6 +99,10 @@ public class McpServerManager {
     private final ControllerHost controllerHost;
 
     private ServletHolder auditionServlet;
+
+    public int copySelectedMidi() throws java.io.IOException, InterruptedException {
+        return MidiCopyTool.copySelected(bitwigApiFacade);
+    }
 
     public ServletHolder auditionServlet() { return auditionServlet; }
 
@@ -180,7 +185,7 @@ public class McpServerManager {
         // Initialize controllers only once during first start to avoid Bitwig API restrictions
         if (bitwigApiFacade == null) {
             logger.info("McpServerManager: Initializing Bitwig API controllers");
-            bitwigApiFacade = new BitwigApiFacade(getHost(), logger);
+            bitwigApiFacade = new BitwigApiFacade(getHost(), logger, extensionDefinition.isUsingBetaAPI());
             transportController = new TransportController(bitwigApiFacade, logger);
             deviceController = new DeviceController(bitwigApiFacade, logger);
             clipSceneController = new ClipSceneController(bitwigApiFacade, logger);
@@ -201,7 +206,7 @@ public class McpServerManager {
         var presetIndex = PresetIndex.local();
         var midiTarget = new PresetMidiTarget(bitwigApiFacade::selectedInstrumentIndex, arrangementController::presetNotes);
         auditionServlet = new ServletHolder(new AuditionServlet(bitwigApiFacade, presetIndex, getHost().getClass().getClassLoader()));
-        McpServer.sync(this.transportProvider)
+        var server = McpServer.sync(this.transportProvider)
             .serverInfo("Bitwig MCP", extensionDefinition.getVersion())
             .capabilities(McpSchema.ServerCapabilities.builder()
                 .tools(true)
@@ -213,6 +218,7 @@ public class McpServerManager {
                 TransportControlTool.transport(bitwigApiFacade, arrangementController, structuredLogger),
                 TransportControlTool.markers(arrangementController, structuredLogger),
                 TransportControlTool.globalScale(bitwigApiFacade, structuredLogger),
+                MidiCopyTool.specification(bitwigApiFacade, structuredLogger),
                 MidiExportTool.specification(arrangementController, structuredLogger),
                 AudioExportTool.specification(arrangementController, structuredLogger),
                 TranscriptionTool.specification(arrangementController, bitwigApiFacade::isAudioEngineActive, structuredLogger),
@@ -238,7 +244,6 @@ public class McpServerManager {
                 ClipTool.launchClipSpecification(clipSceneController, structuredLogger),
                 DeviceParamTool.specification(bitwigApiFacade, structuredLogger),
                 BrowserInventoryTool.browser(bitwigApiFacade, structuredLogger),
-                BrowserInventoryTool.panel(bitwigApiFacade, structuredLogger),
                 SampleIndexTool.register(sampleIndex, arrangementController, bitwigApiFacade, structuredLogger),
                 SampleIndexTool.locations(bitwigApiFacade, structuredLogger),
                 SampleIndexTool.analyze(sampleIndex, structuredLogger),
@@ -307,8 +312,11 @@ public class McpServerManager {
             .tools(PresetPreviewTool.specification(presetIndex, presetAudition, structuredLogger))
             .tools(ProjectObjectTool.specifications(bitwigApiFacade, arrangementController, structuredLogger))
             .tools(SamplerSliceTool.specifications(arrangementController, structuredLogger))
-            .tools(MsegCurveTool.specification(arrangementController, structuredLogger))
-            .build();
+            .tools(MsegCurveTool.specification(arrangementController, structuredLogger));
+        if (extensionDefinition.isUsingBetaAPI()) {
+            server.tools(BrowserInventoryTool.panel(bitwigApiFacade, structuredLogger));
+        }
+        server.build();
         logger.info("McpServerManager: MCP server built and tools registered");
 
         Thread.ofPlatform().daemon().name("Bitwig MCP preset index").priority(Thread.MIN_PRIORITY)

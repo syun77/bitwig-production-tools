@@ -51,8 +51,7 @@ public class BitwigMcpExtensionDefinition extends ControllerExtensionDefinition 
 
     @Override
     public boolean isUsingBetaAPI() {
-        // API 26 still gates LauncherColumn progress behind the beta opt-in.
-        return true;
+        return false;
     }
 
     @Override

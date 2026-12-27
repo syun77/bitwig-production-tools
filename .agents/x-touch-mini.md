@@ -16,6 +16,10 @@
 
 ## Learned repository knowledge
 
+- 通常時の下段1＋上段8（87＋45）は TCP 127.0.0.1:61179 に @midi_copy_to_clipboard と改行を送り、長さ付きの ASCII 応答を受け取る。Companion の Tests/controller.cjs に標準版・導入版のパスを渡して確認する。評価中の下段1は反復、ブラウザーでは決定を優先。
+
+- 導入版と標準版の上段8は host.connectToRemoteHost で 127.0.0.1:61178 に接続する。手元の ControllerHost / Host の公開 API に OS プロセス起動メソッドはない。
+
 - The existing Bitwig controller script is stored under the `x-touch-mini/script/` directory.
 - The current script entry file is `script/XToutchMini.control.js`. Use the exact existing filename unless a task intentionally renames it and updates every affected reference.
 - The script targets Bitwig Controller API 21, defines one MIDI input and one MIDI output, and supports the X-TOUCH MINI only in MC mode.

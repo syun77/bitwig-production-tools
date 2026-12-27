@@ -19,6 +19,7 @@ import org.eclipse.jetty.servlet.ServletHolder;
 public class BitwigMcpExtension extends ControllerExtension implements ConfigChangeObserver {
     private static final String MCP_ENDPOINT_PATH = "/mcp";
 
+    private MidiCopySocket midiCopySocket;
     private Logger logger;
     private ConfigManager configManager;
     private McpServerManager mcpServerManager;
@@ -77,6 +78,11 @@ public class BitwigMcpExtension extends ControllerExtension implements ConfigCha
 
             // Start Jetty server with the MCP servlet
             jettyServerManager.startServer(mcpServlet, MCP_ENDPOINT_PATH, mcpServerManager.auditionServlet());
+            try {
+                midiCopySocket = new MidiCopySocket(61179, mcpServerManager::copySelectedMidi);
+            } catch (java.io.IOException e) {
+                logger.error("X-TOUCH MINI MIDI copy port 61179 unavailable", e);
+            }
         } catch (Throwable t) {
             logger.error("Failed to create MCP servlet or start server", t);
             try {
@@ -161,6 +167,7 @@ public class BitwigMcpExtension extends ControllerExtension implements ConfigCha
             logger.info("Bitwig MCP Extension shutting down");
         }
 
+        if (midiCopySocket != null) midiCopySocket.close();
         // Stop the server (which includes MCP server)
         stopServer();
     }
