@@ -142,6 +142,11 @@ struct Panel: View {
   var sync: RatingSync? = nil
   let open: () -> Void
   let close: () -> Void
+  @AppStorage("ShowPresetRatings") var showPresetRatings = true
+  private var isPresetList: Bool { review.items.first?.isPreset == true }
+  var showsRatings: Bool { !isPresetList || showPresetRatings }
+  var dialIndices: [Int] { showsRatings ? Array(Review.labels.indices) : [0, 4, 5, 6, 7] }
+
   @State private var requiredNotes = 5
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var accent: Color {
@@ -172,7 +177,7 @@ struct Panel: View {
             .controlSize(.small).tint(accent).fixedSize()
             .help("INSERT先のMIDIに和音がある場合、発音数とグライドを調整します。")
         }
-        if let sync { SyncStatus(sync: sync) }
+        if showsRatings, let sync { SyncStatus(sync: sync) }
         Button("試聴一覧を開く", action: open)
         Button(action: close) { Image(systemName: "xmark") }
       }
@@ -213,7 +218,7 @@ struct Panel: View {
               }
             }
           }
-        }.frame(maxWidth: .infinity, minHeight: 170, maxHeight: 170).padding(8)
+        }.frame(maxWidth: .infinity, minHeight: 170, maxHeight: showsRatings ? 170 : .infinity).padding(8)
           .background(.black.opacity(0.27), in: RoundedRectangle(cornerRadius: 10))
         if let item = review.current, !item.isPreset {
           SampleTiming(review: review, item: item)
@@ -257,6 +262,11 @@ struct Panel: View {
                 .lineLimit(1).foregroundStyle(accent)
             }
             Spacer()
+            if isPresetList {
+              Toggle("評価", isOn: $showPresetRatings).toggleStyle(.switch)
+                .controlSize(.small).tint(accent).fixedSize()
+                .help("評価欄の表示を切り替えます。実機の評価操作は有効です。")
+            }
             if review.current?.isPreset == true {
               Stepper("必要 \(requiredNotes)音", value: $requiredNotes, in: 2...16)
                 .fixedSize().help("同時に鳴らしたい音数。発音数の設定が足りない候補をオレンジで表示します。")
@@ -279,9 +289,16 @@ struct Panel: View {
             }
           }
         }
-        HStack(spacing: 8) { ForEach(0..<8) { i in dial(i) } }
-        keys(review.upperLabels, Review.upper)
-        keys(["反復", "A固定", "非表示", "", "", "", "", ""], Review.lower)
+        HStack(spacing: 8) { ForEach(dialIndices, id: \.self) { i in dial(i) } }
+        let playbackLabels = ["反復", "A固定", "非表示"]
+        if showsRatings {
+          keys(review.upperLabels, Review.upper)
+          keys(playbackLabels + ["", "", "", "", ""], Review.lower)
+        } else {
+          keys(
+            ["INSERT"] + playbackLabels + ["終了"],
+            [Review.insertNote] + Review.lower.prefix(playbackLabels.count) + [45])
+        }
       }
       .allowsHitTesting(
         review.pendingLoad == nil && review.insertError == nil && review.choice == nil
@@ -331,7 +348,7 @@ struct Panel: View {
   }
   func row(_ i: Int) -> some View {
     let item = review.items[i]
-    let r = review.ratings[item.key] ?? Rating()
+    let r = (showsRatings ? review.ratings[item.key] : nil) ?? Rating()
     let rowAccent = r.dimsRow ? Color.gray : accent
     let acceptedColor = Color(red: 0.72, green: 1, blue: 0.84)
     return HStack(spacing: 6) {
@@ -347,15 +364,17 @@ struct Panel: View {
           if review.reference == i { Text("A").bold() }
           Text(item.plugin ?? SampleTime.label(item.durationSeconds)).monospacedDigit()
             .foregroundStyle(.secondary)
-          RatingStars(
-            rating: r, feedback: i == review.index && !review.inserting ? review.feedback : nil,
-            color: review.inserting || r.dimsRow ? .gray : .yellow
-          )
-          .frame(width: 80)
-          Text(Review.decisions[r.decision])
-            .foregroundStyle(r.isAccepted ? acceptedColor : Color.primary)
-            .fontWeight(r.isAccepted ? .semibold : .regular)
-            .frame(width: 50)
+          if showsRatings {
+            RatingStars(
+              rating: r, feedback: i == review.index && !review.inserting ? review.feedback : nil,
+              color: review.inserting || r.dimsRow ? .gray : .yellow
+            )
+            .frame(width: 80)
+            Text(Review.decisions[r.decision])
+              .foregroundStyle(r.isAccepted ? acceptedColor : Color.primary)
+              .fontWeight(r.isAccepted ? .semibold : .regular)
+              .frame(width: 50)
+          }
         }.padding(8)
           .shadow(color: item.isPreset ? .clear : .black, radius: 2)
           .background {

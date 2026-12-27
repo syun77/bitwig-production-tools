@@ -202,4 +202,31 @@ class SampleIndexTest {
         }
         Files.write(path, buffer.array());
     }
+
+    @Test void genreAndJapaneseMoodRankBeforeLimitAndSurviveMigration() throws Exception {
+        Path root = Files.createDirectory(temp.resolve("Winter"));
+        Path pack = Files.createDirectory(root.resolve("KFB"));
+        writeTone(root.resolve("A Kick 909.wav"), 12000, 90);
+        writeTone(pack.resolve("B Kick 909.wav"), 12000, 90);
+        writeTone(pack.resolve("Cute Kick 909.wav"), 12000, 90);
+        writeTone(pack.resolve("Cute Hat.wav"), 12000, 90);
+        var db = temp.resolve("samples.sqlite3");
+        var index = new SampleIndex(db);
+        index.register(root,null);
+        var options = Map.<String,Object>of("instrument","kick");
+        String query = "Kawaii Future Bass かわいい";
+        var first = matches(index.search(query,root,List.of("909"),1,options)).getFirst();
+        assertEquals("Cute Kick 909.wav", first.get("name"));
+        assertEquals(68, first.get("tag_score"));
+        assertFalse(first.get("search_tags").toString().contains("Winter"));
+        assertEquals(3, matches(index.search("かわいいキック",root,List.of(),10)).size());
+        assertEquals(2, matches(index.search("かわいい",root,List.of(),10)).size());
+        assertTrue(matches(index.search(query,root,List.of("808"),1,options)).isEmpty());
+        try (var c = new org.sqlite.JDBC().connect("jdbc:sqlite:"+db,new java.util.Properties());
+             var s = c.createStatement()) { s.execute("DROP TABLE search_tags"); }
+        assertEquals(first, matches(index.search(query,root,List.of("909"),1,options)).getFirst());
+        Files.delete(pack.resolve("Cute Kick 909.wav"));
+        index.register(root,null);
+        assertEquals("B Kick 909.wav", matches(index.search(query,root,List.of(),1,options)).getFirst().get("name"));
+    }
 }

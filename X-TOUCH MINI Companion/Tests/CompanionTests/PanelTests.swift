@@ -4,6 +4,43 @@ import XCTest
 @testable import Companion
 
 final class PanelTests: XCTestCase {
+  @MainActor
+  func testPresetRatingVisibility() async {
+    _ = NSApplication.shared
+    let key = "ShowPresetRatings"
+    let defaults = UserDefaults.standard
+    let previous = defaults.object(forKey: key)
+    defer { defaults.set(previous, forKey: key) }
+    defaults.removeObject(forKey: key)
+    let store = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: store) }
+    let model = Review(store: store)
+    model.items = [Segment(name: "A", revision: "r", plugin: "Test", id: "a",
+                           absolutePath: nil, startFrame: 0, endFrame: 5)]
+    model.turn(1, 3)
+    let panel = Panel(review: model, open: {}, close: {})
+    XCTAssertTrue(panel.showsRatings)
+    let fullSize = NSHostingView(rootView: panel).fittingSize
+    panel.showPresetRatings = false
+    XCTAssertEqual(panel.dialIndices, [0, 4, 5, 6, 7])
+    let reopened = Panel(review: model, open: {}, close: {})
+    XCTAssertFalse(reopened.showsRatings)
+    let compactSize = NSHostingView(rootView: reopened).fittingSize
+    XCTAssertEqual(compactSize.width, fullSize.width)
+    XCTAssertLessThan(compactSize.height, fullSize.height)
+    model.press(90)
+    XCTAssertNil(model.current)
+    XCTAssertFalse(reopened.showsRatings)
+    model.press(91)
+    reopened.showPresetRatings = true
+    XCTAssertEqual(reopened.dialIndices, Array(0..<8))
+    XCTAssertEqual(model.rating.stars, 3)
+    reopened.showPresetRatings = false
+    model.items = [Segment(name: "Sample", revision: nil, plugin: nil, id: nil,
+                           absolutePath: "/sample.wav", startFrame: 0, endFrame: 5)]
+    XCTAssertTrue(reopened.showsRatings)
+  }
+
   func testRatingDialBrightness() {
     let preference = (0...5).map { Rating(stars: $0).preferenceBrightness }
     let fit = Review.fits.indices.map { Rating(fit: $0).fitBrightness }

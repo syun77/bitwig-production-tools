@@ -107,4 +107,25 @@ class PresetRecommenderTest {
             for (var role:(Set<?>)catalog.get("roles"))
                 assertFalse(run(request(genre.toString(),role.toString(),""),NO_READ).isEmpty());
     }
+
+    @Test void tagPreferencesAffectRankingButNotAcousticFit() throws Exception {
+        add("Hive/Moonlight","Pad",true,1);
+        add("Hive/Sunshine","Pad",true,1);
+        var hits = run(request("Trance","Pad","月明かり"),NO_READ);
+        assertEquals("Moonlight", hits.getFirst().get("name"));
+        assertEquals(hits.getLast().get("fit"), hits.getFirst().get("fit"));
+        assertEquals(90, ((Map<?,?>)hits.getFirst().get("evidence")).get("tag_score"));
+    }
+
+    @Test void genreFitCanRankWithoutTaggingThePresetAsThatGenre() {
+        add("Hive/A","Electric Piano",true,.1);
+        add("Hive/B","Electric Piano",false,.1);
+        var search = new PresetSearch("シティポップのエレピ","",List.of(),"","all","all",List.of(),false,5,0,null,"",List.of());
+        var items = (List<?>)search.search(root,entries.values(),previews).get("presets");
+        assertEquals(2,items.size());
+        var best = (Map<?,?>)items.getFirst();
+        assertEquals(0,best.get("tag_score"));
+        assertTrue(((Map<?,?>)best.get("genre_fit")).containsKey("City Pop"));
+        assertFalse(best.get("search_tags").toString().contains("City Pop"));
+    }
 }

@@ -9,6 +9,7 @@ import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 
 import java.sql.Connection;
+import io.github.march7.bitwigmcp.features.SearchTagStore;
 import java.sql.SQLException;
 import java.util.*;
 
@@ -61,7 +62,11 @@ public final class PresetIndex {
         String format() { return source == null ? "bwpreset" : source.format(); }
         String root() { return source == null ? plugin : source.key(); }
     }
-    record Snapshot(Map<String, Entry> entries, Set<String> offline, Map<String, PresetPreview> previews) {
+    record Snapshot(Map<String, Entry> entries, Set<String> offline, Map<String, PresetPreview> previews,
+                    Map<String, SearchTagStore.Cached> tags) {
+        Snapshot(Map<String,Entry> entries, Set<String> offline, Map<String,PresetPreview> previews) {
+            this(entries, offline, previews, Map.of());
+        }
         Snapshot(Map<String, Entry> entries, Set<String> offline) { this(entries, offline, Map.of()); }
     }
 
@@ -133,7 +138,7 @@ public final class PresetIndex {
             var preview = currentPreview(data, data.entries().get(key));
             if (preview != null) previews.put(key, preview);
         }
-        return new Snapshot(data.entries(), data.offline(), previews);
+        return new Snapshot(data.entries(), data.offline(), previews, data.tags());
     }
 
     private Snapshot read(Connection db, Set<String> missing) throws SQLException {
@@ -142,7 +147,7 @@ public final class PresetIndex {
         if (nativeIndex != null) nativeIndex.read(db, snapshot.entries(), snapshot.offline());
         snapshot.entries().values().removeIf(entry -> snapshot.offline().contains(entry.root()));
         return new Snapshot(Collections.unmodifiableMap(snapshot.entries()), Collections.unmodifiableSet(snapshot.offline()),
-            Collections.unmodifiableMap(PreviewStore.read(db, snapshot.entries())));
+            Collections.unmodifiableMap(PreviewStore.read(db, snapshot.entries())), SearchTagStore.read(db));
     }
 
     private Snapshot saved(Connection db) throws SQLException {
@@ -231,7 +236,9 @@ public final class PresetIndex {
                 reused += nativeCounts.reused();
                 deleted += nativeCounts.deleted();
             }
-            var result = summary(available(read(db, missingRoots(db))));
+            var data = available(read(db, missingRoots(db)));
+            PresetTags.update(db, data.entries().values(), e -> data.previews().get(e.relative()), true);
+            var result = summary(data);
             result.put("changed", changed);
             result.put("reused", reused);
             result.put("deleted", deleted);
@@ -276,6 +283,7 @@ public final class PresetIndex {
         try (var db = open()) {
             db.setAutoCommit(false);
             PreviewStore.put(db, previews);
+            PresetTags.update(db, previews.keySet(), previews::get, false);
             db.commit();
             cacheKey = null;
         }
@@ -334,7 +342,7 @@ public final class PresetIndex {
 
     public synchronized Map<String, Object> search(PresetSearch query) throws SQLException {
         var snapshot = indexed();
-        var result = query.search(library, snapshot.entries().values(), entry -> currentPreview(snapshot, entry), voicings());
+        var result = query.search(library, snapshot.entries().values(), entry -> currentPreview(snapshot, entry), voicings(), snapshot.tags());
         result.put("unavailable", snapshot.offline());
         result.put("indexed", Files.exists(database));
         return result;

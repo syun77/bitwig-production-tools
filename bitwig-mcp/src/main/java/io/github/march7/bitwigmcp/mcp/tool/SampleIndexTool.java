@@ -165,7 +165,7 @@ public final class SampleIndexTool {
                   "bpm_tolerance":{"type":"number","minimum":0,"description":"Requires bpm, default 0"},
                   "key":{"type":"string","description":"G#m, Ab minor, C major or a tonic without a mode"},
                   "max_seconds":{"type":"number","exclusiveMinimum":0},
-                  "purpose":{"type":"string","minLength":1,"maxLength":256,"description":"Use or keywords, such as short 909 kick"},
+                  "purpose":{"type":"string","minLength":1,"maxLength":256,"description":"Japanese or English genre, mood, scene and timbre preferences, e.g. Kawaii Future Bass or 明るい. See search_tags, tag_score and tag_match_count. Use instrument for required instruments."},
                   "required_terms":{"type":"array","maxItems":8,"uniqueItems":true,
                     "items":{"type":"string","minLength":1,"maxLength":64},
                     "description":"All terms must match complete tokens or phrases in the file or folder name, such as 909"},

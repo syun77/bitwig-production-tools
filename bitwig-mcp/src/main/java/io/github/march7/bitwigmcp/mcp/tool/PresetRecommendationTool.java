@@ -24,7 +24,7 @@ public final class PresetRecommendationTool {
     private static final String PROPERTIES = PresetMidiTarget.PROPERTIES + """
                   "genre":{"type":"string","description":"Required for recommendations, e.g. Kawaii Future Bass, Electro Swing, Uplifting Trance, Jazz House. Japanese aliases accepted."},
                   "role":{"type":"string","description":"Required, e.g. Main Lead, Background Pad, Chord, Pluck, Sub Bass, Mid Bass, Arpeggio, FX, Electric Piano, Brass."},
-                  "description":{"type":"string","description":"Optional Japanese or English preferences, e.g. 明るくて余韻が短い. Recognized categories and plugins constrain results."},
+                  "description":{"type":"string","description":"Optional Japanese or English tone, mood and scene preferences, e.g. 幻想的な夜. Tag matches add a ranking bonus. Recognized categories and plugins constrain results."},
                   "bpm":{"type":"number","minimum":20,"maximum":400,"description":"Use to penalize long tails in beats. Does not change project tempo."},
                   "plugins":{"type":"array","items":{"type":"string"}},
                   "audio_tags":{"type":"array","items":{"type":"string"},"description":"Require all measured tags, e.g. clean, wide."},

@@ -1,6 +1,8 @@
 package io.github.march7.bitwigmcp.features.samples;
 
 import java.io.IOException;
+import io.github.march7.bitwigmcp.features.SearchTags;
+import tools.jackson.databind.json.JsonMapper;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -176,6 +178,7 @@ public final class SampleIndex {
             connection.setAutoCommit(false);
             Map<String, Object> result = register(connection, root, pitch, pitchPath);
             SampleMetadata.refresh(connection);
+            SampleTags.refresh(connection);
             connection.commit();
             return result;
         }
@@ -317,11 +320,15 @@ public final class SampleIndex {
             folder = soundsRoot();
         }
         String root = folder == null ? null : folder.toRealPath().toString();
+        var requested = SearchTags.query(purpose);
+        boolean tagged = requested.active();
         List<String> keywords = searchTerms(purpose).stream().limit(32).toList();
-        if (keywords.isEmpty() && !extended) throw new IllegalArgumentException("purpose must contain searchable keywords");
+        if (keywords.isEmpty() && !extended && !tagged) throw new IllegalArgumentException("purpose must contain searchable keywords");
         String expression = String.join(" OR ", keywords.stream().map(SampleIndex::ftsTerm).toList());
-        var instruments = keywords.stream().filter(TYPES::contains).map(SampleIndex::ftsTerm).toList();
-        if (!extended && !instruments.isEmpty()) {
+        var instruments = (tagged ? searchTerms(requested.rest()).stream() : keywords.stream()).filter(TYPES::contains).map(SampleIndex::ftsTerm).toList();
+        if (tagged && !extended && !instruments.isEmpty()) {
+            expression = "tags:(" + String.join(" OR ", instruments) + ")";
+        } else if (!extended && !instruments.isEmpty()) {
             expression = "(" + expression + ") AND tags:(" + String.join(" OR ", instruments) + ")";
         }
         List<List<String>> requiredPhrases = requiredTerms.stream().map(SampleIndex::tokens).distinct().toList();
@@ -330,16 +337,21 @@ public final class SampleIndex {
             if (phrase.isEmpty()) throw new IllegalArgumentException("required_terms must contain letters or numbers");
             required.add("{name folder} : \"" + String.join(" ", phrase) + "\"");
         }
-        if (!extended && !required.isEmpty()) {
+        if (!extended && !tagged && !required.isEmpty()) {
             expression = "(" + expression + ") AND " + String.join(" AND ", required);
             required.clear();
         }
         // With structured filters a missing preference must not discard a candidate.
         var params = new ArrayList<Object>();
-        String join = "";
+        String join = " JOIN search_tags st ON st.source=a.path ";
+        if (tagged) {
+            params.add(JsonMapper.shared().writeValueAsString(requested.concepts()));
+            params.add(requested.concepts().size());
+            join += " LEFT JOIN scores sc ON sc.source=a.path ";
+        }
         String weight = "0.0";
         if (!expression.isEmpty()) {
-            join = (extended ? " LEFT JOIN " : " JOIN ") +
+            join += (extended || (tagged && instruments.isEmpty()) ? " LEFT JOIN " : " JOIN ") +
                 "asset_search(?, 'bm25(4.0,0.35,6.0,6.0)') AS hits ON hits.rowid=a.id";
             weight = "coalesce(hits.rank,0.0)";
             params.add(expression);
@@ -355,12 +367,15 @@ public final class SampleIndex {
         }
         // Tag names come exclusively from the fixed vocabulary.
         String order = reference == null ? "" : "distance, ";
+        if (tagged && reference == null) order += "tag_score DESC, ";
         if (!preferences.isEmpty()) {
             var scores = preferences.stream().map(tag ->
                 "coalesce(instr(f.audio_tags,' " + tag + " ')>0,0)").toList();
             order += "(" + String.join(" + ", scores) + ") DESC, ";
         }
         String where = filters.conditions(params);
+        if (!extended && tagged && instruments.isEmpty())
+            where += expression.isEmpty() ? " AND sc.score>0" : " AND (sc.score>0 OR hits.rowid IS NOT NULL)";
         if (root != null) {
             where += " AND EXISTS (SELECT 1 FROM memberships m WHERE m.path=a.path AND m.root=?)";
             params.add(root);
@@ -369,11 +384,13 @@ public final class SampleIndex {
             where += " AND a.id IN (SELECT rowid FROM asset_search(?))";
             params.add(String.join(" AND ", required));
         }
-        String sql = "SELECT a.*, " + weight + " AS weight" + distance +
+        String sql = (tagged ? SampleTags.SCORES : "") + "SELECT a.*, st.tags AS assigned, "
+            + (tagged ? "coalesce(sc.score,0) AS tag_score, " : "") + weight + " AS weight" + distance +
             (extended ? SampleTone.COLUMNS + ", s.* FROM assets a JOIN sample_metadata s ON s.path=a.path" : " FROM assets a") +
             join + " WHERE 1=1" + where + " ORDER BY " + order + "weight, a.path";
         var matches = new ArrayList<Map<String, Object>>();
         int total = 0;
+        int tagMatches = 0;
         try (Connection db = open()) {
             if (extended) {
                 if (filters.sounds()) {
@@ -389,12 +406,14 @@ public final class SampleIndex {
                 SampleMetadata.refresh(db);
                 db.commit();
             }
+            SampleTags.ensure(db);
             try (var query = db.prepareStatement(sql)) {
                 for (int i = 0; i < params.size(); i++) query.setObject(i + 1, params.get(i));
                 try (var rows = query.executeQuery()) {
                     while ((extended || matches.size() < limit) && rows.next()) {
                         if (!Files.isRegularFile(Path.of(rows.getString("path")), LinkOption.NOFOLLOW_LINKS)) continue;
                         total++;
+                        if (tagged && rows.getInt("tag_score") > 0) tagMatches++;
                         if (matches.size() >= limit) continue;
                         Map<String, Object> match = new LinkedHashMap<>();
                         String tags = rows.getString("tags");
@@ -404,6 +423,8 @@ public final class SampleIndex {
                         match.put("absolute_path", rows.getString("path"));
                         match.put("duration_seconds", rows.getObject("duration"));
                         match.put("tags", tokens(tags));
+                        match.put("search_tags", JsonMapper.shared().readValue(rows.getString("assigned"), List.class));
+                        if (tagged) match.put("tag_score", rows.getInt("tag_score"));
                         match.put("bitwig_tags", tokens(bitwigTags));
                         match.put("bitwig_pitch_hz", rows.getObject("bitwig_pitch_hz"));
                         match.put("bitwig_midi_note", rows.getObject("bitwig_midi_note"));
@@ -437,6 +458,10 @@ public final class SampleIndex {
         }
         Map<String, Object> result = new LinkedHashMap<>(Map.of("purpose", purpose, "search_terms", keywords,
             "required_terms", requiredTerms, "match_count", matches.size(), "matches", matches));
+        if (tagged) {
+            result.put("tag_terms", requested.labels());
+            if (extended) result.put("tag_match_count", tagMatches);
+        }
         if (extended) {
             result.put("filters", filters.values());
             if (root != null) result.put("folder", root);

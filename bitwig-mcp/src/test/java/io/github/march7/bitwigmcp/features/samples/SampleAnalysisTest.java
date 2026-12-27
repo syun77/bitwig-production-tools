@@ -67,6 +67,12 @@ class SampleAnalysisTest {
         assertTrue((double) rows.getFirst().get("similarity") > (double) rows.getLast().get("similarity"));
         assertEquals(2, search(Map.of("audio_tags", List.of("低音が強い", "dark"))).size());
         assertEquals(1, search(Map.of("audio_tags", List.of("明るい", "airy"))).size());
+        var ranked = index.search("明るい",root,List.of(),1,Map.of("instrument","kick"));
+        assertEquals(1, ranked.get("tag_match_count"));
+        var top = (Map<?,?>)((List<?>)ranked.get("matches")).getFirst();
+        assertEquals("Kick Far.wav", top.get("name"));
+        assertEquals(95, top.get("tag_score"));
+        assertTrue(top.get("search_tags").toString().contains("acoustic"));
         assertEquals(0, search(Map.of("audio_tags", List.of("dark", "bright"))).size());
         assertThrows(IllegalArgumentException.class, () -> search(Map.of("audio_tags", List.of("invalid"))));
         assertThrows(IllegalArgumentException.class, () -> search(Map.of("similar_to", root.resolve("Silence.wav").toString())));

@@ -72,6 +72,11 @@ class PresetWavMeasurementsTest {
         Path wav = writeWave(true);
         previews.analyze(id, wav, "rev", .5);
         assertEquals("manual", previews.get(id).get("origin"));
+        try (var db = new org.sqlite.JDBC().connect("jdbc:sqlite:" + directory.resolve("db"), new java.util.Properties())) {
+            var stored = io.github.march7.bitwigmcp.features.SearchTagStore.read(db);
+            assertTrue(stored.get("Spire/A.bwpreset").tags().stream()
+                .anyMatch(tag -> tag.tag().equals("Fast Attack") && tag.sources().containsKey("acoustic")));
+        }
         var measured = new PresetSearch("立ち上がりが速い", "", List.of(), "", "all", "all",
             List.of(), false, 10, 0, true, "rev", List.of("short_release", "side_dominant"));
         assertEquals(1, index.search(measured).get("total"));
@@ -81,6 +86,8 @@ class PresetWavMeasurementsTest {
         assertTrue(previews.get(id).containsKey("tone"));
         assertEquals(1, index.refresh().get("preview_count"));
         Files.writeString(wav, "broken");
+        var stale = (Map<?,?>)((List<?>)index.search(all).get("presets")).getFirst();
+        assertFalse(stale.get("search_tags").toString().contains("acoustic"));
         assertThrows(BitwigApiException.class, () -> previews.get(id));
         assertEquals(0, index.search(measured).get("total"));
         previews.analyze(id, writeWave(true), "rev", .5);

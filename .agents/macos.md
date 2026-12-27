@@ -30,3 +30,5 @@
 - Companion の自動スクロールはテスト用 NSPanel に NSHostingView を載せ、配下の NSScrollView.contentView.bounds.minY を短い間隔で取得すると移動経過を確認できる。Review.select の audition: false で試聴せず検証可能。
 
 - 一時評価データと非アクティブな NSPanel に載せた NSHostingView の cacheDisplay を使うと、評価更新から約85 ms後の星とリングの発光と、さらに600 ms後の通常表示を比較できる。
+
+- Companion の「評価」は @AppStorage("ShowPresetRatings") で未設定時 ON。全件見送り時は Review.current が nil になるため、一覧種別は items.first から判定する。PanelTests.testPresetRatingVisibility で設定復元と表示サイズを検証する。

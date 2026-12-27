@@ -2,6 +2,37 @@
 
 ## Bitwig Production Tools
 
+### MIDI コピーのパネル依存確認
+
+- 完了。rg と sed で midi-copy の送受信、README、x-touch-mini/script を照合。Python の EXPORT 要求と pbcopy はパネルから独立。物理ボタンのコピー割当は未実装。進捗記録のみ、残作業・障害なし。
+
+### 評価パネルからの MIDI コピー起動可否
+
+- 調査完了。rg と tail で Companion の Panel.swift、VoiceProbe.swift、midi-copy/bridge/copy_from_bitwig.py を確認。Process で既存の Python を起動し終了値と出力を表示可能。変更は進捗記録のみ。障害・調査残なし。実装する場合は共通ヘッダーへの追加と実機での選択維持確認から。
+
+### 自動検索タグの実機導入と本番反映
+
+- 完了。旧拡張と両 SQLite をローカルの backups/before-search-tags-20261227-102343 に退避。BitwigMCP.bwextension を差し替え、cmp 一致。通常終了後の再起動で元のプロジェクトと tools/list の検索・推薦3定義を確認。
+- preset_index refresh で35,109件を再利用、変更・削除・エラーなし。sample_index_search で6,189件を処理。タグありは各24,125件、6,187件。両DBで未処理0、JSON全件有効、integrity_check は ok、foreign_key_check は0件。既存の通常テーブルはバックアップと双方向 EXCEPT で差分なし。
+- 幻想的なパッド、シティポップのエレピ、Kawaii Future Bass のキック、Pluck 推薦の実機応答を確認。残作業・障害なし。
+
+### 検索タグ Phase 1〜4
+
+- 実装完了。bitwig-mcp の tools/build_search_tags.py、search-tags.json、SearchTags、SearchTagStore、PresetTags、SampleTags と両索引・検索・推薦・MCP スキーマ、テスト、README と tools/SAMPLE_SEARCH.md、.agents/bitwig-mcp.md を更新。英日対訳497件、補足14語、連想42件。SQLite に根拠別のタグを差分保存し、ジャンル別音響適合度と分けて順位付け。
+- JDK 21 で `./gradlew --offline --settings-file local.settings.gradle.kts test bwextension` が108件成功。混在検索の表示と未測定プレビューの不具合を修正済み。JSON再生成・拡張内の辞書一致、git diff --check 成功。ビルドした拡張を使った一時DBでタグありはプリセット24,125/35,109件、サンプル6,187/6,189件。日本語検索と順位を検証。聴感上の精度は未評価。
+- 依頼範囲の残作業・障害なし。実機導入、本番索引更新、AI解析は未実施。導入時は既存拡張を退避し、差し替え・Bitwig再起動後に preset_index の refresh と sample_index_search を実行して確認する。
+
+### プリセット・サンプルへの検索タグ自動付与の検討
+
+- 検討完了。名称・既存測定値・用途別の推定を分ける案を提示し、[Bitwig MCP](../bitwig-mcp.md) に既存の検索規則とパスの注意点を追記。実装・索引の変更なし。
+- sqlite3 -readonly と Python 3（SQLite mode=ro）で集計。ジャンル・感情・雰囲気・世界観の英語名を NFKC・小文字化し英数字の連続語で照合。名称のみ→フォルダ・バンク込みの一致行数は保存版 1250→3363、ネイティブ 1599→2686、サンプル 400→3841。適合精度は未評価。git diff --check で差分を確認。
+- 検討の残作業・障害なし。実装に進む場合は書き込みなしの候補出力から始め、素材種別ごとに誤付与と検索上位を評価する。
+
+### プリセット・サンプル検索タグの英日対応を記録
+
+- 完了。前回の候補を [検索タグ](../search-tags.md) に整理し、[Bitwig MCP の知見](../bitwig-mcp.md)からリンクした。14分類497件、日本語の連想42件、補足14語。検索実装と索引は変更していない。
+- Python 3 で表の列・件数、連想先の対訳、相対リンクと見出し、行末空白を確認し、git diff --check も通過。残作業・障害なし。追加時は対応表と連想先を再照合する。
+
 ### NeuralNote CLI の作業ルールをルートに統合
 
 - 状態：作業中。
@@ -1274,3 +1305,16 @@
 
 - AGENTS.md で依頼別の自動選択と制作時の最短手順を定義し、開発の進捗・検証手順を維持。README.md と .agents/bitwig-mcp.md にルートの audition の利用方法を記録。
 - 既存 CLI の MCP 接続と Companion 起動を再利用。最終整理で共通指示を集約しバッチ引数を分離。python3 /tmp/test77audition.py で実機の kick、Kawaii Future Bass Pluck、明るいパッドについて各5件の検索のみと試聴生成を再検証。起動のみモックにして生成一覧と起動引数、検索時の非起動を照合。./audition sample kick --search-only の既定10件、-n 0 拒否、git diff --check 成功。残作業なし。
+
+## 楽曲ジャンルと検索基準の明文化
+- 進行中。指定スタイルを AGENTS.md に追記し、検索方針と原文の一致を確認する。
+- 完了。AGENTS.md に音色別の検索基準を追加し、生成時のスタイル原文の完全一致と知見欄の参照を確認。
+
+## 歌詞とボーカル方針の保存
+- 目的・完了条件：歌詞全文を保存し、AGENTS.md の参照と歌入りの扱いを確認する。
+- 完了。vocals/パンピー最強説♡.txt の全12区間を確認し、既存歌詞を変更・複製せず AGENTS.md から参照。歌入りの検索方針とリンク先を確認した。
+
+## プリセット評価欄の表示切替
+
+- 完了。Companion の Panel.swift に評価表示の切替と設定保存を追加。全件見送り時にも操作でき、サンプルは対象外。README.md、PanelTests.swift、.agents/macos.md を更新。
+- 最終整理で再生ラベルと下段ノートを共用。./swift-local test は整理前後とも36件成功。再表示時の星、設定復元、NSHostingView のサイズを確認。./build.sh で dist のアプリを更新し署名検証成功。git diff --check 成功。実機操作未確認。残作業・障害なし。

@@ -7,6 +7,8 @@ import io.github.march7.bitwigmcp.bitwig.PresetWavMeasurements;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import tools.jackson.databind.json.JsonMapper;
+import io.github.march7.bitwigmcp.features.SearchTags;
+import io.github.march7.bitwigmcp.features.SearchTagStore;
 
 import java.nio.file.Path;
 import java.util.*;
@@ -52,7 +54,7 @@ public final class PresetRecommender {
         }
     }
     private record Candidate(String id, String plugin, String name, String category, Path path,
-                             double score, Map<String,Object> evidence, List<String> tags) {}
+                             double score, double tagBonus, Map<String,Object> evidence, List<String> tags) {}
 
     private static String key(String text) {
         return PresetSearch.fold(text).replaceAll("[ _ー‐-]+","");
@@ -89,6 +91,25 @@ public final class PresetRecommender {
             .mapToDouble(e->100-Math.abs(e.getValue()-values.get(e.getKey()))).average().orElseThrow();
     }
 
+    static Map<String,Profile> requestedGenres(SearchTags.Query query) {
+        var profiles = new TreeMap<String,Profile>();
+        for (var concept : query.concepts()) {
+            for (var entry : CATALOG.genres().entrySet()) {
+                if (concept.containsKey("genre/" + entry.getKey())) profiles.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return profiles;
+    }
+
+    static Map<String,Integer> genreFits(Map<String,Profile> profiles, PresetPreview preview) {
+        if (profiles.isEmpty() || preview == null || preview.measurements().acoustics() == null
+                || preview.measurements().bandEnergyRatios().size() != 4) return Map.of();
+        var axes = values(preview.measurements());
+        var scores = new TreeMap<String,Integer>();
+        profiles.forEach((name, profile) -> scores.put(name, (int)Math.round(fit(profile, axes))));
+        return scores;
+    }
+
     private static void explain(Map<String,Object> evidence, Profile profile, Map<String,Integer> values) {
         profile.targets().entrySet().stream()
             .filter(e->values.containsKey(e.getKey()) && !evidence.containsKey(e.getKey()))
@@ -107,13 +128,13 @@ public final class PresetRecommender {
     }
 
     private static Candidate evaluate(Request req,Profile genre,Profile role,PresetLanguage intent,
-                                      PresetIndex.Entry entry,PresetPreview preview,Path library) {
+                                      PresetIndex.Entry entry,PresetPreview preview,Path library,SearchTagStore.Cached cached) {
         String category=entry.meta().category();
         if (!role.categories().contains(category) || !intent.accepts(category)
                 || (!req.plugins().isEmpty() && !req.plugins().contains(entry.plugin()))
                 || (!intent.plugins.isEmpty() && !intent.plugins.contains(entry.plugin()))) return null;
         var m=preview.measurements();
-        if (m.acoustics()==null || m.bandEnergyRatios().size()!=4) return null;
+        if (m==null || m.acoustics()==null || m.bandEnergyRatios().size()!=4) return null;
         var values=values(m);
         var tags=preview.describe().tags();
         if (excluded(req,tags,values)) return null;
@@ -143,10 +164,18 @@ public final class PresetRecommender {
             score=.95*score+5.*matched.size()/intent.terms.size();
             if (!matched.isEmpty()) evidence.put("keywords",matched);
         }
+        double tagBonus = 0;
+        if (intent.tags.active()) {
+            var auto = PresetTags.get(entry, preview, tags, cached);
+            int match = intent.tags.score(auto);
+            evidence.put("tag_score", match);
+            evidence.put("search_tags", auto);
+            tagBonus = .15 * match;
+        }
         var path=library.resolve(entry.relative());
         String file=path.getFileName().toString();
         return new Candidate(entry.id(),entry.plugin(),file.substring(0,file.lastIndexOf('.')),category,path,
-                score,evidence,PresetTone.from(m).tags());
+                score,tagBonus,evidence,PresetTone.from(m).tags());
     }
 
     public static Map<String,Object> recommend(PresetIndex index,ClassLoader loader,Request request) throws Exception {
@@ -191,7 +220,7 @@ public final class PresetRecommender {
         for (var e:snapshot.previews().entrySet()) {
             var entry=snapshot.entries().get(e.getKey());
             if (entry==null || entry.info()!=null) continue;
-            var candidate=evaluate(request,genre,role,intent,entry,e.getValue(),library);
+            var candidate=evaluate(request,genre,role,intent,entry,e.getValue(),library,snapshot.tags().get(e.getKey()));
             if (candidate==null) continue;
             if (feedback.containsKey(candidate.id())) {
                 if (request.unratedOnly()) continue;
@@ -227,7 +256,7 @@ public final class PresetRecommender {
         result.put("unrated_only",request.unratedOnly());
         result.put("personalization",model.status(predictions.size()));
         result.put("preference_profile",profile.status());
-        java.util.function.ToDoubleFunction<Candidate> ranking=c->c.score()
+        java.util.function.ToDoubleFunction<Candidate> ranking=c->c.score()+c.tagBonus()
             +(feedback.containsKey(c.id())?feedback.get(c.id()).points():0)
             +(predictions.containsKey(c.id())?predictions.get(c.id()).points():0)
             +(adjustments.containsKey(c.id())?adjustments.get(c.id()).points():0)

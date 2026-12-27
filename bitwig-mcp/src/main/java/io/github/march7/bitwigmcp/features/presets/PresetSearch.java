@@ -5,6 +5,8 @@ import io.github.march7.bitwigmcp.bitwig.PresetTone;
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.*;
+import io.github.march7.bitwigmcp.features.SearchTagStore;
+import io.github.march7.bitwigmcp.features.SearchTags;
 
 public record PresetSearch(String query, String category, List<String> plugins, String bank, String format, String collection,
                            List<String> prefer, boolean diverse, int limit, int offset, Boolean hasPreview, String revision, List<String> audioTags,
@@ -94,10 +96,17 @@ public record PresetSearch(String query, String category, List<String> plugins, 
 
     Map<String, Object> search(Path library, Collection<PresetIndex.Entry> entries, java.util.function.Function<PresetIndex.Entry, PresetPreview> previews,
                                Map<String,PresetVoicing> voicings) {
+        return search(library, entries, previews, voicings, Map.of());
+    }
+
+    Map<String, Object> search(Path library, Collection<PresetIndex.Entry> entries,
+                               java.util.function.Function<PresetIndex.Entry, PresetPreview> previews,
+                               Map<String,PresetVoicing> voicings, Map<String,SearchTagStore.Cached> cached) {
         boolean filterVoice = !voiceMode.isEmpty() || minVoices > 0 || glide != null;
         var reference = similarity == null ? null : similarity.resolve(entries, previews);
         var intent = new PresetLanguage(query,searchMode);
         var terms = intent.terms;
+        var genres = PresetRecommender.requestedGenres(intent.tags);
         var hits = new ArrayList<Hit>();
         Map<String, Integer> counts = new TreeMap<>();
         Map<String, Integer> formats = new TreeMap<>();
@@ -119,7 +128,7 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             if (!category.isBlank() && !categoryMatches(meta.category(), category)
                     && !(family != null && categoryMatches(family, category))) continue;
             if (!intent.accepts(meta.category()) && !(family != null && intent.accepts(family))) continue;
-            var preview = previews.apply(entry);
+            var preview = PresetTags.measured(previews.apply(entry));
             if (hasPreview != null && hasPreview != (preview != null)) continue;
             if (!revision.isBlank() && (preview == null || !revision.equals(preview.revision()))) continue;
             PresetSimilarity.Match match = null;
@@ -133,7 +142,13 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             var audio = preview == null ? null : preview.describe();
             if (!audioTags.isEmpty() && (audio == null || !audio.tags().containsAll(audioTags))) continue;
             int relevance=intent.score(preview==null?null:preview.measurements());
-            if (relevance<0) continue;
+            List<SearchTags.Tag> tags = intent.tags.active() ? PresetTags.get(entry, preview,
+                audio == null ? List.of() : audio.tags(), cached.get(entry.relative())) : List.of();
+            int tagScore = intent.tags.score(tags);
+            var genreFits = PresetRecommender.genreFits(genres, preview);
+            if (relevance < 0 && tagScore == 0 && genreFits.isEmpty()) continue;
+            if (intent.tags.active() && tagScore == 0 && !intent.measured && genreFits.isEmpty()
+                    && terms.isEmpty()) continue;
             String folder, bankPath, name;
             if (info == null) {
                 Path path = Path.of(entry.relative());
@@ -173,8 +188,12 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             for (String term : terms) score += match(term, fields, matches);
             if (matches.size() != terms.size()) continue;
             if (!intent.labels.isEmpty()) score=relevance;
-            if (intent.labels.isEmpty() && !query.isBlank() && (fold(name).equals(fold(query))
+            if ((intent.labels.isEmpty() || intent.tags.active()) && !query.isBlank() && (fold(name).equals(fold(query))
                     || (info != null && fold(info.embeddedName()).equals(fold(query))))) score += 10000;
+            if (intent.tags.active()) {
+                score = Math.max(0, score) + tagScore * 100;
+                if (!genreFits.isEmpty()) score += 60 * Collections.max(genreFits.values());
+            }
             var unknown = new ArrayList<String>();
             for (String term : prefer) {
                 int weight = match(term, fields, matches);
@@ -247,7 +266,12 @@ public record PresetSearch(String query, String category, List<String> plugins, 
                     item.put("acoustics",preview.measurements().acoustics());
                 }
             }
-            if (intent.measured) {
+            if (intent.tags.active()) {
+                item.put("tag_score", tagScore);
+                if (!genreFits.isEmpty()) item.put("genre_fit", genreFits);
+                item.put("search_tags", tags);
+            }
+            if (intent.measured && relevance >= 0) {
                 item.put("semantic_score",relevance/10000.0);
                 item.put("evidence",intent.evidence(preview.measurements()));
             }
@@ -272,7 +296,7 @@ public record PresetSearch(String query, String category, List<String> plugins, 
                 "render_revision", reference.preview().revision(), "preview_wav", reference.preview().wav()));
         }
         if (!intent.labels.isEmpty()) result.put("interpretation",Map.of("conditions",intent.labels,
-            "keywords",terms,"plugins",intent.plugins,"requires_measurements",intent.measured));
+            "keywords",terms,"plugins",intent.plugins,"requires_measurements",intent.measured && !intent.tags.active()));
         midi.describe(result);
         result.put("total", hits.size());
         result.put("by_plugin", counts);
@@ -284,6 +308,11 @@ public record PresetSearch(String query, String category, List<String> plugins, 
         var page = hits.stream().skip(offset).limit(limit).map(hit -> {
             var entry = hit.entry();
             var item = hit.output();
+            if (!intent.tags.active()) {
+                var preview = PresetTags.measured(previews.apply(entry));
+                item.put("search_tags", PresetTags.get(entry, preview,
+                    preview == null ? List.of() : preview.describe().tags(), cached.get(entry.relative())));
+            }
             if (midi.chords()) item.put("midi_preferred",hit.preferred());
             var voice = voicings.get(entry.id());
             if (voice != null && (filterVoice || voice.current(library,entry))) voice.describe(item);

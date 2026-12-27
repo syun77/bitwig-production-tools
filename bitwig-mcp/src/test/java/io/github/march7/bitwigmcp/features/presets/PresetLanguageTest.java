@@ -34,4 +34,15 @@ class PresetLanguageTest {
         assertEquals(10000,new PresetLanguage("低音が強すぎないベース","auto").score(bright));
         assertTrue(new PresetLanguage("暗めのパッド","auto").score(low)>query.score(low));
     }
+
+    @Test void phrasesDoNotBecomeLiteralRequirementsOrBassFilters() {
+        for (String text : List.of("夏の終わりを感じる、切なくてキラキラした、透明感のあるかわいいプラック",
+                "Drum and Bass向けのプラック", "シティポップのプラック", "サイケトランスのプラック")) {
+            var language = new PresetLanguage(text,"auto");
+            assertTrue(language.tags.active(),text);
+            assertTrue(language.terms.isEmpty(),text + language.terms);
+            assertTrue(language.accepts("Pluck"));
+            assertFalse(language.accepts("Bass"));
+        }
+    }
 }

@@ -177,4 +177,22 @@ class PresetLibraryToolTest {
                 Map.<String,Object>of("offset", -1), Map.<String,Object>of("typo", true)))
             assertThrows(BitwigApiException.class, () -> PresetLibraryTool.parse(bad, "preset_search"));
     }
+
+    @Test void ranksMetadataBeforePaginationWithoutPreviewAndKeepsKeywordMode() throws Exception {
+        save("Spire/A.bwpreset", "Pluck", "");
+        save("Hive/KFB/Crystal.bwpreset", "Pluck", "Late Summer");
+        save("Hive/KFB/Dreamy.bwpreset", "Bass", "");
+        index().refresh();
+        var result = items(Map.of("query","Kawaii Future Bass向けの夏の終わりのプラック","limit",1));
+        assertEquals("Crystal", result.getFirst().get("name"));
+        assertEquals(55, result.getFirst().get("tag_score"));
+        assertEquals(false, result.getFirst().get("has_preview"));
+        assertFalse(result.getFirst().containsKey("semantic_score"));
+        assertTrue(items(Map.of("query","夏の終わり","search_mode","keyword")).isEmpty());
+        assertTrue(items(Map.of("query","夏の終わり","has_preview",true)).isEmpty());
+        assertEquals(1, items(Map.of("query","夏の終わり")).size());
+        Files.delete(home.resolve("Hive/KFB/Crystal.bwpreset"));
+        index().refresh();
+        assertTrue(items(Map.of("query","夏の終わり")).isEmpty());
+    }
 }

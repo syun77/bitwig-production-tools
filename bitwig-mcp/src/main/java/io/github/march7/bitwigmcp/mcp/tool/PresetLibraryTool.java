@@ -41,7 +41,7 @@ public final class PresetLibraryTool {
                   "view":{"type":"string","enum":["agent","full"],"description":"agent: compact ranked candidates, default for interpreted requests. full: paths, tags and descriptions, default for legacy keyword searches and preset_id."},
                   "preset_id":{"type":"string","minLength":1,"description":"Retrieve one preset by its search result id. Omit previous search filters."},
                   "search_mode":{"type":"string","enum":["auto","semantic","keyword"],"default":"auto","description":"auto interprets Japanese and recognized timbre requests. semantic enables the local dictionary for English too. keyword requires all literal words."},
-                  "query":{"type":"string","description":"Japanese natural language or keywords, e.g. 明るくて余韻が短いプラック. Acoustic preferences rank measured previews."},
+                  "query":{"type":"string","description":"Japanese or English genre, mood, scene, tone and keywords, e.g. 夜の都会のパッド. search_tags show sources, tag_score ranks matches, genre_fit estimates acoustic suitability."},
                   "plugins":{"type":"array","items":{"type":"string"},"description":"Any of Serum, Serum 2, Spire, Avenger, Hive, ZENOLOGY, Xpand!2, Sylenth1, KORG M1"},
                   "category":{"type":"string","description":"Exact preset category with aliases, e.g. Pad or パッド"},
                   "bank":{"type":"string","description":"Substring of bank or folder"},

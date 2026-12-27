@@ -97,6 +97,8 @@ final class SampleAnalysis {
             if (!work.isEmpty()) {
                 db.setAutoCommit(false);
                 save.executeBatch();
+                SampleMetadata.refresh(db);
+                SampleTags.refresh(db);
                 db.commit();
             }
         }

@@ -4,6 +4,7 @@ import io.github.march7.bitwigmcp.bitwig.PresetWavMeasurements;
 import io.github.march7.bitwigmcp.bitwig.PresetTone;
 import tools.jackson.databind.json.JsonMapper;
 import java.util.*;
+import io.github.march7.bitwigmcp.features.SearchTags;
 import java.util.regex.Pattern;
 
 /** Offline vocabulary shared with tools/audition/language.js. Positive axes mean
@@ -40,12 +41,22 @@ final class PresetLanguage {
     final int[] weights = new int[5+EXTRA.size()];
     final List<String> terms;
     final boolean measured;
+    final SearchTags.Query tags;
 
     PresetLanguage(String query, String mode) {
         String rest = PresetSearch.fold(query).replaceAll("([ぁ-ヿ一-龯])(?=[a-z0-9])|([a-z0-9])(?=[ぁ-ヿ一-龯])","$1$2 ");
         boolean japanese = Pattern.compile("[ぁ-ヿ一-龯]").matcher(rest).find();
+        var requested = SearchTags.query(mode.equals("keyword") ? "" : query);
         if (!mode.equals("keyword")) {
+            // Avoid treating e.g. Psytrance in Japanese as a generic Trance preference.
+            rest = SearchTags.withoutOtherGenres(rest);
+            boolean parsedTags = false;
             for (var rule : RULES) {
+                // Consume genre phrases before category words such as Bass and Drums.
+                if (!parsedTags && rule.category() != null && requested.active()) {
+                    parsedTags = true;
+                    rest = SearchTags.query(rest).rest();
+                }
                 var matcher = rule.phrase().matcher(rest);
                 if (!matcher.find()) continue;
                 labels.add(rule.label());
@@ -54,6 +65,7 @@ final class PresetLanguage {
                 rest = matcher.replaceAll("$1 ");
             }
         }
+        if (requested.active()) labels.addAll(requested.labels());
         if (!labels.isEmpty()) {
             for (var plugin:PLUGINS.entrySet()) {
                 var matcher=plugin.getValue().matcher(rest);
@@ -63,14 +75,17 @@ final class PresetLanguage {
             }
         }
         // Keep ordinary multi-word English names searchable in auto mode.
-        String remaining=FILLER.matcher(rest).replaceAll(" ").strip();
-        if (mode.equals("auto") && ((!japanese && (!rest.isBlank() || labels.size()<2 || labels.size()==categories.size()))
-                || (categories.isEmpty() && !remaining.isEmpty()))) {
+        String remaining=FILLER.matcher(rest.replace("感じる", "感じ")).replaceAll(" ").strip();
+        boolean tagRequest = requested.active() && (remaining.isEmpty() || (japanese && !categories.isEmpty()));
+        boolean literal = (!japanese && (!rest.isBlank() || labels.size()<2 || labels.size()==categories.size()))
+                || (categories.isEmpty() && !remaining.isEmpty());
+        if (mode.equals("auto") && !tagRequest && literal) {
             plugins.clear();
             labels.clear();
             categories.clear();
             Arrays.fill(weights,0);
         }
+        tags = labels.isEmpty() ? SearchTags.query("") : requested;
         measured=Arrays.stream(weights).anyMatch(w->w!=0);
         rest=labels.isEmpty()?PresetSearch.fold(query):remaining;
         terms=Arrays.stream(rest.split("(?U)\\s+")).filter(s->!s.isBlank()).distinct().toList();
