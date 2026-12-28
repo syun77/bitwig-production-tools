@@ -164,3 +164,5 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 - SV2 通常 VST3 2.3.1 で plugin_parameters は確認した3台すべて空。list_tracks と device_chain_list の番号はグループ行の有無でずれる。Bitwig の Channel.channelId() は API 20 以降のチャンネル UUID。SelectedPresetTarget の利用例には音源／ハイブリッド制限があり、オーディオトラックの照合には別途 channelId を観測する。
 - synthv_retake は single と range のどちらも、指定がなければ all（ピッチ、タイミング、声色）を使用する。対象プレビューの preview_token を同じ指定に付けて dry_run=false で実行する。
+
+- synthv_tuning は Receiver v6 を使用する。Java と受信 Lua のメールボックス往復は SynthVTuningTest.realLuaMailboxRoundTrip で確認できる。Lua が PATH にない場合はスキップされるので Gradle の XML を確認する。復元には同じ拍範囲・vocal_modes・グループ・登録状態が必要。

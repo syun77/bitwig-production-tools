@@ -10,7 +10,7 @@ Bitwig Studio で開いているプロジェクトを、MCP クライアント�
 | --- | --- |
 | プロジェクトを操作する | [再生・保存](#プロジェクトとトランスポート)・[アレンジャー](#アレンジャー)・[Clip Launcher](#clip-launcher)・[トラックとデバイス](#トラックデバイスオートメーション) |
 | 音声や MIDI を編集する | [区間を指定して採譜](#トラックを区間指定で採譜)・[バウンスして採譜](#ボーカルを採譜して配置する)・[ノート編集](#アレンジャーの-midi-ノート編集) |
-| Synthesizer V を使う | [MIDI 転送](../midi-copy/README.md)・[歌詞編集](#synthesizer-v-studio-2-の歌詞編集macos)・[AI リテイク](#synthesizer-v-の-ai-リテイク) |
+| Synthesizer V を使う | [MIDI 転送](../midi-copy/README.md)・[歌詞編集](#synthesizer-v-studio-2-の歌詞編集macos)・[調声と復元](#synthesizer-v-の調声と復元)・[AI リテイク](#synthesizer-v-の-ai-リテイク) |
 | プリセットを選ぶ | [横断検索](#外部音源の横断プリセット検索)・[推薦](#ジャンルと役割によるプリセット推薦)・[Companion で試聴](#検索してそのまま-companion-で試聴する)・[評価](#試聴後の評価と採否)・[同期](#試聴一覧のコレクションと双方向同期) |
 | サンプルを使う | [登録](#ローカルのサンプル検索)・[Sounds の検索](#sounds-の検索)・[連続試聴](#サンプルの連続試聴)・[読み込み](#選んだサンプルを読み込む) |
 | 音色を作る | [デバイスの挿入](#デバイスの挿入とリモートコントロール)・[FM-4](#fm-4-の音作り)・[Sliced Sampler](#sliced-sampler)・[MSEG](#mseg)・[Avenger](tools/AVENGER.md) |
@@ -88,6 +88,7 @@ python3 tools/bitwig-mcp.py --wait 10 call device_preset_page_list '{"track_inde
 | `synthv_list` | 応答する SV2 の接続 ID、登録状態、対応するトラック名と UUID を返す。 |
 | `synthv_bind` | 初回に SV2 のプロジェクトへ Bitwig チャンネル UUID を登録する。既定はプレビュー。 |
 | `synthv_get_notes` | 指定セッションの範囲内で始まるノートの歌詞・開始拍・長さ・音程を取得する。 |
+| `synthv_tuning` | [調声と復元](#synthesizer-v-の調声と復元)。ノート・音素の属性とカーブの取得、編集、バックアップ、復元。 |
 | `synthv_retake` | 指定ノートまたは区間に AI リテイクを生成して選択する。種類を省略するとピッチ・タイミング・声色すべて。既定はプレビュー。 |
 | `synthv_set_lyrics` | 開始拍順に1ノート1要素で歌詞を設定する。既定はプレビュー。 |
 | `synthv_copy_lyrics` | 2つの受信セッション間で開始位置を照合し、歌詞だけを転送する。既定はプレビュー。 |
@@ -303,7 +304,7 @@ MCP 拡張が選択クリップを直接読み、`/usr/bin/pbcopy` に `bitwig-s
 
 ### Synthesizer V Studio 2 の歌詞編集（macOS）
 
-[常駐 Lua の導入手順](../midi-copy/README.md) に沿ってBitwig MIDI Receiver v5 を導入し、SV2 のスクリプトパネルを表示したままにします。次回からオーディオエンジンの有効化で自動起動します。パネルが非表示のときは引き続き手動起動できます。
+[常駐 Lua の導入手順](../midi-copy/README.md) に沿ってBitwig MIDI Receiver v6 を導入し、SV2 のスクリプトパネルを表示したままにします。次回からオーディオエンジンの有効化で自動起動します。パネルが非表示のときは引き続き手動起動できます。
 初回登録時はパネルの ID 先頭12桁を `synthv_list` の完全な ID と照合します。手動で1台ずつ起動する場合は増えた ID からも確認できます。配列順は不定です。
 
 1. 登録する各トラックに一意の名前を付け、通常のデバイス列に SV2 を1台置きます。SV2 の「ファイル」から「ホスト内に保存」を選ぶと、Bitwig が各インスタンスを個別に保存します。外部保存では各台に別の .svp が必要です。Bitwig の保存だけでは外部ファイルは更新されません。
@@ -331,9 +332,43 @@ python3 tools/bitwig-mcp.py call synthv_copy_lyrics '{"source_track":"歌A","tra
 - コピーは開始拍の完全一致が既定です。`merge_extra:true` はコピー元だけにある音の歌詞を直前の対応音へ区切りなしで連結します。空白・特殊記号の発音は自動調整しません。先頭が合わない場合やコピー先だけにある音は拒否します。
 - 同時開始、共有グループへの書き込み、制御文字、範囲内2000音超、128 KiB を超える要求には対応しません。タイムアウト時は再送前に対象を再取得します。
 
+### Synthesizer V の調声と復元
+
+`synthv_tuning` は [Bitwig MIDI Receiver v6](../midi-copy/README.md) と更新版 MCP を使います。SV2 2.1.2 以降の通常 VST3、歌声トラック1本を想定しています。更新後は作業を保存して Bitwig を再起動し、必要に応じて SV2 のスクリプトを再スキャンします。模擬試験済みです。初回は[検証用コピー](../midi-copy/docs/manual-test.md#調声の取得編集と復元)で確認してください。
+
+1. `synthv_list` で登録済みの `track_name` を確認します。未登録のときは対象を照合して `session` を指定します。両方を同時には指定できません。
+2. `get` で範囲内のノートとカーブを取得します。四分音符単位で先頭は0拍、終端は含みません。ノート番号は範囲内の開始順で0から数えます。
+3. `backup` で現在の値を保存できます。`edit` と `restore` の実行時にも、変更があれば直前の状態を自動保存します。
+4. `edit` または `restore` のプレビューで `changes` の変更前後を確認します。同じ引数に `"dry_run":false` と返された `preview_token` を追加して実行します。実行後に `verified` と `backup_id` を確認し、`get` で読み戻します。
+
+```sh
+python3 tools/bitwig-mcp.py call synthv_tuning '{"action":"get","track_name":"歌A","start_beat":0,"end_beat":4}'
+python3 tools/bitwig-mcp.py call synthv_tuning '{"action":"backup","track_name":"歌A","start_beat":0,"end_beat":4}'
+python3 tools/bitwig-mcp.py call synthv_tuning '{"action":"edit","track_name":"歌A","start_beat":0,"end_beat":4,"changes":[{"note_index":0,"parameter":"detune","value":5}]}'
+python3 tools/bitwig-mcp.py call synthv_tuning '{"action":"restore","track_name":"歌A","start_beat":0,"end_beat":4,"backup_id":"保存時のID"}'
+```
+
+#### 編集できる値
+
+| 対象 | `parameter` と MCP の編集範囲 |
+| --- | --- |
+| ノート | `detune` ±100セント、`expValueX`・`expValueY`・`dF0VbrMod` は −1〜1 |
+| 音素 | `phoneme.0.strength` のように0起点で指定。`strength`・`position`・`activity` は0〜1、`leftOffset` は −0.5〜0.5 |
+| カーブ | `pitchDelta` ±1200セント、`vibratoEnv` 0〜2、`loudness` −48〜12 dB、`tension`・`breathiness`・`gender` は −1〜1、`voicing` は0〜1 |
+| ボーカルモード | 対応する音源で全操作に同じ `"vocal_modes":["Soft"]` などを指定し、`vocalMode_Soft` を0〜150で編集。名称は音源に合わせます。 |
+
+[ノート属性](https://resource.dreamtonics.com/scripting/Note.html)は `get` の `attributes` にある数値だけを変更できます。[カーブ](https://resource.dreamtonics.com/scripting/Automation.html)は範囲内で始まるノートがあるグループの制御点を扱います。例えば `changes` に `{"group_id":"取得したID","parameter":"loudness","beat":2,"value":-1.5}` を入れると、曲頭から2拍の位置に点を追加または更新します。既存の点を削除するときは `value` を外し、`"delete":true` を指定します。範囲外の点は書き換えませんが、補間によって前後の聞こえ方が変わることがあります。
+
+#### 復元の範囲と注意点
+
+- バックアップは `~/.bitwig-mcp/sv2/tuning-backups/<backup_id>.tsv` に保存します。同じ内容は再利用します。歌詞とノート情報も照合用に含みます。SV2 のプロジェクト全体、AI テイク、歌詞、ノートの配置は復元対象外です。
+- 同じ拍範囲とモード指定で復元します。指定範囲内の対応する調声値をまとめて戻すため、後から手動で追加した点の削除もプレビューに表示されます。復元結果の `backup_id` は復元直前の状態です。
+- グループ共有、同時開始、対象や歌詞の不一致、プレビュー後の調声変更、バックアップ破損は拒否します。通信上限は128 KiBです。点が多い場合は、編集前に短い範囲へ分けてください。
+- 変更は SV2 の Undo にまとめます。失敗時は書き戻しを試みます。タイムアウト時は再送前に `get` と退避 ID を確認してください。プロジェクトの保存は別操作です。
+
 ### Synthesizer V の AI リテイク
 
-[Receiver v5](../midi-copy/README.md) と更新版の拡張を導入し、プロジェクトを保存して Bitwig を再起動します。SV2 で旧版の受信処理が動いている場合は再読み込みが必要です。公式 [RetakeList](https://resource.dreamtonics.com/scripting/RetakeList.html) は SV2 2.1.1 以降、パネル版は 2.1.2 以降です。
+[Receiver v6](../midi-copy/README.md) と更新版の拡張を導入し、プロジェクトを保存して Bitwig を再起動します。SV2 で旧版の受信処理が動いている場合は再読み込みが必要です。公式 [RetakeList](https://resource.dreamtonics.com/scripting/RetakeList.html) は SV2 2.1.1 以降、パネル版は 2.1.2 以降です。
 
 `track_name` または照合済みの `session` を指定します。対象は開始拍以上、終了拍未満に始まるノートです。拍は0起点の四分音符単位です。次の例は4/4の52〜56小節です。
 

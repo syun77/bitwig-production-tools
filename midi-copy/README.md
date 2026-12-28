@@ -46,9 +46,13 @@ python3 bridge/sv2.py stop "$SESSION"
 
 ## 歌詞を MCP で編集する
 
-歌詞対応版の Bitwig MCP 拡張と、この手順で導入する Bitwig MIDI Receiver v5（通信形式 v2） を使います。
+歌詞対応版の Bitwig MCP 拡張と、この手順で導入する Bitwig MIDI Receiver v6（通信形式 v2） を使います。
 自動または手動で起動し、`synthv_list` でセッションを確認します。初回に `synthv_bind` で Bitwig のトラック UUID を SV2 に登録し、「ホスト内に保存」で Bitwig プロジェクトを保存すると、以後は MCP の歌詞操作でトラック名を指定できます。
 [歌詞取得・設定・コピーの引数と操作例](../bitwig-mcp/README.md#synthesizer-v-studio-2-の歌詞編集macos) を参照してください。
+
+## 調声とバックアップ
+
+Receiver v6 と更新版 MCP の [synthv_tuning](../bitwig-mcp/README.md#synthesizer-v-の調声と復元) でノート属性、音素ごとの発音、調声カーブを扱えます。編集と復元には事前プレビューが必要です。適用前の値はローカルに自動退避します。模擬試験は `midi-copy/` で `lua tests/tuning.lua` を実行します。
 
 ## AI リテイク
 

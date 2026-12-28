@@ -1491,3 +1491,31 @@
 ## README の整理
 
 - 完了。ルート README.md に目的別リンク・初回準備・試聴例、bitwig-mcp/README.md に目的別目次を追加し、導入・API・用途別手順を再配置。相対リンク79件のファイルと見出し、従来の MCP 本文とコード例の保持、./audition --help、git diff --check を確認。
+
+## SV2 の上書き保存の調査
+
+- 完了。MCP 公開6操作、受信 Lua、公式 SV／Project と通常プラグインの仕様を照合。外部 .svp の即時保存なし。実ファイルの保存操作なし。
+
+## SV2 の WAV 自動書き出し調査
+
+- 完了。公開 MCP、BitwigAudioExport、BitwigTranscription、受信 Lua、公式のレンダーと SV／Project 仕様を照合。Bitwig 経由のステム出力を案内。実機出力は行わず。
+
+## SV2 レンダリングパネル
+
+- 完了。現行 MCP と受信 Lua に SV2 パネルの直接出力なし。可否確認のみとの明示で GUI 操作を停止。出力先選択画面まで開いた。WAV 出力なし。空の作業フォルダは削除済み。
+
+## SV2 の CLI 書き出し調査
+
+- 完了。導入版 2.3.1 の Info.plist、実行ファイル一覧、strings、公式マニュアルを確認。公開 CLI は見つからず。アプリ起動・出力なし。
+
+## SV2 の歌い方の調整候補
+
+- 完了。歌詞・受信 Lua・MCP と公式 Note／SV／Automation を照合。発音・表情・強弱の編集を候補に選定、実編集なし。
+
+## DAW の MCP 比較
+
+- 完了。公開実装の README と bitwig-mcp/README.md を grep で照合し、6製品を制作工程の操作範囲で分類。実機比較は対象外。変更は進捗記録のみ。git diff --check PROGRESS.md 成功。残作業・障害なし。
+
+## SV2 調声 MCP の実装・導入
+
+- 完了。synthv_tuning get/backup/edit/restore、Receiver v6、テストと README、手動試験手順を更新。Java 124（スキップ0）、Python 16、Lua の tuning／retake、実際のメールボックス経由での模擬 SV2 編集と復元・失敗時の巻き戻しに成功。JDK 21 でビルドした拡張と手動／自動受信スクリプトを配置し一致確認。旧版は ~/.bitwig-mcp/before-tuning-20261229-080438 に退避。実機試験は PROGRESS.md に残す。

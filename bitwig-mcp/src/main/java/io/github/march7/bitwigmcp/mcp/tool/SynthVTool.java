@@ -56,6 +56,11 @@ public final class SynthVTool {
                 "replace":{"type":"boolean","default":false}
                 """ + DRY, "\"session\",\"track_name\",\"project_name\""),
             bridge.tool(logger, "synthv_get_notes", "Read SV2 notes by onset in [start_beat,end_beat), zero-based quarter notes.", RANGE, REQUIRED),
+            bridge.tool(logger, "synthv_tuning",
+                "SV2 receiver v6. Get note attributes and curve points, backup, edit or restore in [start_beat,end_beat). "
+                + "Use note_index or group_id + absolute beat from get. Preview edit/restore first, then repeat with "
+                + "dry_run=false and preview_token. Writes automatically back up first. Use identical range for restore.",
+                RANGE + DRY + SynthVTuning.SCHEMA, REQUIRED + ",\"action\""),
             bridge.tool(logger, "synthv_retake",
                 "Generate and activate SV2 AI takes by onset in [start_beat,end_beat). Default mode all varies timing, pitch and timbre. Preview first. "
                 + "single requires one note or a zero-based note_index in this range. range targets every note. "
@@ -97,6 +102,9 @@ public final class SynthVTool {
         var end = beat(args.get("end_beat"));
         if (start.compareTo(end) >= 0) throw new IllegalArgumentException("Empty beat range");
         String range = start.toPlainString() + "\n" + end.toPlainString() + "\n";
+        if (name.equals("synthv_tuning"))
+            return new SynthVTuning(root.resolve("tuning-backups"), (action, body) -> request(id, action, body))
+                .execute(args, id, range);
         var target = notes(id, range);
         if (name.equals("synthv_get_notes")) {
             return Map.of("session", id, "notes", target.stream().map(Note::data).toList());
@@ -348,7 +356,7 @@ public final class SynthVTool {
                     if (!response.startsWith(key+" ") || !response.endsWith("\n")) continue;
                     String[] parts = response.substring(0,response.length()-1).split(" ",3);
                     if (!parts[1].equals("OK")) throw new IOException(parts[2]);
-                    if (!action.equals("notes") || parts[2].endsWith("\nEND")) return parts[2];
+                    if ((!action.equals("notes") && !action.equals("tuning")) || parts[2].endsWith("\nEND")) return parts[2];
                 }
                 throw new java.net.SocketTimeoutException("No reply. Check SV2 before retrying.");
             } finally {

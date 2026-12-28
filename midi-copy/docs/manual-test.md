@@ -53,3 +53,10 @@
 1. 別名の2台で接続 ID を照合し、各 SV2 を「ホスト内に保存」にする。`synthv_bind` で project_name、track_name、session を指定し、プレビューで未登録のままであることを確認後に dry_run=false で登録する。
 2. `synthv_list` の channel_id と接続 ID、同じ範囲のノートを記録する。エディターを閉じて Bitwig で保存し、再起動する。
 3. SV2 を開かずに接続 ID の更新、UUID の一致、bound を確認する。track_name で全ノートを照合し、source_track と track_name で歌詞コピーをプレビューする。
+
+## 調声の取得・編集と復元
+
+1. 検証用コピーで SV2 の歌声トラックに2音を用意し、更新後の [synthv_tuning](../../bitwig-mcp/README.md#synthesizer-v-の調声と復元) で `get` と `backup` を実行する。範囲外にもカーブ点を置く。
+2. 先頭の detune と loudness の1点を変更するプレビューを取得し、画面の値が変わらないことを確認する。手動で detune を変更し、古いトークンで適用が拒否されることを確認して元に戻す。
+3. 再プレビューして適用し、画面・再取得・退避 ID を照合する。SV2 の Undo で両方戻ることを確認し、Redo する。
+4. 同じ区間で元の ID を指定して復元をプレビューし、追加した点の削除と detune の復元を確認して適用する。初回の取得内容、範囲外の点、復元直前の退避 ID を照合する。

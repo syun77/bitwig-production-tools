@@ -35,3 +35,9 @@
 
 - 起動時の MIDIServer 終了と接続の競合が候補。直近2回とも終了直後の再起動で、因果は未確定。次回は保存・終了後に時間を置き、Audio MIDI 設定の MIDI スタジオで認識確認後、開いたまま起動して比較する。未解決なら MCP 無効時と比較する。その後の2回の起動では X-TOUCH MINI の入出力が開いた。以前の失敗の原因は未特定。
 
+
+## SV2 調声 MCP の実機確認
+
+- 実装・導入と模擬試験は[完了履歴](.agents/old/progress.md)を参照。起動中の tools/list は旧6操作のみ。制作中の Bitwig は終了せず、実曲未変更。
+- 次回の Bitwig 再起動後に `python3 bitwig-mcp/tools/bitwig-mcp.py list` で synthv_tuning、synthv_list で対象を確認する。必要なら SV2 のスクリプトを再スキャンし、Receiver v6 を起動する。
+- [手動確認](midi-copy/docs/manual-test.md#調声の取得編集と復元)に沿い、検証用コピーで get → backup → edit のプレビューと適用 → 読み戻し → Undo／Redo → restore を確認する。歌声固有のボーカルモードと音素属性の実機値も未検証。

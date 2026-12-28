@@ -9,10 +9,10 @@ local Q = SV.QUARTER
 function getClientInfo()
   if panel then
     return {name="Bitwig Receiver Panel", type="SidePanelSection", author="Bitwig MIDI Copy Tools",
-            versionNumber=5, minEditorVersion=0x020102}
+            versionNumber=6, minEditorVersion=0x020102}
   end
   return {name="Bitwig MIDI Receiver", category="Bitwig MIDI Copy",
-          author="Bitwig MIDI Copy Tools", versionNumber=5, minEditorVersion=0x020000}
+          author="Bitwig MIDI Copy Tools", versionNumber=6, minEditorVersion=0x020000}
 end
 
 local function write(path, data)
@@ -143,6 +143,136 @@ local function retake(p, rows, refs, lines, state, preview)
   return "generated="..table.concat(ids,",")
 end
 
+local bindingKey = "io.github.march7.bitwigmcp.channelId"
+
+local function binding(p)
+  if not p:hasScriptData(bindingKey) then return "-" end
+  local uuid = p:getScriptData(bindingKey)
+  assert(type(uuid)=="string" and uuid:match("^[%x%-]+$"), "Invalid stored channel UUID")
+  return uuid
+end
+
+-- The snapshot is also the optimistic write guard. Absolute blicks on the wire,
+-- group-local blicks in Automation. Only groups with selected onsets participate.
+local curveNames = {"pitchDelta","vibratoEnv","loudness","tension","breathiness","voicing","gender"}
+local noteNames = {"expValueX","expValueY","dF0VbrMod"}
+local phoneNames = {"leftOffset","position","activity","strength"}
+
+local function tuning(p, rows, refs, lines, state, action, first, limit, channel)
+  assert(lines[4]=="modes" or lines[4]:match("^modes\t"), "Expected vocal mode selection")
+  local names={table.unpack(curveNames)}
+  for mode in lines[4]:gmatch("\t([^\t]+)") do names[#names+1]="vocalMode_"..mode end
+  local function snapshot()
+    local data = {table.concat({"H",identity,channel,string.format("%d",Q),first,limit},"\t")}
+    local attrs, curves = {}, {}
+    local function item(key, v, setter)
+      if type(v)~="number" then return end -- unsupported/unset fields are not writable
+      assert(math.abs(v)<math.huge, "Invalid tuning value")
+      data[#data+1]=key.."\t"..string.format("%.17g",v)
+      attrs[key]={value=v, set=setter}
+    end
+    for i,a in ipairs(rows) do
+      assert(refs[a.id]==1, "Shared note group")
+      local n=a.note
+      local offset=a.ref:getTimeOffset()
+      data[#data+1]="N\t"..state(a).."\t"..n:getLyrics().."\t"..string.format("%d",offset)
+      local prefix="A\t"..(i-1).."\t"
+      local att=n:getAttributes()
+      item(prefix.."detune",n:getDetune(),function(x) n:setDetune(x) end)
+      for _,name in ipairs(noteNames) do
+        item(prefix..name,att[name],function(x) n:setAttributes({[name]=x}) end)
+      end
+      for j,ph in ipairs(att.phonemes or {}) do
+        for _,name in ipairs(phoneNames) do
+          item(prefix.."phoneme."..(j-1).."."..name,ph[name],function(x)
+            local phones=n:getAttributes().phonemes
+            phones[j][name]=x
+            n:setAttributes({phonemes=phones})
+          end)
+        end
+      end
+      if not curves[a.id] then
+        curves[a.id]={}
+        for _,name in ipairs(names) do
+          local lane=a.ref:getTarget():getParameter(name)
+          if name:match("^vocalMode_") then assert(lane, "Unknown "..name) end
+          if lane then
+            local points={}
+            curves[a.id][name]={lane=lane,offset=offset,points=points}
+            data[#data+1]="G\t"..a.id.."\t"..name
+            for _,point in ipairs(lane:getAllPoints()) do
+              local tick=point[1]+offset
+              if tick>=first and tick<limit then
+                points[tick]=point[2]
+                data[#data+1]=string.format("C\t%s\t%s\t%d\t%.17g",a.id,name,tick,point[2])
+              end
+            end
+          end
+        end
+      end
+    end
+    return table.concat(data,"\n").."\nEND",attrs,curves
+  end
+  local before,attrs,curves=snapshot()
+  if action=="tuning" then return before end
+  local cut=5
+  while lines[cut] and lines[cut]~="END" do cut=cut+1 end
+  assert(cut<#lines and table.concat(lines,"\n",5,cut)==before, "Tuning or target changed")
+  local function lookup(key,fields,groups)
+    if fields[key] then return fields[key] end
+    local id,name,b=key:match("^C\t([^\t]+)\t([^\t]+)\t(%d+)$")
+    local g=groups[id] and groups[id][name]
+    local tick=tonumber(b)
+    assert(g and tick>=first and tick<limit and tick>=g.offset, "Invalid curve target")
+    local localTick=tick-g.offset
+    return {value=g.points[tick],set=function(x)
+      if x==nil then g.lane:remove(localTick) else g.lane:add(localTick,x) end
+    end}
+  end
+  local changes,seen={},{}
+  for i=cut+1,#lines do
+    local key,s=lines[i]:match("^(.+)\t([^\t]+)$")
+    assert(key and not seen[key], "Invalid or duplicate tuning change")
+    seen[key]=true
+    local field=lookup(key,attrs,curves)
+    local v=tonumber(s)
+    assert((v and math.abs(v)<math.huge) or (s=="-" and not attrs[key] and field.value~=nil),
+      "Invalid tuning value")
+    changes[#changes+1]={key=key,field=field,value=v}
+  end
+  local function verify(rollback)
+    local after,updated,groups=snapshot()
+    if rollback then assert(after==before, "Snapshot mismatch after rollback") end
+    for key,old in pairs(attrs) do
+      if not seen[key] then
+        assert(updated[key] and updated[key].value==old.value, "Unrequested note change")
+      end
+    end
+    for _,c in ipairs(changes) do
+      local want=c.value
+      if rollback then want=c.field.value end
+      local got=lookup(c.key,updated,groups).value
+      assert(got==want or (got and want and math.abs(got-want)<=1e-6*math.max(1,math.abs(want))),
+        "Verification failed for "..c.key)
+    end
+  end
+  p:newUndoRecord()
+  local attempted=0
+  local ok,err=pcall(function()
+    for i,c in ipairs(changes) do attempted=i; c.field.set(c.value) end
+    verify(false)
+  end)
+  if not ok then
+    for i=attempted,1,-1 do
+      local f=changes[i].field
+      pcall(f.set,f.value)
+    end
+    local restored=pcall(verify,true)
+    error((restored and "Rolled back: " or "Rollback failed, restore backup: ")..tostring(err))
+  end
+  return "verified="..#changes
+end
+
 -- Rows carry an optimistic edit guard (group, index, timing, pitch, phonemes, lyrics).
 -- The first line of the reply is a count. The final marker detects partial file reads.
 local function noteRequest(p, t, lines, action)
@@ -189,6 +319,9 @@ local function noteRequest(p, t, lines, action)
       result[#result+1] = row
     end
   end
+  if action=="tuning" or action=="tune" then
+    return tuning(p,rows,refs,lines,state,action,first,limit,binding(p))
+  end
   if action=="retake" or action=="checkretake" then
     return retake(p, rows, refs, lines, state, action=="checkretake")
   end
@@ -213,15 +346,6 @@ local function noteRequest(p, t, lines, action)
   return "verified="..#rows.." changed="..changed
 end
 
-local bindingKey = "io.github.march7.bitwigmcp.channelId"
-
-local function binding(p)
-  if not p:hasScriptData(bindingKey) then return "-" end
-  local uuid = p:getScriptData(bindingKey)
-  assert(type(uuid)=="string" and uuid:match("^[%x%-]+$"), "Invalid stored channel UUID")
-  return uuid
-end
-
 local function handle(action, lines)
   local p,t,id = destination()
   assert(id==identity, "SV project changed")
@@ -241,7 +365,7 @@ local function handle(action, lines)
     assert(binding(p)==uuid, "Binding verification failed")
     return uuid
   end
-  if action=="notes" or action=="lyrics" or action=="retake" or action=="checkretake" then
+  if action=="tune" or action=="tuning" or action=="notes" or action=="lyrics" or action=="retake" or action=="checkretake" then
     return noteRequest(p,t,lines,action)
   end
   assert(action=="send" or action=="probe", "Unknown request")

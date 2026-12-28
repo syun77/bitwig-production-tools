@@ -28,7 +28,7 @@ class SynthVToolTest {
     }
 
     @Test void registersTools() {
-        assertEquals(List.of("synthv_list","synthv_bind","synthv_get_notes","synthv_retake","synthv_set_lyrics","synthv_copy_lyrics"),
+        assertEquals(List.of("synthv_list","synthv_bind","synthv_get_notes","synthv_tuning","synthv_retake","synthv_set_lyrics","synthv_copy_lyrics"),
             SynthVTool.specifications(null, project -> List.of()).stream().map(t -> t.tool().name()).toList());
     }
 

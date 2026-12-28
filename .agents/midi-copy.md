@@ -51,3 +51,11 @@
 
 - [SV.getHostInfo](https://resource.dreamtonics.com/scripting/SV.html) の公開項目に DAW のトラック名・ID はない。[ScriptableNestedObject](https://resource.dreamtonics.com/scripting/ScriptableNestedObject.html) の保存データは複製時にも引き継がれるため、対応付けに利用する場合は重複を検出する。通常 VST3 2.3.1 では「ホスト内に保存」で Project:setScriptData の登録が Bitwig 再起動後も復元された。外部保存では projectPath を参照するため、同じ .svp を共有したまま別々の UUID を保存しない。
 - Receiver v5 のリテイクは Note:getRetakes() の generateTake(タイミング, ピッチ, 声色) を使う。現行公式仕様には選択IDの読み戻しがなく、生成数と選択呼び出しを分けて扱う。模擬テストは midi-copy で lua tests/retake.lua。
+
+- [SV2 通常プラグインの保存仕様](https://sv2.docs.dreamtonics.com/en/inst-plugin)では外部 .svp は DAW プロジェクトを閉じると自動保存され、手動保存コマンドはない。ホスト内保存は DAW 保存に連動する。現行 BitwigReceiver.lua と公開 SV／Project API に .svp の即時保存操作は確認できない。
+
+- SV2 の WAV 出力では Bitwig 側の arrangement_export_audio（master／stems、24-bit、新規パス）と [SV2 のレンダーパネル](https://sv2.docs.dreamtonics.com/en/render)を区別する。BitwigTranscription は BitwigAudioExport.render に単一 sourceTrack を渡す。単一トラック出力は現行の arrangement_export_audio に未公開。SV2 での実音は未検証。
+
+- macOS の Synthesizer V Studio 2 Pro 2.3.1 のアプリ内実行ファイルは Contents/MacOS/synthv-studio のみ。公式レンダー手順と実行ファイルの文字列調査では .svp から WAV に書き出す公開 CLI は確認できない。SV の debug 出力用の端末起動とは区別する。
+
+- SV2 2.1.1 以降の [Note](https://resource.dreamtonics.com/scripting/Note.html) は getAttributes／setAttributes で expValueX/Y と phonemes の strength・position 等に対応。SV.getComputedAttributesForGroup は解析待ちで空配列を返す。旧 tF0Offset 等は v1 専用。Receiver v6 は数値として返る属性を扱い、MCP の note_index と phoneme.N の N は0起点。midi-copy で lua tests/tuning.lua を実行する。実機は docs/manual-test.md の調声手順を参照。
