@@ -2,11 +2,37 @@
 
 Bitwig Studio で開いているプロジェクトを、MCP クライアントから読み取ったり編集したりするコントローラー拡張です。[March7-code の Bitwig MCP 0.20.0](https://github.com/March7-code/Bitwig-mcp/releases/tag/0.20.0) をベースに、アレンジャーのオーディオ編集、MIDI ファイルからのノート挿入・差し替えとノート編集、プロジェクトの保存と履歴操作を組み込んでいます。拡張のソースはこのディレクトリの `src/` にあります。
 
+[← ツール一覧](../README.md) · [対応バージョン](#対応バージョン) · [ビルドと導入](#ビルドと導入) · [接続確認](#実行中のツール一覧を再取得) · [実装済み API](#実装済み-api) · [未実装 API](#未実装-api)
+
+## 目的別ガイド
+
+| 作業 | 手順 |
+| --- | --- |
+| プロジェクトを操作する | [再生・保存](#プロジェクトとトランスポート)・[アレンジャー](#アレンジャー)・[Clip Launcher](#clip-launcher)・[トラックとデバイス](#トラックデバイスオートメーション) |
+| 音声や MIDI を編集する | [区間を指定して採譜](#トラックを区間指定で採譜)・[バウンスして採譜](#ボーカルを採譜して配置する)・[ノート編集](#アレンジャーの-midi-ノート編集) |
+| Synthesizer V を使う | [MIDI 転送](../midi-copy/README.md)・[歌詞編集](#synthesizer-v-studio-2-の歌詞編集macos)・[AI リテイク](#synthesizer-v-の-ai-リテイク) |
+| プリセットを選ぶ | [横断検索](#外部音源の横断プリセット検索)・[推薦](#ジャンルと役割によるプリセット推薦)・[Companion で試聴](#検索してそのまま-companion-で試聴する)・[評価](#試聴後の評価と採否)・[同期](#試聴一覧のコレクションと双方向同期) |
+| サンプルを使う | [登録](#ローカルのサンプル検索)・[Sounds の検索](#sounds-の検索)・[連続試聴](#サンプルの連続試聴)・[読み込み](#選んだサンプルを読み込む) |
+| 音色を作る | [デバイスの挿入](#デバイスの挿入とリモートコントロール)・[FM-4](#fm-4-の音作り)・[Sliced Sampler](#sliced-sampler)・[MSEG](#mseg)・[Avenger](tools/AVENGER.md) |
+| プリセットを管理する | [一括保存](#外部プラグインのプリセット一括保存)・[差分レンダー](#プリセット試聴の試験出力と差分レンダー)・[説明の更新](#既存プリセットの説明をまとめて更新する)・[Spire のお気に入り](#spire-のお気に入りを-bitwig-に追加する) |
+
+以下のコマンドは、特に指定がない限り `bitwig-mcp/` で実行します。音色の検索と試聴だけなら、[リポジトリ直下の audition](../README.md#音色を探して試聴する) から始められます。
+
 ## 対応バージョン
 
 このリポジトリの Bitwig MCP は **Bitwig Studio 6.2 Beta 3（macOS）** で動作確認済みです。拡張には Controller API 26 以降が必要です。他のバージョンおよび Windows・Linux での互換性は未検証です。
 
 アレンジャーの一部、ネストされたデバイスチェーンの一覧、Sliced Sampler の編集には Bitwig の内部 API を使います。Bitwig Studio の更新後は検証用プロジェクトで動作を確認してください。PNG を返す2ツールは `java.desktop` を必要とするため、同モジュールを含まない macOS 版 Bitwig の同梱 Java では利用できません。
+
+## ビルドと導入
+
+JDK 21 を用意し、このディレクトリで実行します。
+
+```sh
+./gradlew --settings-file local.settings.gradle.kts test bwextension
+```
+
+このリポジトリのサブディレクトリでは、独立した Git ルートを要求するリリース用 Nyx を使わず、ローカル設定でビルドします。成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew --settings-file local.settings.gradle.kts installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **syun77**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。
 
 ## 実行中のツール一覧を再取得
 
@@ -202,7 +228,258 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `arrangement_automation_clip` | アレンジャーのトラック音量・パンのオートメーションクリップを一覧取得・作成・削除し、クリップ内のポイントを一括で差し替え、同じレーンでエイリアス作成・独立化を行う。 |
 | `automation_ramp_parameter` | リモートコントロール、トラック音量、パンを指定時間で変化させる。必要に応じてアレンジャーのオートメーション書き込みを有効にできる。 |
 
-#### 外部音源の横断プリセット検索
+## 未実装 API
+
+| 工程 | 未対応の操作 |
+| --- | --- |
+| アレンジャー MIDI | クリップ内の生 MIDI CC・ピッチベンドイベントの直接編集。公開 Controller API に該当する操作がなく、同梱の内部 `Clip.setMidiEvents` も 6.2 Beta 3 では処理を行いません。 |
+| トラックとミックス | 物理オーディオ／MIDIポートを指定するルーティング。公開 Controller API の `SourceSelector` は選択状態の読み取りに対応します。物理ポートの列挙・設定と、HW Instrument／HW FX の端子割り当ては未対応です。 |
+| Drum Machine | パッドの削除・移動、チョーク設定、パッド内のチェーン全体の編集。 |
+| Bitwig 6.1／6.2 | Sampler の全再生モード・解析パラメーターの専用編集、トラックプリセット、ブラウザーのソース切り替え、β APIのオートメーションレーン制御は未対応です。 |
+| ステム分離 | Controller API 26 の `StemBank`／`Stem` はステムミキサーを扱います。選択したクリップから音源を分離する公開メソッドは確認できなかったため、分離処理は実装対象外としました。 |
+| ARA編集 | Bitwig 6.2 の ARA 機能はプラグインとアレンジャーの連携です。Controller API 26 に ARA の有効化、解析、編集、確定を操作する公開メソッドは確認できなかったため、実装対象外としました。 |
+| モジュレーション | 任意のパラメーターへのデバイスモジュレーターのマッピング、アレンジャーの Event Modulators、オーディオイベントの Event Modulators、ノートの変調カーブ点・Spread編集は未対応です。公開 `NoteStep` で確認できる変調操作はノートからパラメーターへの量の読み書きです。 |
+| オートメーションクリップ | Launcher 上のクリップ、音量・パン以外のレーン、クリップの移動・トリム・ループ、エイリアスの作成・独立化。公開 Controller API にはクリップ単位のポイント編集用メソッドが見当たらず、対応済み操作は Bitwig 6.2 Beta 3 の内部モデルを使用します。 |
+| オートメーション | `list_parameters` に現れない外部プラグインパラメーターの個別ポイント編集。内部 `getParameterWithID` は複数点の書き込みを提供しますが、単一点の書き込みや既存ポイントの列挙は提供しません。ロード済みプラグインが公開したパスでは個別ポイントを編集できます。 |
+
+## 採譜と MIDI 編集
+
+## ボーカルを採譜して配置する
+
+1. `project_snapshot` でプロジェクト名、BPM、オーディオエンジンの状態を確認する。`arrangement_get_cue_markers` と `arrangement_get_audio_clips` で対象区間を照合する。
+2. 必要な境界を `arrangement_split_audio_clip` で分割し、`arrangement_bounce_audio_in_place` に `track_index`、`start_beat`、`end_beat` を渡す。エラーやタイムアウトが返ってもバウンスが完了している場合があるため、再試行前に同じ範囲のクリップが参照する WAV を読み戻す。
+3. バウンスした WAV を [NeuralNote CLI](../neuralnote-cli/README.md) の Voice で採譜する。一定テンポの区間ではプロジェクトの BPM を指定する。
+4. `arrangement_import_midi_notes` で MIDI を対象トラックに置き、`arrangement_get_note_clips` で開始拍とノート数を照合する。`project_save` で保存を呼び出す。
+
+### アレンジャーの MIDI ノート編集
+
+`arrangement_get_note_clips` を `detail: "notes"` で呼び、対象トラック・クリップ・ノートの番号を取得します。`arrangement_edit_midi_notes` には `track_index`、`clip_index`、`action` と次の引数を渡します。
+
+| `action` | 追加の引数 |
+| --- | --- |
+| `add` | `note` に `content_beat`、`duration_beats`、`midi_note`。必要に応じて `channel`、`velocity`、`release_velocity`、`muted` |
+| `update` | `note_index` と、変更するフィールドを指定した `note` |
+| `delete` | `note_index` |
+| `quantize` | `range_start_beat`、`range_end_beat`、`grid_beats` |
+| `transpose` | `range_start_beat`、`range_end_beat`、`semitones` |
+
+拍の基準はクリップ内容の0拍、単位は四分音符です。範囲は終端を含まず、ノートの開始拍で選びます。たとえば `grid_beats: 0.25` はノートの開始を最寄りの16分音符へそろえます。範囲内のノートの長さは維持します。ノート番号は編集後に取り直してください。チャンネルは0〜15、ベロシティは0〜1です。同じ音程・チャンネルのノートと重なる編集や、0〜127を超える移調は拒否します。ループやリンクで同じクリップ内容を参照する箇所にも編集が反映されます。
+
+#### 公開 Controller API の範囲
+
+Bitwig Studio 6.2 Beta 3 の同梱インターフェースで確認した範囲です。
+
+- **MIDI CC・ピッチベンド**は、ライブ MIDI の送信機能が公開されています。既存のアレンジャークリップ内の生 MIDI イベントを拍位置で列挙・追加・変更・削除する操作は、公開 Controller API に見当たらないため未実装です。
+- **ノートエクスプレッション**は、公開 API の `NoteStep` でノート単位のパン、ゲイン、ティンバー、プレッシャー、トランスポーズなどを設定できます。カーブのポイントの読み書きには内部プロジェクト API を使い、`arrangement_event_expression` で公開しています。
+
+Bitwig が案内する公開 API のドキュメントは、アプリ内の Dashboard → Help → Documentation から確認できます。[Bitwig ユーザーガイド](https://www.bitwig.com/userguide/latest/midi_controllers/)
+
+### Avenger の ARP をノートクリップにする
+
+Avenger 2.5.3 の ARP 画面右上にあるプリセットメニュー（三本線）から **Export MIDI…** を選ぶ。
+`arrangement_import_midi_notes` に `midi_path`、`track_index`、`start_beat` と、
+末尾休符を含む1周の長さ `clip_length_beats` を四分音符単位で渡す。
+16ステップなら 1/16 は 4 拍、1/16T は 8/3 拍。指定を省略すると最後のノート終端が使われる。
+
+## Synthesizer V との連携
+
+### 選択クリップを Synthesizer V にコピーする（macOS）
+
+1. Bitwig のアレンジャーで MIDI クリップを1つ選択します。
+2. MCP の `midi_copy_to_clipboard` を引数 `{}` で呼びます。開始時に「MDIクリップのコピー開始」と表示します。成功するとクリップボードが上書きされ、応答の `note_count` でノート数を確認できます。
+3. Synthesizer V Studio 2 Pro で[既存の貼り付けスクリプト](../midi-copy/README.md)「Bitwig MIDIを貼り付け」を実行します。
+
+[X-TOUCH MINI](../x-touch-mini/README.md) の通常モードでは、下段1（SHIFT）を押しながら上段8を押すと同じコピー処理を実行します。MCP 拡張はこの操作専用に TCP `127.0.0.1:61179` で待ち受け、コピー要求にノート数またはエラーを返します。ほかのツールの呼び出しやノートデータの取得には使えません。ポートが使用中の場合はコントローラー設定で拡張のログを確認してください。
+
+リポジトリ直下から付属の MCP クライアントで呼ぶ場合は次のコマンドを使います。
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call midi_copy_to_clipboard '{}'
+```
+
+MCP 拡張が選択クリップを直接読み、`/usr/bin/pbcopy` に `bitwig-synthv-midi` v1 の JSON を渡します。旧 Bitwig MIDI Copy コントローラー、Python ブリッジ、Companion は不要です。従来のコピー手順も引き続き使えます。
+
+再生開始位置を0拍とし、再生範囲内で始まるノートを終了位置までコピーします。ループは展開しません。クリップ内の再生終了位置の上限は 16384/240 拍（約68.27拍）です。1/240拍のグリッド内で同じチャンネル・音程の複数の開始位置が同じセルに収まると区別できません。未選択、ノートなし、範囲外の場合は書き込み前に中止します。
+
+### Synthesizer V Studio 2 の歌詞編集（macOS）
+
+[常駐 Lua の導入手順](../midi-copy/README.md) に沿ってBitwig MIDI Receiver v5 を導入し、SV2 のスクリプトパネルを表示したままにします。次回からオーディオエンジンの有効化で自動起動します。パネルが非表示のときは引き続き手動起動できます。
+初回登録時はパネルの ID 先頭12桁を `synthv_list` の完全な ID と照合します。手動で1台ずつ起動する場合は増えた ID からも確認できます。配列順は不定です。
+
+1. 登録する各トラックに一意の名前を付け、通常のデバイス列に SV2 を1台置きます。SV2 の「ファイル」から「ホスト内に保存」を選ぶと、Bitwig が各インスタンスを個別に保存します。外部保存では各台に別の .svp が必要です。Bitwig の保存だけでは外部ファイルは更新されません。
+2. `project_snapshot` のプロジェクト名と照合した接続 ID を使って、各台で次のプレビューを実行します。登録先が正しければ引数に `"dry_run":false` を追加して再実行します。既存の別 UUID を置き換える場合のみ `"replace":true` も必要です。
+
+```sh
+python3 tools/bitwig-mcp.py call synthv_bind '{"project_name":"曲名","track_name":"歌A","session":"A_ID"}'
+```
+
+3. `synthv_list` で `status` が `bound` になったことを確認し、プロジェクトを保存します。再読み込み後は接続 ID が変わっても、SV2 の ScriptData に保存した `channel_id` から現在のトラック名を取得できます。トラックの複製で UUID の登録が重複したときは、複製先の接続 ID を確認して再登録してください。
+
+登録後は SV2 の画面を閉じたまま `track_name` で編集先、`source_track` でコピー元を指定できます。各指定は接続 ID と併用できません。歌詞の読み書きは MCP 拡張から直接行い、Python の常駐は不要です。
+
+`session` は編集先、`source_session` はコピー元です。拍は 0 起点の四分音符単位で、開始拍を含み終了拍を含みません。
+以下は 4/4 の44〜51小節をプレビューする例です。トラック名を実際の値に置き換えてください。
+
+```sh
+python3 tools/bitwig-mcp.py call synthv_list '{}'
+python3 tools/bitwig-mcp.py call synthv_get_notes '{"track_name":"歌B","start_beat":172,"end_beat":204}'
+python3 tools/bitwig-mcp.py call synthv_copy_lyrics '{"source_track":"歌A","track_name":"歌B","start_beat":172,"end_beat":204,"merge_extra":true}'
+```
+
+- 設定・コピーとも `dry_run` は既定で true です。返された `lyrics`、差分数 `changed`、結合数 `merged` を確認し、反映時だけ `"dry_run":false` を追加します。反映時に両端のデータを再取得し、書き込み後に照合します。プロジェクトの保存は別操作です。
+- 直接編集は `synthv_set_lyrics` に `track_name` または `session`、`start_beat`、`end_beat` とノート数に一致する `lyrics` 配列を渡します。例として2音なら `["あ","い"]` です。
+- コピーは開始拍の完全一致が既定です。`merge_extra:true` はコピー元だけにある音の歌詞を直前の対応音へ区切りなしで連結します。空白・特殊記号の発音は自動調整しません。先頭が合わない場合やコピー先だけにある音は拒否します。
+- 同時開始、共有グループへの書き込み、制御文字、範囲内2000音超、128 KiB を超える要求には対応しません。タイムアウト時は再送前に対象を再取得します。
+
+### Synthesizer V の AI リテイク
+
+[Receiver v5](../midi-copy/README.md) と更新版の拡張を導入し、プロジェクトを保存して Bitwig を再起動します。SV2 で旧版の受信処理が動いている場合は再読み込みが必要です。公式 [RetakeList](https://resource.dreamtonics.com/scripting/RetakeList.html) は SV2 2.1.1 以降、パネル版は 2.1.2 以降です。
+
+`track_name` または照合済みの `session` を指定します。対象は開始拍以上、終了拍未満に始まるノートです。拍は0起点の四分音符単位です。次の例は4/4の52〜56小節です。
+
+```bash
+# 区間の全ノート。mode 省略で all
+python3 tools/bitwig-mcp.py call synthv_retake '{"track_name":"歌A","start_beat":204,"end_beat":224,"scope":"range"}'
+# 同じ区間の先頭から10音目だけ、ピッチのみ
+python3 tools/bitwig-mcp.py call synthv_retake '{"track_name":"歌A","start_beat":204,"end_beat":224,"scope":"single","note_index":9,"mode":"pitch"}'
+```
+
+- `single` の `note_index` は区間内の開始順で0起点。1音しかない区間では省略できます。`range` は区間全体を1つの Undo 操作にまとめます。共有グループや同時発音は拒否します。
+- `mode` は `all`（既定）、`pitch`、`timing`、`timbre`。既定のプレビューで対象の歌詞・音程・開始拍を確認します。同じ引数に `"dry_run":false` と返された `"preview_token":"…"` を追加して実行します。ノートや指定条件が変わったときは再プレビューします。
+- 各ノートに1テイクを生成し、開始順の `take_ids` を返します。`generation_verified` は生成数とノート情報の照合、`activation_requested` は選択呼び出しの完了を表します。選択中のIDと音声は読み戻しません。タイムアウト時は再実行前にSV2で確認してください。途中失敗時は今回生成したテイクの削除を試みます。以前の選択状態が必要ならSV2の Undo も確認してください。
+
+## トラックとデバイスの操作
+
+### トラックの移動とオートメーション
+
+`track_control` の `move` では `anchor_track_index` に基準トラックを指定します。`before`／`after` は基準トラックと同じ親の直前／直後、`inside` は基準グループ内の末尾へ移動します。移動後はアレンジャーのトラック番号を取得し直してください。
+
+アレンジャーオートメーションの `list_parameters` は `track_index` と `device_index` から利用できるパラメーターのパスを取得します。`list` は全点または `beat` に一致する点を返します。`update` には対象の `beat` と、変更する `new_beat`、`value`、`shape`（`linear`／`hold`）、`curvature` を渡します。内蔵デバイスの真偽値・選択式パラメーターは `hold` で編集します。ミュートは0が解除、1が有効です。最初のポイントを追加したとき、Bitwig が0拍に初期値を補う場合があります。
+
+### デバイスの挿入とリモートコントロール
+
+`device_insert` は、選択中のトラックにデバイスを直接追加します。`track_index` はアレンジャー番号で、`position` は `start` または `end` です。`format` と `id` には、`bitwig` の UUID、`vst3` の32桁16進 ID、`clap` の文字列 ID、または `vst2` の32ビット整数 ID を指定します。チェーン内のデバイス数が1つ増え、指定位置の表示名が `expected_name` と一致した場合に `verified: true` を返します。タイムアウト時は、再試行前に `device_chain_list` で挿入結果を確認してください。
+
+```json
+{"project_name":"My Project","track_index":0,"format":"bitwig","id":"0815cd9e-3a31-4429-a268-dabd952a3b68","expected_name":"Note Transpose","position":"start"}
+```
+
+`device_preset_page_create` はメインチェーンのネイティブデバイスを `track_index` と `device_index` で指定し、`project_name`、`page_name`、`mappings` を受け取ります。各マッピングには0〜7の `slot`、表示用の `label`、ネイティブの `parameter` パスを指定します。子デバイスを指す場合は `target_device_uuid` を渡し、同じ UUID が子チェーンに1台だけある必要があります。同名のページが既にある場合はエラーになります。`device_manage/select_page` と `get_device_details` で確認でき、`device_preset_save` に含まれます。
+
+`device_preset_page_list` はファクトリーページとプリセットページを列挙し、`editable` で編集対象を区別します。空スロットにも番号があります。ネイティブの割り当て先を解決できるときは、パラメーターパスと、子デバイスなら UUID と名前を返します。`device_preset_page_edit` は既存の編集可能なページ名と、変更するスロットだけを `mappings` に渡します。同じパラメーターの再指定でラベルだけを変更することもできます。変更をプリセットに含めるには、編集後に `device_preset_save` を使います。
+
+`device_nested_insert` と `device_nested_parameters` は `device_chain_list` の `track_index`、親の `parent_device_index` と `component` で単一チェーンを指定します。FM-4 の出力スロットは `FX` です。挿入では `device_uuid` と `position` を指定し、同一 UUID がそのチェーンにある場合は重複を拒否します。パラメーター操作ではチェーン内の `device_index` を指定します。`list` が返す `value` と同じ内部単位を `set` に渡してください。Reverb の `CONTENTS/MIX` は 0〜1 で、0.14 が14%です。変更は Bitwig の Undo／Redo とプリセット保存に対応します。
+
+`plugin_parameters` はアレンジャー上の `track_index` とメインチェーンの `device_index` を指定します。一覧の `parameter` を追加すると個別に読み取り、さらに `value`（0〜1）を渡すと設定後の値を返します。プラグインがロード済みである必要があり、公開パラメーターがなければ空の一覧を返します。同じパスが `arrangement_track_automation` の `list_parameters` に現れる場合は、アレンジャーオートメーションの編集にも使えます。直接設定は、検証したプラグインで Bitwig の Undo 履歴に入りませんでした。
+
+個別指定ではホストが返す `display_value`、表示文字列に付く単位の `unit`、離散値として公開される `choice_count` と `choices` を取得できます。取得できる項目だけを返します。`display_values` に0〜1の値を最大16個指定すると、設定を書き換えずに各値を表示文字列へ変換できます。
+
+### Bitwig の挿入ブラウザー
+
+通常版ではベータ API が必要な右側パネルの `browser_panel_search` は登録しません。サンプルの検索には `sample_index_search`、プリセットの検索には `preset_search` を使えます。
+
+- `browser_search` はカテゴリー・作者・タグの絞り込みをリセットしてから指定の条件を適用します。検索語は空白で区切り、大文字小文字を区別せず、すべての語を含む候補名を MCP 側で探します。Bitwig 側の検索欄やその他のフィルターは変更しません。最大1,024件を調べ、返却上限を超えたページで停止します。`scanned_count` は確認した件数、`result_count` はそのうち一致した件数です。`truncated` が true のときは未返却の一致や未確認のページがあります。
+- `browser_search` は `list_tracks` の `track_index` を使います。`query`、`category`、`creator`、`tag`、`limit`（1〜64、既定20）は任意です。例えば `{"track_index":0,"category":"EQ","creator":"Bitwig","limit":8}` で、フィルターを組み合わせられます。フィルターの値は `filter_options` に出る現在の表示名で指定してください。結果はデバイスチェーン末尾の挿入コンテキストに従います。検索では項目を読み込まず、処理後に検索用ポップアップを閉じます。すでにポップアップを開いている場合は先に閉じてください。
+- `device_manage` のプリセット差し替えは `{"action":"replace_preset","project_name":"My Project","track_index":0,"device_index":0,"preset_path":"/path/to/Preset.bwpreset"}` の形で呼び出します。`preset_path` は読み取り可能な .bwpreset の絶対パスです。指定位置のデバイスを置き換えるため、プリセットによってはデバイスの種類も変わります。応答の `requested` は依頼を示します。反映は `get_device_details` で確認できます。
+- `device_chain_list` は、アレンジャー側の `track_index` を指定します。各デバイスに `chains` があり、レイヤーは `chain_index`、Drum Machine のパッドは `midi_note` で区別できます。ネストしたSamplerの `nested_path` は、トップレベルの `device_index` と組み合わせて `sampler_get_slices`／`sampler_edit_slices` に渡せます。最大512デバイス・深さ16で、制限に達すると `truncated` が true になります。
+
+`drum_machine` は `list_tracks` の `track_index` を使います。`insert` でトラックのチェーン末尾に Bitwig 標準 Drum Machine を追加します。以降は `get_device_details` で取得したメインチェーンの `device_index` を指定します。編集時は `project_name` が必要です。
+
+- `list` は使用中の全パッドを返します。`note` に MIDI ノート番号（0〜127）を指定すると、空き状態を含めてそのパッドだけを返します。使用中のパッドは名称・先頭デバイス・デバイス数・各設定を取得できます。
+- `load_sample` は `note` と絶対パスの `sample_path`、`insert_device` は `note` と内蔵デバイスの `device_uuid` を渡します。いずれも空パッドが対象です。
+- `set_pad` は `note` と `control`、`value` を渡します。`name` は文字列、`mute`／`solo`／`active` は真偽値、`volume`／`pan` は0〜1です。編集応答の `requested` は Bitwig への要求を示します。反映は `list` で確認できます。
+
+`device_modulators` は `list_tracks` の `track_index` と `get_device_details` のデバイス番号を使います。`insert` には追加で `project_name` と `modulator`（`lfo`、`segments`、`expressions`、または内蔵モジュレーターの UUID）を渡し、結果は `list_sources` で確認できます。Tool／Tuner とモジュレーターの挿入時に返る `requested` は Bitwig への要求を示します。モジュレーション出力値はオーディオエンジンの状態に従い、一覧は先頭128出力までです。
+
+`arrangement_device_modulators` の `list` は `mseg_curve` と同じアレンジャーの `track_index` と `device_index` を使用します。グループを含む場合は `list_tracks` と番号が異なることがあります。`delete` には `project_name` と一覧から取得した `modulator_index` を渡します。`source_index` は出力の番号、`modulator_index` はモジュレーター本体の番号です。
+
+`arrangement_automation_clip` は `track_index` と `parameter`（`volume`／`pan`）でレーンを指定します。`list` は名前・開始拍・長さ・パターン内の全ポイントを返します。`create` に `start_beat`、`duration_beats`、`points` と任意の `name` を渡します。`replace_points` と `delete` は `start_beat` で既存クリップを指定し、差し替え時は新しい全 `points` を渡します。開始拍はアレンジャー上の0起点、ポイントの `beat` はクリップパターン内の0起点です。ポイントは昇順で、`value` は0〜1、`shape` は `linear`／`hold`、`curvature` は−1〜1です。作成先にクリップや独立ポイントがある場合はエラーになります。Bitwig がクリップの端に独立ポイントを補う場合があります。共有パターンのポイントを差し替えると、そのパターンを共有するクリップに反映されます。
+
+エイリアス作成は `action: "alias"` に元の `start_beat` と配置先の `target_start_beat` を指定します。`make_unique` は対象クリップを `start_beat` で指定して独立化します。同じ一覧で `content_ref` が一致するクリップは同じパターンを共有します。
+
+### FM-4 の音作り
+
+`fm4_insert` は、選択中の空インストゥルメントトラックのアレンジャー番号 `track_index` と `project_name` を受け取ります。X-Touch Mini と同じ、選択追従カーソルのデバイスチェーン先頭への UUID 挿入を使います。`device_chain_list` と同じ読み取り処理で先頭に FM-4 が1台だけあることを確認すると、`verified: true` とチェーンを返します。確認がタイムアウトした場合は `device_chain_list` で状態を確認してから再試行してください。
+
+`fm4_velocity` はアレンジャーのメインチェーンにある FM-4 を対象にします。Expressions がなければ、`device_modulators` の `insert` で `modulator: "expressions"` を指定します。`fm4_velocity` の `list` は Expressions の番号と、Velocity から OP Mod への割り当てを返します。複数の Expressions がある場合は、設定時に `modulator_index` を指定します。
+
+```json
+{"action":"set","project_name":"My Project","track_index":0,"device_index":0,"operator":2,"amount":0.65}
+```
+
+`amount` は −1〜1 の変調深さです。0 は対象の割り当てを削除します。正の深さで強い打鍵ほど FM を強めるには、その OP から発音側への交点を `fm4_matrix` で設定し、OP Mod の基準値に上方向の余裕を持たせます。割り当ては Undo／Redo とプリセット保存に対応します。
+
+`fm4_parameters` は、アレンジャーの `track_index` とメインチェーンの `device_index` で FM-4 を指定します。`list` は現在の基準値、設定範囲、Bitwig の表示値を返します。`set` には `project_name` と `values`（パスから値へのオブジェクト）を渡します。全値を事前検証し、一括変更をひとつの Undo にまとめます。
+
+```json
+{"action":"set","project_name":"My Project","track_index":0,"device_index":0,"values":{"CONTENTS/OP2_RATIO":2,"CONTENTS/OP2_MOD":0.35,"CONTENTS/AEG_DECAY":0.6}}
+```
+
+設定には `list` の `value` と同じ内部単位を使います。周波数比は倍率、Hz オフセットは Hz、ADSR は 0〜1、オン／オフは 1／0 です。出力レベルなど、一部の項目は表示と単位が異なるので `display_value` も確認してください。エレピの音色設計では、`fm4_matrix` で変調元と変調先を設定し、`fm4_parameters` で周波数比・出力・音量エンベロープを調整してから、`device_preset_save` で保存できます。
+
+`fm4_matrix` はアレンジャーの `track_index` とメインチェーンの `device_index` で FM-4 を指定します。`list` は全20セル、`get` は指定した1セルを返します。`set` は指定したセルを変更し、結果を返します。`source` は `OP1`〜`OP4` または `noise`、`destination` は変調先のオペレーター番号1〜4です。`amount` は0〜1で、Bitwig のマトリクス表示の0〜100に対応します。
+
+```json
+{"action":"set","project_name":"My Project","track_index":0,"device_index":0,"source":"OP2","destination":1,"amount":0.625}
+```
+
+Bitwig 6.2 Beta 3 の内部モデルを使用します。変更は Bitwig の Undo／Redo に入ります。20セルの個別変更、他セルの保持、画面と保存プリセットへの反映を確認済みです。
+
+#### FM-4 の OP Mod に ADSR を割り当てる
+
+`device_modulators` の `action: "insert"` と `modulator: "adsr"` で FM-4 に ADSR を追加します。`fm4_adsr` の `list` はエンベロープと各 OP Mod への割り当てを返します。`configure` の `values` には、`list` に表示される `ATTACK`、`DECAY`、`SUSTAIN`、`RELEASE`、`DEPTH` を同じ単位で指定します。`set` では `operator` (1–4) と `amount` (−1〜1、0で解除) を指定します。複数の ADSR がある場合は `modulator_index` で対象を選び、変更時は `project_name` を指定します。
+
+### ドラムパッドと MIDI 送信
+
+`drum_pad_sample` はアレンジャーの `track_index`、メインチェーンの `device_index`、パッドの MIDI `note` を指定します。`sampler_index` はパッド内のデバイス位置で、既定は0です。読み取りは `sample_path` と `sampler_settings` を返します。差し替えは `project_name` とローカル素材の絶対パスを `sample_path` に指定します。戻り値は Bitwig が実際に参照するパスです。素材がプロジェクト内にコピーされる場合があります。ファイル終端に合っていた再生・ループ範囲は新しい素材の終端に合わせます。既存の明示範囲が新しい素材に収まらない場合は拒否します。
+
+`track_send_midi` は `project_name` と `list_tracks` の `track_index` を指定し、`status` にチャンネル込みのステータスバイト（128〜239）、`data1` と `data2` に0〜127を渡します。プログラムチェンジとチャンネルプレッシャーでは `data2` を省略します。外部機器へ送る場合は、あらかじめ Bitwig 側で HW Instrument などの経路を設定します。応答の `requested` は Bitwig への送信要求を示します。
+
+### Sampler と Tuner によるピッチ測定
+
+`utility_device` の `insert` には `project_name`、`track_index`、`utility`（`tool`／`tuner`／`sampler`）を渡します。Tool の Gain、Pan、Width などは既存の `get_device_details` と `device_set_remote_controls` で扱えます。`read_tuner` には `track_index` と Tuner の `device_index` を渡します。検出時は `pitch_hz`、`pitch_semitones`、`note`、`error_cents`、`confidence` を返します。無信号時は `detected: false` です。
+
+Sampler 素材の平均ピッチは `sampler_get_average_pitch` にアレンジャーの `track_index` とメインチェーンの `device_index` を渡して取得します（例 `{"track_index":0,"device_index":0}`）。ネストしたデバイスには `device_chain_list` で確認した `nested_path` も指定します。ファイル全体が対象で、再生やルートキーの変更は不要です。ローカル素材の参照パスが取得できれば `source_path` も返します。検出時は `pitch_hz`、MIDI 音高を小数で表す `pitch_semitones`、最寄りの `midi_note`、そのノートとの `error_cents` を返します。十分な信頼度の解析フレームがない場合は `detected: false` です。長い素材の解析でタイムアウトした場合は少し待って再試行してください。Bitwig 6.2 Beta 3 の内部モデルを使用します。
+
+再生中の音を測る場合は Tuner を対象に `utility_device` の `read_tuner` を実行します（例 `{"action":"read_tuner","track_index":0,"device_index":1}`）。
+
+### デバイスの素材管理
+
+`device_manage` の `resource_status` は素材スロットの有無と、Bitwig が公開する `sample_name` を返します。`load_resource` は `resource_path` に対象デバイスが対応する素材ファイルの絶対パスを渡します。Sampler は `utility_device` で挿入してからファイルを読み込めます。素材の種類と置換動作は対象デバイスに従います。
+
+### Sliced Sampler
+
+| ツール | できること |
+| --- | --- |
+| `sampler_get_average_pitch` | Single／Sliced Sampler に読み込まれた素材ファイル全体の平均ピッチを Bitwig の解析から取得する。 |
+| `sampler_get_slices` | 分割方式、サンプル長、分割範囲、各スライスの開始／終了位置と手動マーカーの位置を取得する。 |
+| `sampler_edit_slices` | 手動マーカーの追加・移動・削除と、分割方式の切り替えを行う。 |
+
+両ツールに0起点の `track_index` と、メインチェーン内の `device_index` を指定します。ネスト先を指定する場合は `nested_path` を追加し、外側から順に各ステップの `component`（コンテナが持つ内部チェーンの識別子）と、チェーン内の `device_index` を渡します。複数のチェーンを持つコンポーネントでは `chain_index` も指定します。ネスト先のコンポーネント識別子はデバイスごとに異なります。トラック番号はアレンジャー順で、グループ行を含みます。編集の各アクションは Bitwig の Undo 履歴を使います。
+
+| `action` | 追加の引数 |
+| --- | --- |
+| `add` | 素材ファイル先頭からの秒数を `position_seconds` に指定する。 |
+| `move` | 一覧の手動マーカーの `position_seconds` と、移動先の `new_position_seconds` を指定する。 |
+| `delete` | 一覧の手動マーカーの `position_seconds` を指定する。 |
+| `set_mode` | `mode` に `divisions`、`beats`、`onsets`、`pitch`、`manual` のいずれかを指定する。 |
+
+### MSEG
+
+`mseg_curve` はメインチェーン上のデバイスまたはそのモジュレーターにあるネイティブの MSEG カーブを対象とします。0 起点のアレンジャー `track_index` と `device_index` を指定し、モジュレーターが対象の場合はデバイス内の `modulator_index` も渡します。
+
+| `action` | 追加の引数 |
+| --- | --- |
+| `list` | カーブ種別と、ポイント番号・位相・値・曲率を取得する。 |
+| `add` | `phase` と `value`。 |
+| `update` | `point_index` と、変更する `phase`、`value`、`curvature` のいずれか。 |
+| `delete` | `point_index`。先頭の固定ポイントは削除できない。 |
+
+`phase` は Bitwig のカーブ内の位相、`value` は0〜1、`curvature` は −1〜1 です。編集後はポイント番号を取り直してください。内部の `CONTENTS/CURVE` が対象で、ネストされたデバイスと Grid 内部、保持点・ループ範囲、カーブプリセットの入出力は未対応です。実機でのポイント編集と Undo は未検証です。
+
+## プリセットの検索と試聴
+
+### 外部音源の横断プリセット検索
 
 初回とプリセットの追加・変更・削除後に `refresh` を実行します。引数なしの `preset_index` は `status` と同じです。
 
@@ -269,7 +546,7 @@ python3 tools/bitwig-mcp.py call preset_search '{"format":"m1","bank":"Combinati
 python3 tools/bitwig-mcp.py call preset_search '{"plugins":["KORG M1"],"has_preview":true,"audio_tags":["slow_attack","wide"],"limit":5}'
 ```
 
-#### 検索結果を選択トラックに読み込む
+### 検索結果を選択トラックに読み込む
 
 Bitwig でインストゥルメントまたはハイブリッドトラックを選択します。`preset_search` の結果から `id` を `preset_load` の `preset_id` に渡します。Bitwig 保存版と、`loadable=true` の M1 が対象です。M1 は `view=full` で `preset_path` も確認できます。
 
@@ -320,7 +597,7 @@ Sylenth1 では `plugins: ["Sylenth1"]` で保存版とバンク内の音色を�
 
 [設計と検証時の集計](tools/PRESET_SEARCH.md) も参照してください。
 
-#### プリセットとサンプルの自動検索タグ
+### プリセットとサンプルの自動検索タグ
 
 ジャンル、雰囲気、感情、世界観、季節、時間帯、情景、時代、美的スタイル、音色、質感、空間、動き、エネルギーを英語・日本語で検索できます。[対訳表](../.agents/search-tags.md) には「ゆめかわいい」などの連想表現もあります。新しいタグは MCP の検索・推薦に適用します。既存の静的 HTML 試聴一覧は従来の音響辞書を使います。
 
@@ -340,7 +617,7 @@ Sylenth1 では `plugins: ["Sylenth1"]` で保存版とバンク内の音色を�
 - 更新した拡張を読み込んだ後、プリセットは `preset_index` の `action=refresh` で全体を保存し、試聴の登録時は対象だけ更新します。既存索引の未保存分も検索時に計算できます。サンプルは登録・解析時に更新し、旧索引は初回検索時に補います。各ローカル SQLite の `search_tags` に保存し、元ファイルは変更しません。新規の WAV レンダリングや外部サービスは不要です。
 - 辞書の更新は対訳表と[生成スクリプト](tools/build_search_tags.py)の別名・連想規則を確認し、リポジトリ直下で `python3 bitwig-mcp/tools/build_search_tags.py` を実行してから拡張を再ビルドします。JSON 変更でキャッシュの版が変わります。Java の付与規則だけを変更する場合は `SearchTags.VERSION` の接頭辞を更新します。
 
-#### AI エージェント向けの日本語プリセット検索
+### AI エージェント向けの日本語プリセット検索
 
 最初は `preset_search` に `view: "agent"` と日本語の要望を渡します。今すぐ試聴できる音色に限定するには `has_preview: true`、音源を厳密に指定するには `plugins` を使います。
 
@@ -356,7 +633,7 @@ python3 tools/bitwig-mcp.py call preset_search '{"preset_id":"候補のid"}'
 - `preset_id` だけを渡すと選択した1件を詳細取得できます。従来のキーワード検索と ID 指定の既定は `view: "full"`。自然言語でも `full` を指定すればパスや説明をまとめて取得できます。読み込み操作は発生しません。
 - HTML 生成時には `preset-language.json` を埋め込みます。画面の「自動判定」「自然言語」「キーワード」で切り替えられます。外部サービスや WAV の再生成は不要です。
 
-#### ジャンルと役割によるプリセット推薦
+### ジャンルと役割によるプリセット推薦
 
 `preset_recommend` は索引のうち、現在も有効な感覚指標付きの Bitwig 保存版を推薦します。検索だけでプロジェクト、プリセット、お気に入りは変更しません。ジャンルと役割の組み合わせが決まっているときに使います。
 
@@ -374,7 +651,7 @@ python3 tools/bitwig-mcp.py call preset_recommend '{"genre":"Uplifting Trance","
 - 役割・ジャンル別の各目標からの平均絶対差を100から引き、役割65%、ジャンル35%で合成します。質感指定があるときはその一致度を35%反映します。`attack` は遅いほど大きく、`width` は広いほど大きく、`low` は低域比率を表します。`bpm` を指定すると、余韻の目安を持つ役割では余韻の拍数が目安を超えるほど役割評価を下げます。`release_min_beats` は測定下限です。
 - 目標は制作上の仮説です。実際の楽曲や選択トラックを解析せず、保存済みの試聴音から評価します。BPM はプロジェクト設定を変更しません。
 
-#### 検索してそのまま Companion で試聴する
+### 検索してそのまま Companion で試聴する
 
 macOS で試聴まで行う場合は、検索条件を直接バッチに渡して `--open-companion` を付けます。リポジトリ内のビルド済み `X-TOUCH MINI Companion/dist/X-TOUCH MINI Companion.app` に生成した一覧を渡します。開くと現在の試聴は停止し、新しい一覧に切り替わります。
 
@@ -385,7 +662,7 @@ python3 tools/bitwig-mcp.py call sample_audition_batch '{"search":{"library":"so
 
 候補を選んだ後は同じオプションで `preset_ids` または `sample_paths` を渡せます。起動に失敗した場合も、生成済みの `manifest_path` は標準出力に残ります。
 
-#### 推薦候補の連続試聴
+### 推薦候補の連続試聴
 
 `preset_audition_batch` に `recommend` または `preset_ids` のどちらか一方を渡します。推薦から続けて生成するときは `preset_recommend` と同じ条件を使えます（`action` を除く）。すでに候補があるときは検索・推薦結果の `presets[].id` を希望順に1〜20件指定します。A→B→A のように同じ ID を繰り返せます。
 
@@ -398,7 +675,7 @@ python3 tools/bitwig-mcp.py call preset_audition_batch '{"preset_ids":["<AのID>
 - `target_lufs` は −36〜−14 LUFS、既定は −20。各区間のラウドネスを測定し、左右共通の一定ゲインを適用します。サンプルピークが −1 dBFS を超える場合は全候補の目標を下げます。戻り値の `requested_lufs` は指定値、`target_lufs` は採用値、区間内の `source_lufs`、`gain_db`、`peak_dbfs` は補正前の測定値、補正量、補正後のピークです。
 - 同一サンプルレートの有効なステレオ PCM 試聴 WAV が必要です。欠損、変更、測定不能、出力が 512 MiB 超の場合は一括生成を中止します。生成物は `~/.bitwig-mcp/preset-audition-batches/<UUID>/` に 24 bit ステレオの `audition.wav` と応答と同内容の `manifest.json` として残ります。自動再生や自動削除は行いません。元の WAV、Bitwig プロジェクト、プリセットは変更せず、HTML とブラウザも使用しません。
 
-#### 試聴後の評価と採否
+### 試聴後の評価と採否
 
 `preset_rate` は試聴した候補への明示的な評価を記録します。エージェントは試聴順の番号を直前の `preset_audition_batch.segments[].id` に対応させてください。推薦結果なら `presets[].id` を使います。試聴しただけで評価を推測したり、未選択の全候補を不採用にしたりしないでください。
 
@@ -417,7 +694,7 @@ python3 tools/bitwig-mcp.py call preset_rate '{"genre":"Kawaii Future Bass","rol
 - `preset_recommend` と `preset_audition_batch.recommend` は既定で、現バージョンの同じ ID に対する用途別の最新評価を優先し、なければ共通評価を使います。`decision=clear` でその範囲の点数と採否を解除し、履歴は残せます。プリセットの移動や更新で ID またはバージョンが変わると古い評価は順位に使われません。
 - `fit` は従来の音響適合度です。`rank_score` は順位計算用に評価・Favorites・音源分散を反映した値で、0〜100の範囲を超えることがあります。`feedback.points` は点数の補正（1〜5で −4、−2、0、+2、+4）と採否の補正（採用 +6、不採用 −6、保留 0）の合計です。評価回数による累積はありません。未評価は補正なしで、不採用も候補に残ります。`use_ratings=false` なら評価を無視して比較できます。
 
-#### 未評価の類似音色へのパーソナライズ推薦
+### 未評価の類似音色へのパーソナライズ推薦
 
 `preset_recommend` と `preset_audition_batch` の `recommend` では、評価が記録されると次の推薦から未評価の類似音色にも好みが反映されます。以下は未評価の候補に限定して探す例です。
 
@@ -433,7 +710,7 @@ python3 tools/bitwig-mcp.py call preset_audition_batch '{"recommend":{"genre":"K
 - 同じ試聴条件（MIDI を識別するレシピとノートオフ時刻）で余韻まで測れた候補を音源横断で比較します。出力の音源指定は参照元を制限しません。既存の帯域・アタック・余韻・ステレオ幅による類似度75%と、明るさ・動き・ノイズ感・音程感・パンチ・明瞭さの一致度25%で計算します。
 - 類似度が0.8を超える上位3件を使い、重みを `(類似度 − 0.8) / 0.2` とします。補正は `0.5 × 強度 × Σ(重み × 評価点) / max(2, Σ重み)`。最大±5点、1件だけなら最大±2.5点です。相反する評価は相殺します。類似度は好みの確率を表しません。
 
-#### 評価履歴から好みを分析する
+### 評価履歴から好みを分析する
 
 `preset_preference_profile` は、採用・不採用を含む直接評価から、高評価・低評価の音色の違いを集計します。推薦順位や評価履歴は変わりません。
 
@@ -453,7 +730,7 @@ python3 tools/bitwig-mcp.py call preset_preference_profile '{"genre":"Kawaii Fut
 - `feature_means` は音響特徴量の平均、`tone_means` は感覚指標の平均（0〜100）。測定できない値と途中で切れた余韻はその項目だけ除外し、部分集計では `partial_counts` に母数を返します。値が全て欠ける項目は省略します。`examples` は根拠となるプリセット ID と評価イベント ID、補正点を各側最大2件返します。
 - `tone_deltas[].delta` は高評価側の平均から低評価側の平均を引いた値、`tags[].delta_pp` は同じ向きのタグ出現率の差（パーセントポイント）です。両側のデータがあれば差の絶対値順、片側だけならタグ件数順で差は省略します。タグ名は検索時の `audio_tags` に利用できます。
 
-#### 用途別の好みを推薦に自動反映する
+### 用途別の好みを推薦に自動反映する
 
 `preset_recommend` と `preset_audition_batch` の `recommend` は、指定した用途での評価が少ない場合に参照範囲を広げます。高評価と低評価がそれぞれ異なる3音色以上ある最初の範囲だけで、未評価候補の順位を補正します。`preset_preference_profile` の事前実行は不要です。分析と同じ集計処理を使い、評価の更新や解除は次回の推薦に反映されます。
 
@@ -480,7 +757,7 @@ python3 tools/bitwig-mcp.py call preset_audition_batch '{"recommend":{"genre":"T
 - 音響特徴量40%、感覚指標30%、タグ30%で計算します。数値は高評価・低評価の平均との差を各指標の尺度で正規化し、両群の差が大きい項目に重みを置きます。各側で3件未満の指標と候補の欠測値は除外します。タグは候補が持つタグの出現率差を使います。強度1で少ない側が3件なら表の上限の半分、6件以上なら表の上限まで補正します。
 - 直接評価のある候補には適用しません。未評価では類似音色の `inferred_preference` と併用します。`fit`、必須・除外条件、明示した ID の試聴順、保存済み評価は変更しません。推定結果を評価履歴に書き戻さないでください。
 
-#### 音響特徴量と感覚タグ
+### 音響特徴量と感覚タグ
 
 `preset_search` の `query` は質感に近い順に並べ、`audio_tags` は指定した全条件で絞ります。検索結果の `tone_tags` は各音色の感覚タグです。`view: "agent"` では条件に関係する指標を `evidence` に含めます。選んだ1件を `preset_id` で詳細取得すると、0〜100の推定値 `tone` と実測値 `acoustics` が返ります。`preset_preview` の get でも `tone` と `measurements.acoustics` を確認できます。
 
@@ -517,7 +794,7 @@ python3 tools/audition/publish_analysis.py "$work/analysis.jsonl" --apply
 
 WAV の SHA-256、ID、既存の測定値と索引を照合し、反映前に `~/.bitwig-mcp/before-acoustics-*` へ退避します。エージェント用の `~/.bitwig-mcp/category-auditions/preset-agent.jsonl` は1行1音色で、ID・音源・名前・分類・タグ・9指標を収録した反映時点のスナップショットです。以降の個別の変更は MCP で照会します。
 
-#### 検索結果の試聴と日本語説明
+### 検索結果の試聴と日本語説明
 
 `preset_search` の `id` を `preset_preview` に渡します。試聴可能な音色には `has_preview`、`preview_wav`、`description_ja`、`audio_tags`、`render_revision` が付きます。元の説明 `description` とプリセットファイルは変更しません。登録数は `preset_index` の `preview_count` で確認できます。
 
@@ -554,7 +831,7 @@ python3 tools/bitwig-mcp.py call preset_preview '{"action":"import_cache","cache
 | 左右差と和の比 | −18 dB 未満は `narrow`、−6 dB 未満まで `moderate_width`、0 dB まで `wide`、0 dB 超は `side_dominant` |
 | ノートオフ後の余韻 | 0.25秒以下は `short_release`、1秒以上は `long_release`、間は `medium_release`。測定末尾まで続く場合は `release_truncated` と下限値を返す |
 
-#### 音響特徴量で類似プリセットを探す
+### 音響特徴量で類似プリセットを探す
 
 基準音を検索し、結果の `id` を `similar_to` に渡します。既定では同じ試聴条件で測定した別プラグインの候補を類似度順に返します。再レンダリングや索引更新は不要です。
 
@@ -570,11 +847,13 @@ python3 tools/bitwig-mcp.py call preset_search '{"similar_to":"基準音のID","
 - 基準音と候補には有効な試聴、4帯域の比率、末尾で途切れていない余韻が必要です。基準音が無効ならエラーを返し、無効な候補は除外します。
 - `similarity` は 0〜1 で、大きいほど測定値が近いことを示します。`feature_distances` は各項目の差で、0 が一致です。`reference.preview_wav` と各候補の `preview_wav` で聴き比べられます。録音レベルはそろえていないため音量に注意してください。
 
-#### 試聴一覧の検索欄が反応しないとき
+## 試聴一覧とコレクション
+
+### 試聴一覧の検索欄が反応しないとき
 
 保存した `auditions.html` を Safari の「ファイル」→「ファイルを開く」から直接開いてください。読み込みが完了すると見出しの横に全件数が表示されます。件数も音源の選択肢も表示されない場合は、JavaScript を実行できないプレビューで開いていないか、画面に初期化エラーの表示がないか確認してください。更新前から開いていた画面は再読み込みしてください。
 
-#### 試聴一覧で類似音を聴き比べる
+### 試聴一覧で類似音を聴き比べる
 
 カテゴリ別試聴の測定済み `auditions.json` と WAV からローカルの HTML を生成します。Bitwig の起動やウェブサーバーは不要です。
 
@@ -589,7 +868,7 @@ open ~/.bitwig-mcp/category-auditions/auditions.html
 
 一覧は生成時点の記録です。測定や WAV が変わったら JSON も更新してから再生成します。別の JSON を使う場合は `python3 tools/audition/build.py /path/to/auditions.json` で同じ場所に HTML を出力します。WAV はローカル絶対パスを JSON に記録し、生成後は HTML と WAV の相対位置を保ちます。類似度の合成テストは `node tools/audition/test.js` で実行できます。
 
-#### 試聴一覧のコレクションと双方向同期
+### 試聴一覧のコレクションと双方向同期
 
 1. 音色の「＋ 分類」でコレクション名を入力して作成します。その音色が最初の1件になります。チェックボックスで複数のコレクションに登録・解除できます。上部の「＋ 新規」は空のコレクションを作ります。
 2. 上部のコレクションを選ぶと所属する音色だけが表示されます。お気に入りや音源などと併用でき、「比較する」で同じコレクション内の A/B 比較ができます。ブラウザに自動保存され、Bitwig が停止中でも分類できます。
@@ -598,27 +877,27 @@ open ~/.bitwig-mcp/category-auditions/auditions.html
 
 同期は手動です。絞り込みに関係なく、選んだコレクションについて一覧と照合できる保存版全体を対象にします。同名の通常コレクションは初回に両側の登録を合わせます。次回からはそのコレクションの前回の状態を基準に双方の追加と解除を反映します。確認中に登録が変わった場合は、再度プレビューしてください。
 
-#### お気に入りと全コレクションを自動同期する
+### お気に入りと全コレクションを自動同期する
 
 1. Bitwig MCP を起動し、試聴一覧の「自動同期を設定 ↗」を押します。信頼する一覧から開いた確認画面で「自動同期を開始」を押してください。初回の内容を先に確認したい場合は手動の一括同期を使えます。
 2. 両画面を開いたままにすると、開始時と各照合の終了から約30秒後に、お気に入りと通常コレクションを双方向に同期します。ブラウザのバックグラウンド制限で遅れる場合があります。手動同期と同じ履歴を使い、初回の登録を統合し、以降は追加・解除を反映します。通常コレクションの新規作成と対応先が確かな改名も反映します。改名したコレクションの所属は次の照合で更新します。
 3. コレクション自体の削除、対応先の不明な変更や競合は保留します。保留の理由は自動同期画面で確認できます。「自動同期を停止」を押してから手動同期で確認してください。スマートコレクションや各プラグイン内のお気に入りは対象外です。
 4. 一時的な切断は再試行します。停止するときはどちらかの画面で「自動同期を停止」を押し、処理中の保存が終わるまで待ちます。両画面のいずれかを閉じると自動同期は終了します。次に一覧を開いたときは再度開始してください。
 
-#### お気に入りと全コレクションをまとめて同期する
+### お気に入りと全コレクションをまとめて同期する
 
 1. 「★ お気に入りと全コレクションを一括同期 ↗」を押します。絞り込みに関係なく、試聴一覧と Bitwig の Favorites とすべての通常コレクションを照合します。スマートコレクションとプラグイン内のお気に入りは対象外です。
 2. 先頭の「★ お気に入り」を1件として数えます。「★ の変更」を開くと、どちら側でどの音色を追加・解除するか確認できます。下の各コレクションも確認し、不要な行はチェックを外します。削除や改名先が曖昧な行の扱いは下記のコレクション一括同期と同じです。
 3. 「選択した … 件を一括同期」を押します。選択したお気に入り、通常コレクションの順に再照合して保存します。同期履歴は個別同期と共通です。中断時も完了済みの変更は残ります。両画面を完了まで開いておき、停止した場合は再度開いて残りを確認してください。
 
-#### すべてのコレクションを一括同期する
+### すべてのコレクションを一括同期する
 
 1. 試聴一覧で「すべてのコレクションを同期 ↗」を押します。絞り込みに関係なく、HTML と Bitwig の両側の通常コレクションを照合します。Favorites とスマートコレクションは対象外です。
 2. 確認画面で作成先・改名の向きと各コレクションの「所属変更」を確認します。片側だけの新規分類はもう一方に作成します。改名と所属の変更は同じ一括操作で反映できます。
 3. 不要な行はチェックを外します。削除と改名の可能性がある未連携の行は初期状態でオフです。別々の削除・作成と確認できた場合だけ選択します。Bitwig から削除する場合は対象名も入力します。名前の衝突や識別情報の不一致などで保留された行は、個別の「コレクションを同期 ↗」で確認してください。
 4. 「選択した … 件を一括同期」を押し、完了まで両画面を開いておきます。確定前に状態を再検査して順番に保存します。中断時は完了済みの変更や途中の改名が残る場合があります。再度一括同期を開いて残りの変更を確認してください。
 
-#### コレクションの名前変更と削除
+### コレクションの名前変更と削除
 
 - 上部でコレクションを選び「名前変更」または「削除」を押します。操作はまず HTML に保存されます。同期済みのものは削除後も同期確定前なら「復元」で戻せます。未同期のものを削除しても Bitwig には影響しません。
 - 「コレクションを同期 ↗」で操作の向きと対象名を選び、「変更を確認」で内容を確認して確定します。Bitwig で改名・削除した場合も同じ画面から HTML に反映します。改名で所属と前回の同期状態は保持されます。所属も変更したときは改名確定後にもう一度同期してください。
@@ -627,7 +906,7 @@ open ~/.bitwig-mcp/category-auditions/auditions.html
 
 「バックアップ」の「分類を書き出す」は名前と所属 ID を JSON に保存します。「分類を取り込む」は現在の一覧にある ID を同名のコレクションに追加します。同期の基準は移行されません。
 
-#### 試聴一覧のお気に入り
+### 試聴一覧のお気に入り
 
 - 一覧の再生ボタン下や比較プレーヤーの「☆」を押して登録します。「★」を押すと解除できます。
 - 「★ お気に入りのみ」で登録した音色に絞れます。音源・カテゴリ・測定タグ・キーワードも併用できます。「絞り込み解除」は登録内容を保持します。
@@ -635,7 +914,7 @@ open ~/.bitwig-mcp/category-auditions/auditions.html
 - 登録先はブラウザのローカルストレージです。Bitwig 本体へは次の手順で手動同期できます。各プラグイン内のお気に入りには影響しません。同じブラウザ・プロファイルで同じ場所の HTML を開いてください。ブラウザや設定によってはローカルファイルの保存が制限されます。保存できない場合は画面に警告を表示します。
 - 移行やブラウザデータ消去の前に「バックアップ」から JSON を書き出してください。取り込みでは現在の一覧にあるプリセット ID だけを追加し、既存の登録は保持します。
 
-#### Bitwig Favorites と双方向に同期する
+### Bitwig Favorites と双方向に同期する
 
 1. 更新した Bitwig MCP を有効にし、普段のお気に入りがあるブラウザでローカルの `auditions.html` を開きます。必要に応じて「バックアップ」から JSON を書き出します。
 2. 「お気に入りを同期 ↗」を押します。別画面で Bitwig 側、HTML 側それぞれの追加・解除対象をフォルダー名とともに確認できます。絞り込みに関係なく、一覧全体のうち索引の ID と試聴 WAV のハッシュが一致する有効な保存版が対象です。対象外の登録は保持します。
@@ -645,7 +924,7 @@ open ~/.bitwig-mcp/category-auditions/auditions.html
 
 確認中に登録が変わると同期を中止します。通信や保存が途中で失敗した場合は片側に反映済みの可能性があるので、再度プレビューしてください。確認画面が開かない場合はポップアップの許可、拡張の起動とポート設定を確認してください。同期画面は同じ Mac の `127.0.0.1` で動作します。
 
-#### 試聴一覧から選択トラックに読み込む
+### 試聴一覧から選択トラックに読み込む
 
 1. Bitwig MCP を有効にして、オーディオエンジンが稼働中のプロジェクトでインストゥルメントまたはハイブリッドトラックを選択します。
 2. 試聴一覧の「Bitwig へ ↗」を押します。比較中は画面上部の「A を Bitwig へ」「B を Bitwig へ」からも選べます。
@@ -656,7 +935,9 @@ open ~/.bitwig-mcp/category-auditions/auditions.html
 
 読み込みには更新版の拡張と HTML の両方が必要です。確認画面は同じ Mac の `http://127.0.0.1:61169/audition` で動作します。別ポートを使う場合は `python3 tools/audition/build.py --port 61169` の番号を変更してください。画面が開かない場合はポップアップ設定と接続先を確認します。HTML からはプリセット ID と試聴 WAV のハッシュを渡し、索引で有効な保存版、または対応を確認した M1 の保存版を読み込みます。試聴・比較だけならオフラインでも利用できます。
 
-#### Spire のプリセット検索
+## プリセットの保存と更新
+
+### Spire のプリセット検索
 
 `spire_preset_list` は macOS の Spire の `workspace_dir` 設定を読み、そのフォルダの `workspace.db` を読み取り専用で参照します。名前の部分一致は `name`、階層を含むフォルダ名の部分一致は `folder` に指定します。大文字と小文字は区別せず、条件は併用できます。`library` は `all`（既定）、`factory`、`user` から選びます。
 
@@ -668,7 +949,7 @@ open ~/.bitwig-mcp/category-auditions/auditions.html
 
 `total` は絞り込み後の全件数です。`limit` は1〜100（既定50）、`offset` は0起点で、続きは応答の `next_offset` を指定します。User Library の行には Spire ワークスペース基準の `relative_path` が入ります。
 
-#### 外部プラグインのプリセット一括保存
+### 外部プラグインのプリセット一括保存
 
 `device_preset_save` はエンジン稼働中のプロジェクトで、`project_name`、アレンジャーの `track_index`、メインチェーンの `device_index`、`output_path` を指定します。出力先は既存ディレクトリの新規絶対 `.bwpreset` パスです。Bitwig のネイティブ保存処理で素材を埋め込みます。保存したファイルは `device_manage/replace_preset` で指定位置に読み込めます。
 
@@ -689,340 +970,6 @@ open ~/.bitwig-mcp/category-auditions/auditions.html
 返された `job_id` を `{"action":"status","job_id":"…","offset":0}` に渡すと、進行状況と各ファイルの保存・スキップ・失敗を確認できます。結果は最大50件ずつ返り、続きは `next_offset` を指定します。`cancel` を指定すると処理中のファイルの後で停止します。
 
 出力は元のフォルダ階層を保ち、`Bass.fxp` は `Bass.fxp.bwpreset` になります。再実行時は既存の出力をスキップし、未保存分を再試行します。変換中は指定トラックにデバイスを1つずつ挿して取り除くため、そのトラックを他の操作に使わないでください。この挿入と削除はプロジェクトの編集履歴に入ります。ライブラリから使う場合は、Bitwig が索引化するフォルダを出力先に指定します。
-
-`track_control` の `move` では `anchor_track_index` に基準トラックを指定します。`before`／`after` は基準トラックと同じ親の直前／直後、`inside` は基準グループ内の末尾へ移動します。移動後はアレンジャーのトラック番号を取得し直してください。
-
-アレンジャーオートメーションの `list_parameters` は `track_index` と `device_index` から利用できるパラメーターのパスを取得します。`list` は全点または `beat` に一致する点を返します。`update` には対象の `beat` と、変更する `new_beat`、`value`、`shape`（`linear`／`hold`）、`curvature` を渡します。内蔵デバイスの真偽値・選択式パラメーターは `hold` で編集します。ミュートは0が解除、1が有効です。最初のポイントを追加したとき、Bitwig が0拍に初期値を補う場合があります。
-
-`device_preset_page_create` はメインチェーンのネイティブデバイスを `track_index` と `device_index` で指定し、`project_name`、`page_name`、`mappings` を受け取ります。各マッピングには0〜7の `slot`、表示用の `label`、ネイティブの `parameter` パスを指定します。子デバイスを指す場合は `target_device_uuid` を渡し、同じ UUID が子チェーンに1台だけある必要があります。同名のページが既にある場合はエラーになります。`device_manage/select_page` と `get_device_details` で確認でき、`device_preset_save` に含まれます。
-
-`device_preset_page_list` はファクトリーページとプリセットページを列挙し、`editable` で編集対象を区別します。空スロットにも番号があります。ネイティブの割り当て先を解決できるときは、パラメーターパスと、子デバイスなら UUID と名前を返します。`device_preset_page_edit` は既存の編集可能なページ名と、変更するスロットだけを `mappings` に渡します。同じパラメーターの再指定でラベルだけを変更することもできます。変更をプリセットに含めるには、編集後に `device_preset_save` を使います。
-
-`device_nested_insert` と `device_nested_parameters` は `device_chain_list` の `track_index`、親の `parent_device_index` と `component` で単一チェーンを指定します。FM-4 の出力スロットは `FX` です。挿入では `device_uuid` と `position` を指定し、同一 UUID がそのチェーンにある場合は重複を拒否します。パラメーター操作ではチェーン内の `device_index` を指定します。`list` が返す `value` と同じ内部単位を `set` に渡してください。Reverb の `CONTENTS/MIX` は 0〜1 で、0.14 が14%です。変更は Bitwig の Undo／Redo とプリセット保存に対応します。
-
-`device_insert` は、選択中のトラックにデバイスを直接追加します。`track_index` はアレンジャー番号で、`position` は `start` または `end` です。`format` と `id` には、`bitwig` の UUID、`vst3` の32桁16進 ID、`clap` の文字列 ID、または `vst2` の32ビット整数 ID を指定します。チェーン内のデバイス数が1つ増え、指定位置の表示名が `expected_name` と一致した場合に `verified: true` を返します。タイムアウト時は、再試行前に `device_chain_list` で挿入結果を確認してください。
-
-```json
-{"project_name":"My Project","track_index":0,"format":"bitwig","id":"0815cd9e-3a31-4429-a268-dabd952a3b68","expected_name":"Note Transpose","position":"start"}
-```
-
-`fm4_insert` は、選択中の空インストゥルメントトラックのアレンジャー番号 `track_index` と `project_name` を受け取ります。X-Touch Mini と同じ、選択追従カーソルのデバイスチェーン先頭への UUID 挿入を使います。`device_chain_list` と同じ読み取り処理で先頭に FM-4 が1台だけあることを確認すると、`verified: true` とチェーンを返します。確認がタイムアウトした場合は `device_chain_list` で状態を確認してから再試行してください。
-
-`fm4_velocity` はアレンジャーのメインチェーンにある FM-4 を対象にします。Expressions がなければ、`device_modulators` の `insert` で `modulator: "expressions"` を指定します。`fm4_velocity` の `list` は Expressions の番号と、Velocity から OP Mod への割り当てを返します。複数の Expressions がある場合は、設定時に `modulator_index` を指定します。
-
-```json
-{"action":"set","project_name":"My Project","track_index":0,"device_index":0,"operator":2,"amount":0.65}
-```
-
-`amount` は −1〜1 の変調深さです。0 は対象の割り当てを削除します。正の深さで強い打鍵ほど FM を強めるには、その OP から発音側への交点を `fm4_matrix` で設定し、OP Mod の基準値に上方向の余裕を持たせます。割り当ては Undo／Redo とプリセット保存に対応します。
-
-`fm4_parameters` は、アレンジャーの `track_index` とメインチェーンの `device_index` で FM-4 を指定します。`list` は現在の基準値、設定範囲、Bitwig の表示値を返します。`set` には `project_name` と `values`（パスから値へのオブジェクト）を渡します。全値を事前検証し、一括変更をひとつの Undo にまとめます。
-
-```json
-{"action":"set","project_name":"My Project","track_index":0,"device_index":0,"values":{"CONTENTS/OP2_RATIO":2,"CONTENTS/OP2_MOD":0.35,"CONTENTS/AEG_DECAY":0.6}}
-```
-
-設定には `list` の `value` と同じ内部単位を使います。周波数比は倍率、Hz オフセットは Hz、ADSR は 0〜1、オン／オフは 1／0 です。出力レベルなど、一部の項目は表示と単位が異なるので `display_value` も確認してください。エレピの音色設計では、`fm4_matrix` で変調元と変調先を設定し、`fm4_parameters` で周波数比・出力・音量エンベロープを調整してから、`device_preset_save` で保存できます。
-
-`fm4_matrix` はアレンジャーの `track_index` とメインチェーンの `device_index` で FM-4 を指定します。`list` は全20セル、`get` は指定した1セルを返します。`set` は指定したセルを変更し、結果を返します。`source` は `OP1`〜`OP4` または `noise`、`destination` は変調先のオペレーター番号1〜4です。`amount` は0〜1で、Bitwig のマトリクス表示の0〜100に対応します。
-
-```json
-{"action":"set","project_name":"My Project","track_index":0,"device_index":0,"source":"OP2","destination":1,"amount":0.625}
-```
-
-Bitwig 6.2 Beta 3 の内部モデルを使用します。変更は Bitwig の Undo／Redo に入ります。20セルの個別変更、他セルの保持、画面と保存プリセットへの反映を確認済みです。
-
-`plugin_parameters` はアレンジャー上の `track_index` とメインチェーンの `device_index` を指定します。一覧の `parameter` を追加すると個別に読み取り、さらに `value`（0〜1）を渡すと設定後の値を返します。プラグインがロード済みである必要があり、公開パラメーターがなければ空の一覧を返します。同じパスが `arrangement_track_automation` の `list_parameters` に現れる場合は、アレンジャーオートメーションの編集にも使えます。直接設定は、検証したプラグインで Bitwig の Undo 履歴に入りませんでした。
-
-個別指定ではホストが返す `display_value`、表示文字列に付く単位の `unit`、離散値として公開される `choice_count` と `choices` を取得できます。取得できる項目だけを返します。`display_values` に0〜1の値を最大16個指定すると、設定を書き換えずに各値を表示文字列へ変換できます。
-
-`drum_pad_sample` はアレンジャーの `track_index`、メインチェーンの `device_index`、パッドの MIDI `note` を指定します。`sampler_index` はパッド内のデバイス位置で、既定は0です。読み取りは `sample_path` と `sampler_settings` を返します。差し替えは `project_name` とローカル素材の絶対パスを `sample_path` に指定します。戻り値は Bitwig が実際に参照するパスです。素材がプロジェクト内にコピーされる場合があります。ファイル終端に合っていた再生・ループ範囲は新しい素材の終端に合わせます。既存の明示範囲が新しい素材に収まらない場合は拒否します。
-
-`track_send_midi` は `project_name` と `list_tracks` の `track_index` を指定し、`status` にチャンネル込みのステータスバイト（128〜239）、`data1` と `data2` に0〜127を渡します。プログラムチェンジとチャンネルプレッシャーでは `data2` を省略します。外部機器へ送る場合は、あらかじめ Bitwig 側で HW Instrument などの経路を設定します。応答の `requested` は Bitwig への送信要求を示します。
-
-`utility_device` の `insert` には `project_name`、`track_index`、`utility`（`tool`／`tuner`／`sampler`）を渡します。Tool の Gain、Pan、Width などは既存の `get_device_details` と `device_set_remote_controls` で扱えます。`read_tuner` には `track_index` と Tuner の `device_index` を渡します。検出時は `pitch_hz`、`pitch_semitones`、`note`、`error_cents`、`confidence` を返します。無信号時は `detected: false` です。
-
-Sampler 素材の平均ピッチは `sampler_get_average_pitch` にアレンジャーの `track_index` とメインチェーンの `device_index` を渡して取得します（例 `{"track_index":0,"device_index":0}`）。ネストしたデバイスには `device_chain_list` で確認した `nested_path` も指定します。ファイル全体が対象で、再生やルートキーの変更は不要です。ローカル素材の参照パスが取得できれば `source_path` も返します。検出時は `pitch_hz`、MIDI 音高を小数で表す `pitch_semitones`、最寄りの `midi_note`、そのノートとの `error_cents` を返します。十分な信頼度の解析フレームがない場合は `detected: false` です。長い素材の解析でタイムアウトした場合は少し待って再試行してください。Bitwig 6.2 Beta 3 の内部モデルを使用します。
-
-再生中の音を測る場合は Tuner を対象に `utility_device` の `read_tuner` を実行します（例 `{"action":"read_tuner","track_index":0,"device_index":1}`）。
-
-
-`device_manage` の `resource_status` は素材スロットの有無と、Bitwig が公開する `sample_name` を返します。`load_resource` は `resource_path` に対象デバイスが対応する素材ファイルの絶対パスを渡します。Sampler は `utility_device` で挿入してからファイルを読み込めます。素材の種類と置換動作は対象デバイスに従います。
-
-
-### ローカルのサンプル検索
-
-`sample_index_register` に `{"folder":"/absolute/path/to/Samples"}` を渡すと、配下のサンプルを再帰的に登録します。登録したフォルダはすべて `~/.bitwig-mcp/sample-index.sqlite3` を共有します。同じパスが重複フォルダに登録されても検索結果は1件です。再登録ではファイルサイズと更新時刻を見て新規・変更分だけ解析し、消えた素材の登録を解除します。まず小さいフォルダから登録すると、初回の解析結果を確認しやすくなります。
-
-Bitwig の「設定 → ロケーション → サウンドコンテンツロケーション」を使う場合は、`sample_index_locations` で現在の場所と読み込み可否を確認し、`sample_index_register` に `{}` を渡します。指定フォルダもまとめて処理する場合は `{"folder":"/absolute/path/to/Samples","include_bitwig_locations":true}` を使います。ロケーションの取得は Bitwig 6.2 Beta 3 の設定を読み取ります。設定を変更した後は再登録してください。検索は登録済みインデックスを参照します。
-
-#### Sounds の検索
-
-`~/Documents/Sounds` が登録済みなら、初回の拡張検索で既存の索引に属性が追加されます。再登録は不要です。以下は `sample_index_search` で使える独立した例です。
-
-```json
-{"library":"sounds","instrument":"hihat","kind":"loop","bpm":145,"purpose":"サイケトランス 明るい","limit":5}
-```
-
-```json
-{"library":"sounds","instrument":"kick","exclude_kinds":["loop"],"required_terms":["909"],"max_seconds":0.5}
-```
-
-```json
-{"library":"sounds","bpm":150,"bpm_tolerance":3,"key":"Abm"}
-```
-
-新しい条件を指定すると、`purpose` は好みの順位付けに使い、省略もできます。必須条件は専用の引数と `required_terms` に分けてください。BPM・キーは名前から推定し、指定した値を確認できない素材は除きます。WaveTable は `kind: "wavetable"` で検索します。総数は `total_count`、各属性の判定元は `sources` に返します。[条件と設定の詳細](tools/SAMPLE_SEARCH.md)
-
-#### 音響タグと類似サンプル検索
-
-`sample_index_analyze` に `{"limit":0}` を渡すと Sounds の解析状況が分かります。未処理分がある場合は `{}` で32件ずつ処理します。大量の初回解析は JDK 21 で次のコマンドも使えます。音声の追加・変更後は先に `sample_index_register` で登録を更新してください。
-
-```sh
-java -Xmx512m -cp build/extensions/BitwigMCP.bwextension tools/AnalyzeSamples.java
-```
-
-`sample_index_search` で低音とパンチのあるキックを探し、選んだ候補の `absolute_path` を次の `similar_to` に指定します。
-
-```json
-{"library":"sounds","instrument":"kick","audio_tags":["低音が強い","パンチのある"],"limit":5}
-```
-
-```json
-{"library":"sounds","similar_to":"/absolute/path/to/reference.wav","instrument":"kick","exclude_kinds":["loop"],"limit":5}
-```
-
-類似検索では指定したファイル自身を除き、測定値が近い順に返します。`include_estimates:true` で名前から分からない BPM とキーを波形推定で補えます。倍テンポや調性の取り違えがあるため、既定では無効です。[測定項目、対応タグ、判定の制限](tools/SAMPLE_SEARCH.md#音響解析と類似検索)
-
-#### サンプルの連続試聴
-
-`sample_audition_batch` に検索条件 `search` または試聴順の絶対パス `sample_paths` を渡します。FFmpeg が必要です。検索から直接5件を比較する例と、2件を A→B→A の順で比較する例です。
-
-```sh
-python3 tools/bitwig-mcp.py call sample_audition_batch '{"search":{"library":"sounds","instrument":"kick","exclude_kinds":["loop"],"audio_tags":["低音が強い","パンチのある"],"limit":5}}'
-python3 tools/bitwig-mcp.py call sample_audition_batch '{"sample_paths":["/absolute/path/A.wav","/absolute/path/B.wav","/absolute/path/A.wav"],"gap_ms":250,"target_lufs":-22}'
-```
-
-試聴は返された `wav_path` を開きます。番号と元のファイルの対応は `segments` と `manifest_path` にあります。元の音声やプロジェクトは変更せず、自動再生もしません。[音量と区間の仕様](tools/SAMPLE_SEARCH.md#連続試聴)
-
-#### 選んだサンプルを読み込む
-
-試聴一覧の各区間には原音の長さ `duration_seconds`、種別 `kind`、`bpm`、`key` を含めます。判定できない属性は null または unknown です。
-
-[Companion](../X-TOUCH%20MINI%20Companion/SAMPLE_INSERT.md) は `sample_targets` に空のオブジェクトを渡して選択トラックの候補を取得します。トラック名の重複は解消してください。`sample_load` の確認付き操作には候補の `chain_id`、パッド内の置換では `pad_id`、置換時は `expected_path`、原音の `source_path` と `source_stamp` を渡します。識別子は実行中のプロジェクト専用です。空パッドへの要求後は候補を再取得してください。
-
-`sample_load` に、検索結果の `absolute_path` または連続試聴の `manifest_path` と1始まりの `position` を渡します。比較用 WAV の音量調整や切り出しは適用されません。
-
-下の例では、試聴の3番を Drum Machine の MIDI ノート36の空パッドに読み込めるか確認します。実際のプロジェクト名・トラック名・インデックス・試聴一覧のパスに置き換えて使います。
-
-```json
-{"project_name":"Sample Test","track_name":"Kit","track_index":0,"device_index":0,"target":"drum_pad","note":36,"manifest_path":"/absolute/path/to/manifest.json","position":3,"dry_run":true}
-```
-
-`dry_run` を false にすると読み込みを実行します。メインチェーンの空の Sampler への読み込み例です。
-
-```json
-{"project_name":"Sample Test","track_name":"Bass","track_index":1,"device_index":0,"target":"sampler","absolute_path":"/absolute/path/to/bass.wav","dry_run":false}
-```
-
-既存素材の置換は `replace: true` が必要です。パッド内にある Sampler の場合は `target: "pad_sampler"` を指定します。空パッドと既存 Sampler ではトラック番号の取得元が異なります。[対象の選び方と反映確認](tools/SAMPLE_SEARCH.md#選択した素材を読み込む)
-
-#### 従来のキーワード検索
-
-`sample_index_search` の例
-
-```json
-{"purpose":"短い 909 キック","required_terms":["909"],"folder":"/absolute/path/to/Samples","limit":8}
-```
-
-`folder` を省略すると登録済みの全フォルダを検索します。検索結果には `rank`、`reasons`、`absolute_path` が含まれます。検索はファイル名・フォルダ名・タグのキーワード照合で、`短い`、`キック` など一部の日本語を検索語へ変換します。ファイル名・親フォルダ名から楽器種別のタグを推定し、PCM／float WAV には長さ、チャンネル数、音量、簡易的な明るさのタグを追加します。AIFF、FLAC、OGG、MP3 もファイル名とフォルダ名で検索できます。タグは索引に保存されます。
-
-型番を必須にするには `required_terms` に文字列の配列を渡します。複数指定するとすべての語句が必要です。ファイル名またはフォルダ名の単語・連続する語句に照合するため、`909` は `HW-909` に一致し、`909349` には一致しません。型番が一致した場所は `reasons` の `required_filename` または `required_folder` で確認できます。`purpose` の「短い」などは順位付けに使います。
-
-Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Single／Sliced Sampler を登録時に指定します。
-
-```json
-{"folder":"/absolute/path/to/Samples","bitwig_sampler":{"track_index":0,"device_index":0}}
-```
-
-トップレベルの Sampler と素材を絶対パスで照合します。検出値は `bitwig_pitch_hz`、`bitwig_midi_note`、`bitwig_tags` に保存され、例えば MIDI ノート69は `midi69` で検索できます。Bitwig 由来の平均ピッチ登録は指定した Sampler の素材が対象です。結果の `absolute_path` は既存の `device_manage/load_resource` に渡せます。
-
-### Bitwig の挿入ブラウザー
-
-通常版ではベータ API が必要な右側パネルの `browser_panel_search` は登録しません。サンプルの検索には `sample_index_search`、プリセットの検索には `preset_search` を使えます。
-
-- `browser_search` はカテゴリー・作者・タグの絞り込みをリセットしてから指定の条件を適用します。検索語は空白で区切り、大文字小文字を区別せず、すべての語を含む候補名を MCP 側で探します。Bitwig 側の検索欄やその他のフィルターは変更しません。最大1,024件を調べ、返却上限を超えたページで停止します。`scanned_count` は確認した件数、`result_count` はそのうち一致した件数です。`truncated` が true のときは未返却の一致や未確認のページがあります。
-- `browser_search` は `list_tracks` の `track_index` を使います。`query`、`category`、`creator`、`tag`、`limit`（1〜64、既定20）は任意です。例えば `{"track_index":0,"category":"EQ","creator":"Bitwig","limit":8}` で、フィルターを組み合わせられます。フィルターの値は `filter_options` に出る現在の表示名で指定してください。結果はデバイスチェーン末尾の挿入コンテキストに従います。検索では項目を読み込まず、処理後に検索用ポップアップを閉じます。すでにポップアップを開いている場合は先に閉じてください。
-- `device_manage` のプリセット差し替えは `{"action":"replace_preset","project_name":"My Project","track_index":0,"device_index":0,"preset_path":"/path/to/Preset.bwpreset"}` の形で呼び出します。`preset_path` は読み取り可能な .bwpreset の絶対パスです。指定位置のデバイスを置き換えるため、プリセットによってはデバイスの種類も変わります。応答の `requested` は依頼を示します。反映は `get_device_details` で確認できます。
-- `device_chain_list` は、アレンジャー側の `track_index` を指定します。各デバイスに `chains` があり、レイヤーは `chain_index`、Drum Machine のパッドは `midi_note` で区別できます。ネストしたSamplerの `nested_path` は、トップレベルの `device_index` と組み合わせて `sampler_get_slices`／`sampler_edit_slices` に渡せます。最大512デバイス・深さ16で、制限に達すると `truncated` が true になります。
-
-`drum_machine` は `list_tracks` の `track_index` を使います。`insert` でトラックのチェーン末尾に Bitwig 標準 Drum Machine を追加します。以降は `get_device_details` で取得したメインチェーンの `device_index` を指定します。編集時は `project_name` が必要です。
-
-- `list` は使用中の全パッドを返します。`note` に MIDI ノート番号（0〜127）を指定すると、空き状態を含めてそのパッドだけを返します。使用中のパッドは名称・先頭デバイス・デバイス数・各設定を取得できます。
-- `load_sample` は `note` と絶対パスの `sample_path`、`insert_device` は `note` と内蔵デバイスの `device_uuid` を渡します。いずれも空パッドが対象です。
-- `set_pad` は `note` と `control`、`value` を渡します。`name` は文字列、`mute`／`solo`／`active` は真偽値、`volume`／`pan` は0〜1です。編集応答の `requested` は Bitwig への要求を示します。反映は `list` で確認できます。
-
-`device_modulators` は `list_tracks` の `track_index` と `get_device_details` のデバイス番号を使います。`insert` には追加で `project_name` と `modulator`（`lfo`、`segments`、`expressions`、または内蔵モジュレーターの UUID）を渡し、結果は `list_sources` で確認できます。Tool／Tuner とモジュレーターの挿入時に返る `requested` は Bitwig への要求を示します。モジュレーション出力値はオーディオエンジンの状態に従い、一覧は先頭128出力までです。
-
-`arrangement_device_modulators` の `list` は `mseg_curve` と同じアレンジャーの `track_index` と `device_index` を使用します。グループを含む場合は `list_tracks` と番号が異なることがあります。`delete` には `project_name` と一覧から取得した `modulator_index` を渡します。`source_index` は出力の番号、`modulator_index` はモジュレーター本体の番号です。
-
-`arrangement_automation_clip` は `track_index` と `parameter`（`volume`／`pan`）でレーンを指定します。`list` は名前・開始拍・長さ・パターン内の全ポイントを返します。`create` に `start_beat`、`duration_beats`、`points` と任意の `name` を渡します。`replace_points` と `delete` は `start_beat` で既存クリップを指定し、差し替え時は新しい全 `points` を渡します。開始拍はアレンジャー上の0起点、ポイントの `beat` はクリップパターン内の0起点です。ポイントは昇順で、`value` は0〜1、`shape` は `linear`／`hold`、`curvature` は−1〜1です。作成先にクリップや独立ポイントがある場合はエラーになります。Bitwig がクリップの端に独立ポイントを補う場合があります。共有パターンのポイントを差し替えると、そのパターンを共有するクリップに反映されます。
-
-エイリアス作成は `action: "alias"` に元の `start_beat` と配置先の `target_start_beat` を指定します。`make_unique` は対象クリップを `start_beat` で指定して独立化します。同じ一覧で `content_ref` が一致するクリップは同じパターンを共有します。
-
-### Sliced Sampler
-
-| ツール | できること |
-| --- | --- |
-| `sampler_get_average_pitch` | Single／Sliced Sampler に読み込まれた素材ファイル全体の平均ピッチを Bitwig の解析から取得する。 |
-| `sampler_get_slices` | 分割方式、サンプル長、分割範囲、各スライスの開始／終了位置と手動マーカーの位置を取得する。 |
-| `sampler_edit_slices` | 手動マーカーの追加・移動・削除と、分割方式の切り替えを行う。 |
-
-両ツールに0起点の `track_index` と、メインチェーン内の `device_index` を指定します。ネスト先を指定する場合は `nested_path` を追加し、外側から順に各ステップの `component`（コンテナが持つ内部チェーンの識別子）と、チェーン内の `device_index` を渡します。複数のチェーンを持つコンポーネントでは `chain_index` も指定します。ネスト先のコンポーネント識別子はデバイスごとに異なります。トラック番号はアレンジャー順で、グループ行を含みます。編集の各アクションは Bitwig の Undo 履歴を使います。
-
-| `action` | 追加の引数 |
-| --- | --- |
-| `add` | 素材ファイル先頭からの秒数を `position_seconds` に指定する。 |
-| `move` | 一覧の手動マーカーの `position_seconds` と、移動先の `new_position_seconds` を指定する。 |
-| `delete` | 一覧の手動マーカーの `position_seconds` を指定する。 |
-| `set_mode` | `mode` に `divisions`、`beats`、`onsets`、`pitch`、`manual` のいずれかを指定する。 |
-
-### MSEG
-
-`mseg_curve` はメインチェーン上のデバイスまたはそのモジュレーターにあるネイティブの MSEG カーブを対象とします。0 起点のアレンジャー `track_index` と `device_index` を指定し、モジュレーターが対象の場合はデバイス内の `modulator_index` も渡します。
-
-| `action` | 追加の引数 |
-| --- | --- |
-| `list` | カーブ種別と、ポイント番号・位相・値・曲率を取得する。 |
-| `add` | `phase` と `value`。 |
-| `update` | `point_index` と、変更する `phase`、`value`、`curvature` のいずれか。 |
-| `delete` | `point_index`。先頭の固定ポイントは削除できない。 |
-
-`phase` は Bitwig のカーブ内の位相、`value` は0〜1、`curvature` は −1〜1 です。編集後はポイント番号を取り直してください。内部の `CONTENTS/CURVE` が対象で、ネストされたデバイスと Grid 内部、保持点・ループ範囲、カーブプリセットの入出力は未対応です。実機でのポイント編集と Undo は未検証です。
-
-## 未実装 API
-
-| 工程 | 未対応の操作 |
-| --- | --- |
-| アレンジャー MIDI | クリップ内の生 MIDI CC・ピッチベンドイベントの直接編集。公開 Controller API に該当する操作がなく、同梱の内部 `Clip.setMidiEvents` も 6.2 Beta 3 では処理を行いません。 |
-| トラックとミックス | 物理オーディオ／MIDIポートを指定するルーティング。公開 Controller API の `SourceSelector` は選択状態の読み取りに対応します。物理ポートの列挙・設定と、HW Instrument／HW FX の端子割り当ては未対応です。 |
-| Drum Machine | パッドの削除・移動、チョーク設定、パッド内のチェーン全体の編集。 |
-| Bitwig 6.1／6.2 | Sampler の全再生モード・解析パラメーターの専用編集、トラックプリセット、ブラウザーのソース切り替え、β APIのオートメーションレーン制御は未対応です。 |
-| ステム分離 | Controller API 26 の `StemBank`／`Stem` はステムミキサーを扱います。選択したクリップから音源を分離する公開メソッドは確認できなかったため、分離処理は実装対象外としました。 |
-| ARA編集 | Bitwig 6.2 の ARA 機能はプラグインとアレンジャーの連携です。Controller API 26 に ARA の有効化、解析、編集、確定を操作する公開メソッドは確認できなかったため、実装対象外としました。 |
-| モジュレーション | 任意のパラメーターへのデバイスモジュレーターのマッピング、アレンジャーの Event Modulators、オーディオイベントの Event Modulators、ノートの変調カーブ点・Spread編集は未対応です。公開 `NoteStep` で確認できる変調操作はノートからパラメーターへの量の読み書きです。 |
-| オートメーションクリップ | Launcher 上のクリップ、音量・パン以外のレーン、クリップの移動・トリム・ループ、エイリアスの作成・独立化。公開 Controller API にはクリップ単位のポイント編集用メソッドが見当たらず、対応済み操作は Bitwig 6.2 Beta 3 の内部モデルを使用します。 |
-| オートメーション | `list_parameters` に現れない外部プラグインパラメーターの個別ポイント編集。内部 `getParameterWithID` は複数点の書き込みを提供しますが、単一点の書き込みや既存ポイントの列挙は提供しません。ロード済みプラグインが公開したパスでは個別ポイントを編集できます。 |
-
-## Synthesizer V Studio 2 の歌詞編集（macOS）
-
-[常駐 Lua の導入手順](../midi-copy/README.md) に沿ってBitwig MIDI Receiver v5 を導入し、SV2 のスクリプトパネルを表示したままにします。次回からオーディオエンジンの有効化で自動起動します。パネルが非表示のときは引き続き手動起動できます。
-初回登録時はパネルの ID 先頭12桁を `synthv_list` の完全な ID と照合します。手動で1台ずつ起動する場合は増えた ID からも確認できます。配列順は不定です。
-
-1. 登録する各トラックに一意の名前を付け、通常のデバイス列に SV2 を1台置きます。SV2 の「ファイル」から「ホスト内に保存」を選ぶと、Bitwig が各インスタンスを個別に保存します。外部保存では各台に別の .svp が必要です。Bitwig の保存だけでは外部ファイルは更新されません。
-2. `project_snapshot` のプロジェクト名と照合した接続 ID を使って、各台で次のプレビューを実行します。登録先が正しければ引数に `"dry_run":false` を追加して再実行します。既存の別 UUID を置き換える場合のみ `"replace":true` も必要です。
-
-```sh
-python3 tools/bitwig-mcp.py call synthv_bind '{"project_name":"曲名","track_name":"歌A","session":"A_ID"}'
-```
-
-3. `synthv_list` で `status` が `bound` になったことを確認し、プロジェクトを保存します。再読み込み後は接続 ID が変わっても、SV2 の ScriptData に保存した `channel_id` から現在のトラック名を取得できます。トラックの複製で UUID の登録が重複したときは、複製先の接続 ID を確認して再登録してください。
-
-登録後は SV2 の画面を閉じたまま `track_name` で編集先、`source_track` でコピー元を指定できます。各指定は接続 ID と併用できません。歌詞の読み書きは MCP 拡張から直接行い、Python の常駐は不要です。
-
-`session` は編集先、`source_session` はコピー元です。拍は 0 起点の四分音符単位で、開始拍を含み終了拍を含みません。
-以下は 4/4 の44〜51小節をプレビューする例です。トラック名を実際の値に置き換えてください。
-
-```sh
-python3 tools/bitwig-mcp.py call synthv_list '{}'
-python3 tools/bitwig-mcp.py call synthv_get_notes '{"track_name":"歌B","start_beat":172,"end_beat":204}'
-python3 tools/bitwig-mcp.py call synthv_copy_lyrics '{"source_track":"歌A","track_name":"歌B","start_beat":172,"end_beat":204,"merge_extra":true}'
-```
-
-- 設定・コピーとも `dry_run` は既定で true です。返された `lyrics`、差分数 `changed`、結合数 `merged` を確認し、反映時だけ `"dry_run":false` を追加します。反映時に両端のデータを再取得し、書き込み後に照合します。プロジェクトの保存は別操作です。
-- 直接編集は `synthv_set_lyrics` に `track_name` または `session`、`start_beat`、`end_beat` とノート数に一致する `lyrics` 配列を渡します。例として2音なら `["あ","い"]` です。
-- コピーは開始拍の完全一致が既定です。`merge_extra:true` はコピー元だけにある音の歌詞を直前の対応音へ区切りなしで連結します。空白・特殊記号の発音は自動調整しません。先頭が合わない場合やコピー先だけにある音は拒否します。
-- 同時開始、共有グループへの書き込み、制御文字、範囲内2000音超、128 KiB を超える要求には対応しません。タイムアウト時は再送前に対象を再取得します。
-
-## Synthesizer V の AI リテイク
-
-[Receiver v5](../midi-copy/README.md) と更新版の拡張を導入し、プロジェクトを保存して Bitwig を再起動します。SV2 で旧版の受信処理が動いている場合は再読み込みが必要です。公式 [RetakeList](https://resource.dreamtonics.com/scripting/RetakeList.html) は SV2 2.1.1 以降、パネル版は 2.1.2 以降です。
-
-`track_name` または照合済みの `session` を指定します。対象は開始拍以上、終了拍未満に始まるノートです。拍は0起点の四分音符単位です。次の例は4/4の52〜56小節です。
-
-```bash
-# 区間の全ノート。mode 省略で all
-python3 tools/bitwig-mcp.py call synthv_retake '{"track_name":"歌A","start_beat":204,"end_beat":224,"scope":"range"}'
-# 同じ区間の先頭から10音目だけ、ピッチのみ
-python3 tools/bitwig-mcp.py call synthv_retake '{"track_name":"歌A","start_beat":204,"end_beat":224,"scope":"single","note_index":9,"mode":"pitch"}'
-```
-
-- `single` の `note_index` は区間内の開始順で0起点。1音しかない区間では省略できます。`range` は区間全体を1つの Undo 操作にまとめます。共有グループや同時発音は拒否します。
-- `mode` は `all`（既定）、`pitch`、`timing`、`timbre`。既定のプレビューで対象の歌詞・音程・開始拍を確認します。同じ引数に `"dry_run":false` と返された `"preview_token":"…"` を追加して実行します。ノートや指定条件が変わったときは再プレビューします。
-- 各ノートに1テイクを生成し、開始順の `take_ids` を返します。`generation_verified` は生成数とノート情報の照合、`activation_requested` は選択呼び出しの完了を表します。選択中のIDと音声は読み戻しません。タイムアウト時は再実行前にSV2で確認してください。途中失敗時は今回生成したテイクの削除を試みます。以前の選択状態が必要ならSV2の Undo も確認してください。
-
-## 選択クリップを Synthesizer V にコピーする（macOS）
-
-1. Bitwig のアレンジャーで MIDI クリップを1つ選択します。
-2. MCP の `midi_copy_to_clipboard` を引数 `{}` で呼びます。開始時に「MDIクリップのコピー開始」と表示します。成功するとクリップボードが上書きされ、応答の `note_count` でノート数を確認できます。
-3. Synthesizer V Studio 2 Pro で[既存の貼り付けスクリプト](../midi-copy/README.md)「Bitwig MIDIを貼り付け」を実行します。
-
-[X-TOUCH MINI](../x-touch-mini/README.md) の通常モードでは、下段1（SHIFT）を押しながら上段8を押すと同じコピー処理を実行します。MCP 拡張はこの操作専用に TCP `127.0.0.1:61179` で待ち受け、コピー要求にノート数またはエラーを返します。ほかのツールの呼び出しやノートデータの取得には使えません。ポートが使用中の場合はコントローラー設定で拡張のログを確認してください。
-
-リポジトリ直下から付属の MCP クライアントで呼ぶ場合は次のコマンドを使います。
-
-```sh
-python3 bitwig-mcp/tools/bitwig-mcp.py call midi_copy_to_clipboard '{}'
-```
-
-MCP 拡張が選択クリップを直接読み、`/usr/bin/pbcopy` に `bitwig-synthv-midi` v1 の JSON を渡します。旧 Bitwig MIDI Copy コントローラー、Python ブリッジ、Companion は不要です。従来のコピー手順も引き続き使えます。
-
-再生開始位置を0拍とし、再生範囲内で始まるノートを終了位置までコピーします。ループは展開しません。クリップ内の再生終了位置の上限は 16384/240 拍（約68.27拍）です。1/240拍のグリッド内で同じチャンネル・音程の複数の開始位置が同じセルに収まると区別できません。未選択、ノートなし、範囲外の場合は書き込み前に中止します。
-
-## アレンジャーの MIDI ノート編集
-
-`arrangement_get_note_clips` を `detail: "notes"` で呼び、対象トラック・クリップ・ノートの番号を取得します。`arrangement_edit_midi_notes` には `track_index`、`clip_index`、`action` と次の引数を渡します。
-
-| `action` | 追加の引数 |
-| --- | --- |
-| `add` | `note` に `content_beat`、`duration_beats`、`midi_note`。必要に応じて `channel`、`velocity`、`release_velocity`、`muted` |
-| `update` | `note_index` と、変更するフィールドを指定した `note` |
-| `delete` | `note_index` |
-| `quantize` | `range_start_beat`、`range_end_beat`、`grid_beats` |
-| `transpose` | `range_start_beat`、`range_end_beat`、`semitones` |
-
-拍の基準はクリップ内容の0拍、単位は四分音符です。範囲は終端を含まず、ノートの開始拍で選びます。たとえば `grid_beats: 0.25` はノートの開始を最寄りの16分音符へそろえます。範囲内のノートの長さは維持します。ノート番号は編集後に取り直してください。チャンネルは0〜15、ベロシティは0〜1です。同じ音程・チャンネルのノートと重なる編集や、0〜127を超える移調は拒否します。ループやリンクで同じクリップ内容を参照する箇所にも編集が反映されます。
-
-### 公開 Controller API の範囲
-
-Bitwig Studio 6.2 Beta 3 の同梱インターフェースで確認した範囲です。
-
-- **MIDI CC・ピッチベンド**は、ライブ MIDI の送信機能が公開されています。既存のアレンジャークリップ内の生 MIDI イベントを拍位置で列挙・追加・変更・削除する操作は、公開 Controller API に見当たらないため未実装です。
-- **ノートエクスプレッション**は、公開 API の `NoteStep` でノート単位のパン、ゲイン、ティンバー、プレッシャー、トランスポーズなどを設定できます。カーブのポイントの読み書きには内部プロジェクト API を使い、`arrangement_event_expression` で公開しています。
-
-Bitwig が案内する公開 API のドキュメントは、アプリ内の Dashboard → Help → Documentation から確認できます。[Bitwig ユーザーガイド](https://www.bitwig.com/userguide/latest/midi_controllers/)
-
-## ボーカルを採譜して配置する
-
-1. `project_snapshot` でプロジェクト名、BPM、オーディオエンジンの状態を確認する。`arrangement_get_cue_markers` と `arrangement_get_audio_clips` で対象区間を照合する。
-2. 必要な境界を `arrangement_split_audio_clip` で分割し、`arrangement_bounce_audio_in_place` に `track_index`、`start_beat`、`end_beat` を渡す。エラーやタイムアウトが返ってもバウンスが完了している場合があるため、再試行前に同じ範囲のクリップが参照する WAV を読み戻す。
-3. バウンスした WAV を [NeuralNote CLI](../neuralnote-cli/README.md) の Voice で採譜する。一定テンポの区間ではプロジェクトの BPM を指定する。
-4. `arrangement_import_midi_notes` で MIDI を対象トラックに置き、`arrangement_get_note_clips` で開始拍とノート数を照合する。`project_save` で保存を呼び出す。
-
-## ビルドと導入
-
-JDK 21 を用意し、このディレクトリで実行します。
-
-```sh
-./gradlew --settings-file local.settings.gradle.kts test bwextension
-```
-
-このリポジトリのサブディレクトリでは、独立した Git ルートを要求するリリース用 Nyx を使わず、ローカル設定でビルドします。成果物は `build/extensions/BitwigMCP.bwextension` です。既存の拡張をバックアップしてから、`./gradlew --settings-file local.settings.gradle.kts installDevExtension` でビルドとインストールを行います。Bitwig Studio を再起動し、「設定 → コントローラー」でメーカー **syun77**、製品 **Bitwig MCP Server** を追加して有効にします。MCP クライアントの既定の接続先は `http://localhost:61169/mcp` です。
-
-
-### FM-4 の OP Mod に ADSR を割り当てる
-
-`device_modulators` の `action: "insert"` と `modulator: "adsr"` で FM-4 に ADSR を追加します。`fm4_adsr` の `list` はエンベロープと各 OP Mod への割り当てを返します。`configure` の `values` には、`list` に表示される `ATTACK`、`DECAY`、`SUSTAIN`、`RELEASE`、`DEPTH` を同じ単位で指定します。`set` では `operator` (1–4) と `amount` (−1〜1、0で解除) を指定します。複数の ADSR がある場合は `modulator_index` で対象を選び、変更時は `project_name` を指定します。
 
 ### プリセット試聴の試験出力と差分レンダー
 
@@ -1070,9 +1017,99 @@ Bitwig 6.2 Beta 3 の CLAP プリセットで確認済みです。既にブラ�
 
 プレビューでは `ready` と `already_favorite` を返します。欠落、曖昧な名前、Spire CLAP 以外のファイルが含まれると `blocked: true` になります。照合後に `action: "apply"` を実行すると、まだ Favorites にない音色だけを追加します。Spire とプリセット本体は読み取り専用です。
 
-### Avenger の ARP をノートクリップにする
+## ローカルのサンプル検索
 
-Avenger 2.5.3 の ARP 画面右上にあるプリセットメニュー（三本線）から **Export MIDI…** を選ぶ。
-`arrangement_import_midi_notes` に `midi_path`、`track_index`、`start_beat` と、
-末尾休符を含む1周の長さ `clip_length_beats` を四分音符単位で渡す。
-16ステップなら 1/16 は 4 拍、1/16T は 8/3 拍。指定を省略すると最後のノート終端が使われる。
+`sample_index_register` に `{"folder":"/absolute/path/to/Samples"}` を渡すと、配下のサンプルを再帰的に登録します。登録したフォルダはすべて `~/.bitwig-mcp/sample-index.sqlite3` を共有します。同じパスが重複フォルダに登録されても検索結果は1件です。再登録ではファイルサイズと更新時刻を見て新規・変更分だけ解析し、消えた素材の登録を解除します。まず小さいフォルダから登録すると、初回の解析結果を確認しやすくなります。
+
+Bitwig の「設定 → ロケーション → サウンドコンテンツロケーション」を使う場合は、`sample_index_locations` で現在の場所と読み込み可否を確認し、`sample_index_register` に `{}` を渡します。指定フォルダもまとめて処理する場合は `{"folder":"/absolute/path/to/Samples","include_bitwig_locations":true}` を使います。ロケーションの取得は Bitwig 6.2 Beta 3 の設定を読み取ります。設定を変更した後は再登録してください。検索は登録済みインデックスを参照します。
+
+### Sounds の検索
+
+`~/Documents/Sounds` が登録済みなら、初回の拡張検索で既存の索引に属性が追加されます。再登録は不要です。以下は `sample_index_search` で使える独立した例です。
+
+```json
+{"library":"sounds","instrument":"hihat","kind":"loop","bpm":145,"purpose":"サイケトランス 明るい","limit":5}
+```
+
+```json
+{"library":"sounds","instrument":"kick","exclude_kinds":["loop"],"required_terms":["909"],"max_seconds":0.5}
+```
+
+```json
+{"library":"sounds","bpm":150,"bpm_tolerance":3,"key":"Abm"}
+```
+
+新しい条件を指定すると、`purpose` は好みの順位付けに使い、省略もできます。必須条件は専用の引数と `required_terms` に分けてください。BPM・キーは名前から推定し、指定した値を確認できない素材は除きます。WaveTable は `kind: "wavetable"` で検索します。総数は `total_count`、各属性の判定元は `sources` に返します。[条件と設定の詳細](tools/SAMPLE_SEARCH.md)
+
+### 音響タグと類似サンプル検索
+
+`sample_index_analyze` に `{"limit":0}` を渡すと Sounds の解析状況が分かります。未処理分がある場合は `{}` で32件ずつ処理します。大量の初回解析は JDK 21 で次のコマンドも使えます。音声の追加・変更後は先に `sample_index_register` で登録を更新してください。
+
+```sh
+java -Xmx512m -cp build/extensions/BitwigMCP.bwextension tools/AnalyzeSamples.java
+```
+
+`sample_index_search` で低音とパンチのあるキックを探し、選んだ候補の `absolute_path` を次の `similar_to` に指定します。
+
+```json
+{"library":"sounds","instrument":"kick","audio_tags":["低音が強い","パンチのある"],"limit":5}
+```
+
+```json
+{"library":"sounds","similar_to":"/absolute/path/to/reference.wav","instrument":"kick","exclude_kinds":["loop"],"limit":5}
+```
+
+類似検索では指定したファイル自身を除き、測定値が近い順に返します。`include_estimates:true` で名前から分からない BPM とキーを波形推定で補えます。倍テンポや調性の取り違えがあるため、既定では無効です。[測定項目、対応タグ、判定の制限](tools/SAMPLE_SEARCH.md#音響解析と類似検索)
+
+### サンプルの連続試聴
+
+`sample_audition_batch` に検索条件 `search` または試聴順の絶対パス `sample_paths` を渡します。FFmpeg が必要です。検索から直接5件を比較する例と、2件を A→B→A の順で比較する例です。
+
+```sh
+python3 tools/bitwig-mcp.py call sample_audition_batch '{"search":{"library":"sounds","instrument":"kick","exclude_kinds":["loop"],"audio_tags":["低音が強い","パンチのある"],"limit":5}}'
+python3 tools/bitwig-mcp.py call sample_audition_batch '{"sample_paths":["/absolute/path/A.wav","/absolute/path/B.wav","/absolute/path/A.wav"],"gap_ms":250,"target_lufs":-22}'
+```
+
+試聴は返された `wav_path` を開きます。番号と元のファイルの対応は `segments` と `manifest_path` にあります。元の音声やプロジェクトは変更せず、自動再生もしません。[音量と区間の仕様](tools/SAMPLE_SEARCH.md#連続試聴)
+
+### 選んだサンプルを読み込む
+
+試聴一覧の各区間には原音の長さ `duration_seconds`、種別 `kind`、`bpm`、`key` を含めます。判定できない属性は null または unknown です。
+
+[Companion](../X-TOUCH%20MINI%20Companion/SAMPLE_INSERT.md) は `sample_targets` に空のオブジェクトを渡して選択トラックの候補を取得します。トラック名の重複は解消してください。`sample_load` の確認付き操作には候補の `chain_id`、パッド内の置換では `pad_id`、置換時は `expected_path`、原音の `source_path` と `source_stamp` を渡します。識別子は実行中のプロジェクト専用です。空パッドへの要求後は候補を再取得してください。
+
+`sample_load` に、検索結果の `absolute_path` または連続試聴の `manifest_path` と1始まりの `position` を渡します。比較用 WAV の音量調整や切り出しは適用されません。
+
+下の例では、試聴の3番を Drum Machine の MIDI ノート36の空パッドに読み込めるか確認します。実際のプロジェクト名・トラック名・インデックス・試聴一覧のパスに置き換えて使います。
+
+```json
+{"project_name":"Sample Test","track_name":"Kit","track_index":0,"device_index":0,"target":"drum_pad","note":36,"manifest_path":"/absolute/path/to/manifest.json","position":3,"dry_run":true}
+```
+
+`dry_run` を false にすると読み込みを実行します。メインチェーンの空の Sampler への読み込み例です。
+
+```json
+{"project_name":"Sample Test","track_name":"Bass","track_index":1,"device_index":0,"target":"sampler","absolute_path":"/absolute/path/to/bass.wav","dry_run":false}
+```
+
+既存素材の置換は `replace: true` が必要です。パッド内にある Sampler の場合は `target: "pad_sampler"` を指定します。空パッドと既存 Sampler ではトラック番号の取得元が異なります。[対象の選び方と反映確認](tools/SAMPLE_SEARCH.md#選択した素材を読み込む)
+
+### 従来のキーワード検索
+
+`sample_index_search` の例
+
+```json
+{"purpose":"短い 909 キック","required_terms":["909"],"folder":"/absolute/path/to/Samples","limit":8}
+```
+
+`folder` を省略すると登録済みの全フォルダを検索します。検索結果には `rank`、`reasons`、`absolute_path` が含まれます。検索はファイル名・フォルダ名・タグのキーワード照合で、`短い`、`キック` など一部の日本語を検索語へ変換します。ファイル名・親フォルダ名から楽器種別のタグを推定し、PCM／float WAV には長さ、チャンネル数、音量、簡易的な明るさのタグを追加します。AIFF、FLAC、OGG、MP3 もファイル名とフォルダ名で検索できます。タグは索引に保存されます。
+
+型番を必須にするには `required_terms` に文字列の配列を渡します。複数指定するとすべての語句が必要です。ファイル名またはフォルダ名の単語・連続する語句に照合するため、`909` は `HW-909` に一致し、`909349` には一致しません。型番が一致した場所は `reasons` の `required_filename` または `required_folder` で確認できます。`purpose` の「短い」などは順位付けに使います。
+
+Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Single／Sliced Sampler を登録時に指定します。
+
+```json
+{"folder":"/absolute/path/to/Samples","bitwig_sampler":{"track_index":0,"device_index":0}}
+```
+
+トップレベルの Sampler と素材を絶対パスで照合します。検出値は `bitwig_pitch_hz`、`bitwig_midi_note`、`bitwig_tags` に保存され、例えば MIDI ノート69は `midi69` で検索できます。Bitwig 由来の平均ピッチ登録は指定した Sampler の素材が対象です。結果の `absolute_path` は既存の `device_manage/load_resource` に渡せます。
