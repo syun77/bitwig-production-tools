@@ -62,6 +62,7 @@ python3 tools/bitwig-mcp.py --wait 10 call device_preset_page_list '{"track_inde
 | `synthv_list` | 応答する SV2 の接続 ID、登録状態、対応するトラック名と UUID を返す。 |
 | `synthv_bind` | 初回に SV2 のプロジェクトへ Bitwig チャンネル UUID を登録する。既定はプレビュー。 |
 | `synthv_get_notes` | 指定セッションの範囲内で始まるノートの歌詞・開始拍・長さ・音程を取得する。 |
+| `synthv_retake` | 指定ノートまたは区間に AI リテイクを生成して選択する。種類を省略するとピッチ・タイミング・声色すべて。既定はプレビュー。 |
 | `synthv_set_lyrics` | 開始拍順に1ノート1要素で歌詞を設定する。既定はプレビュー。 |
 | `synthv_copy_lyrics` | 2つの受信セッション間で開始位置を照合し、歌詞だけを転送する。既定はプレビュー。 |
 | `midi_copy_to_clipboard` | 選択中のアレンジャー MIDI クリップを Synthesizer V 用に macOS クリップボードへコピーする。 |
@@ -915,7 +916,7 @@ Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Sin
 
 ## Synthesizer V Studio 2 の歌詞編集（macOS）
 
-[常駐 Lua の導入手順](../midi-copy/README.md) に沿ってBitwig MIDI Receiver v4 を導入し、SV2 のスクリプトパネルを表示したままにします。次回からオーディオエンジンの有効化で自動起動します。パネルが非表示のときは引き続き手動起動できます。
+[常駐 Lua の導入手順](../midi-copy/README.md) に沿ってBitwig MIDI Receiver v5 を導入し、SV2 のスクリプトパネルを表示したままにします。次回からオーディオエンジンの有効化で自動起動します。パネルが非表示のときは引き続き手動起動できます。
 初回登録時はパネルの ID 先頭12桁を `synthv_list` の完全な ID と照合します。手動で1台ずつ起動する場合は増えた ID からも確認できます。配列順は不定です。
 
 1. 登録する各トラックに一意の名前を付け、通常のデバイス列に SV2 を1台置きます。SV2 の「ファイル」から「ホスト内に保存」を選ぶと、Bitwig が各インスタンスを個別に保存します。外部保存では各台に別の .svp が必要です。Bitwig の保存だけでは外部ファイルは更新されません。
@@ -942,6 +943,23 @@ python3 tools/bitwig-mcp.py call synthv_copy_lyrics '{"source_track":"歌A","tra
 - 直接編集は `synthv_set_lyrics` に `track_name` または `session`、`start_beat`、`end_beat` とノート数に一致する `lyrics` 配列を渡します。例として2音なら `["あ","い"]` です。
 - コピーは開始拍の完全一致が既定です。`merge_extra:true` はコピー元だけにある音の歌詞を直前の対応音へ区切りなしで連結します。空白・特殊記号の発音は自動調整しません。先頭が合わない場合やコピー先だけにある音は拒否します。
 - 同時開始、共有グループへの書き込み、制御文字、範囲内2000音超、128 KiB を超える要求には対応しません。タイムアウト時は再送前に対象を再取得します。
+
+## Synthesizer V の AI リテイク
+
+[Receiver v5](../midi-copy/README.md) と更新版の拡張を導入し、プロジェクトを保存して Bitwig を再起動します。SV2 で旧版の受信処理が動いている場合は再読み込みが必要です。公式 [RetakeList](https://resource.dreamtonics.com/scripting/RetakeList.html) は SV2 2.1.1 以降、パネル版は 2.1.2 以降です。
+
+`track_name` または照合済みの `session` を指定します。対象は開始拍以上、終了拍未満に始まるノートです。拍は0起点の四分音符単位です。次の例は4/4の52〜56小節です。
+
+```bash
+# 区間の全ノート。mode 省略で all
+python3 tools/bitwig-mcp.py call synthv_retake '{"track_name":"歌A","start_beat":204,"end_beat":224,"scope":"range"}'
+# 同じ区間の先頭から10音目だけ、ピッチのみ
+python3 tools/bitwig-mcp.py call synthv_retake '{"track_name":"歌A","start_beat":204,"end_beat":224,"scope":"single","note_index":9,"mode":"pitch"}'
+```
+
+- `single` の `note_index` は区間内の開始順で0起点。1音しかない区間では省略できます。`range` は区間全体を1つの Undo 操作にまとめます。共有グループや同時発音は拒否します。
+- `mode` は `all`（既定）、`pitch`、`timing`、`timbre`。既定のプレビューで対象の歌詞・音程・開始拍を確認します。同じ引数に `"dry_run":false` と返された `"preview_token":"…"` を追加して実行します。ノートや指定条件が変わったときは再プレビューします。
+- 各ノートに1テイクを生成し、開始順の `take_ids` を返します。`generation_verified` は生成数とノート情報の照合、`activation_requested` は選択呼び出しの完了を表します。選択中のIDと音声は読み戻しません。タイムアウト時は再実行前にSV2で確認してください。途中失敗時は今回生成したテイクの削除を試みます。以前の選択状態が必要ならSV2の Undo も確認してください。
 
 ## 選択クリップを Synthesizer V にコピーする（macOS）
 

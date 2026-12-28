@@ -56,6 +56,16 @@ public final class SynthVTool {
                 "replace":{"type":"boolean","default":false}
                 """ + DRY, "\"session\",\"track_name\",\"project_name\""),
             bridge.tool(logger, "synthv_get_notes", "Read SV2 notes by onset in [start_beat,end_beat), zero-based quarter notes.", RANGE, REQUIRED),
+            bridge.tool(logger, "synthv_retake",
+                "Generate and activate SV2 AI takes by onset in [start_beat,end_beat). Default mode all varies timing, pitch and timbre. Preview first. "
+                + "single requires one note or a zero-based note_index in this range. range targets every note. "
+                + "Apply with dry_run=false and the returned preview_token. Do not retry blindly.",
+                RANGE + DRY + """
+                ,"scope":{"type":"string","enum":["single","range"]},
+                "note_index":{"type":"integer","minimum":0,"maximum":1999},
+                "mode":{"type":"string","default":"all","enum":["pitch","timing","timbre","all"]},
+                "preview_token":{"type":"string"}
+                """, REQUIRED + ",\"scope\""),
             bridge.tool(logger, "synthv_set_lyrics", "Set one lyric per note in onset order. Preview unless dry_run=false.",
                 RANGE + DRY + """
                 ,"lyrics":{"type":"array","minItems":1,"maxItems":2000,"items":{"type":"string","minLength":1}}
@@ -92,6 +102,7 @@ public final class SynthVTool {
             return Map.of("session", id, "notes", target.stream().map(Note::data).toList());
         }
         if (target.isEmpty()) throw new IllegalArgumentException("No destination notes");
+        if (name.equals("synthv_retake")) return retake(args, id, range, target);
         List<String> lyrics;
         int merged = 0;
         if (name.equals("synthv_copy_lyrics")) {
@@ -122,6 +133,57 @@ public final class SynthVTool {
         }
         return Map.of("session", id, "dry_run", preview, "note_count", target.size(), "merged", merged,
             "changed", changes, "verified", !preview, "lyrics", lyrics);
+    }
+
+    private Map<String,Object> retake(Map<String,Object> args, String id, String range,
+                                      List<Note> notes) throws Exception {
+        String mode = args.containsKey("mode") ? required(args, "mode") : "all";
+        if (!List.of("pitch","timing","timbre","all").contains(mode))
+            throw new IllegalArgumentException("Invalid retake mode");
+        int first = 0, count = notes.size();
+        switch (required(args, "scope")) {
+            case "single" -> {
+                if (args.containsKey("note_index")) {
+                    if (!(args.get("note_index") instanceof Number n) || n.doubleValue()!=n.intValue()
+                        || n.intValue()<0 || n.intValue()>=count)
+                        throw new IllegalArgumentException("Invalid note_index");
+                    first = n.intValue();
+                } else if (count!=1) throw new IllegalArgumentException("Specify note_index or narrow the range");
+                count = 1;
+            }
+            case "range" -> {
+                if (args.containsKey("note_index")) throw new IllegalArgumentException("note_index is single only");
+            }
+            default -> throw new IllegalArgumentException("Invalid scope");
+        }
+        var selected = notes.subList(first, first+count);
+        var body = new StringBuilder(range).append(mode).append(' ').append(first).append(' ').append(count).append('\n');
+        for (var note : notes) body.append(note.row()).append('\n');
+        String token = UUID.nameUUIDFromBytes((id+"\n"+args.get("scope")+"\n"+body).getBytes(StandardCharsets.UTF_8)).toString();
+        boolean preview = !Boolean.FALSE.equals(args.get("dry_run"));
+        if (!preview && !token.equals(args.get("preview_token")))
+            throw new IllegalArgumentException("Missing or stale preview_token. Preview again.");
+        String reply = request(id, preview ? "checkretake" : "retake", body.toString());
+        var result = new LinkedHashMap<String,Object>();
+        result.put("session", id);
+        result.put("dry_run", preview);
+        result.put("mode", mode);
+        result.put("first_note_index", first);
+        result.put("note_count", count);
+        result.put("notes", selected.stream().map(Note::data).toList());
+        if (preview) {
+            if (!reply.equals("ready="+count)) throw new IOException("Unexpected retake preview response");
+            result.put("preview_token", token);
+        } else {
+            if (!reply.matches("generated=[0-9]+(,[0-9]+)*"))
+                throw new IOException("Unexpected retake result. Check SV2 before retrying.");
+            var ids = java.util.Arrays.stream(reply.substring(10).split(",")).map(Long::valueOf).toList();
+            if (ids.size()!=count) throw new IOException("Incomplete retake result. Check SV2 before retrying.");
+            result.put("take_ids", ids);
+            result.put("generation_verified", true);
+            result.put("activation_requested", true);
+        }
+        return result;
     }
 
     private static BigDecimal beat(Object value) {

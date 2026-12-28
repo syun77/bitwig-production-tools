@@ -163,3 +163,4 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - SV2 v4 では synthv_list の bound を確認し track_name / source_track で歌詞を扱う。初回のみ synthv_bind で channelId を登録しホスト内保存する。登録前は自動起動時にパネルの先頭12桁を synthv_list の ID と照合する。手動なら1台ずつ起動して増えた ID を照合する。順序は不定。synthv_get_notes、synthv_set_lyrics、synthv_copy_lyrics は通常 VST3 2.3.1 の両画面を閉じた状態で確認。既定はプレビュー、変更後は別呼び出しで対象範囲を再取得する。
 
 - SV2 通常 VST3 2.3.1 で plugin_parameters は確認した3台すべて空。list_tracks と device_chain_list の番号はグループ行の有無でずれる。Bitwig の Channel.channelId() は API 20 以降のチャンネル UUID。SelectedPresetTarget の利用例には音源／ハイブリッド制限があり、オーディオトラックの照合には別途 channelId を観測する。
+- synthv_retake は single と range のどちらも、指定がなければ all（ピッチ、タイミング、声色）を使用する。対象プレビューの preview_token を同じ指定に付けて dry_run=false で実行する。

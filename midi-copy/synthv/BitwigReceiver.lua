@@ -9,10 +9,10 @@ local Q = SV.QUARTER
 function getClientInfo()
   if panel then
     return {name="Bitwig Receiver Panel", type="SidePanelSection", author="Bitwig MIDI Copy Tools",
-            versionNumber=4, minEditorVersion=0x020102}
+            versionNumber=5, minEditorVersion=0x020102}
   end
   return {name="Bitwig MIDI Receiver", category="Bitwig MIDI Copy",
-          author="Bitwig MIDI Copy Tools", versionNumber=4, minEditorVersion=0x020000}
+          author="Bitwig MIDI Copy Tools", versionNumber=5, minEditorVersion=0x020000}
 end
 
 local function write(path, data)
@@ -100,9 +100,53 @@ local function transfer(p, t, lines, probe)
   return result
 end
 
+local function retake(p, rows, refs, lines, state, preview)
+  local mode, offset, count = (lines[4] or ""):match("^(%a+) (%d+) (%d+)$")
+  assert(mode=="timing" or mode=="pitch" or mode=="timbre" or mode=="all", "Invalid mode")
+  offset, count = tonumber(offset), tonumber(count)
+  assert(count>0 and (count==1 or (offset==0 and count==#rows))
+    and offset+count<=#rows and #lines==#rows+4, "Invalid retake selection")
+  local targets = {}
+  for i,a in ipairs(rows) do
+    assert(lines[i+4]==a.guard.."\t"..a.old, "Destination changed")
+    if i>offset and i<=offset+count then
+      assert(refs[a.id]==1, "Shared note group")
+      local list = a.note:getRetakes()
+      targets[#targets+1] = {row=a, list=list, before=list:getNumTakes()}
+    end
+  end
+  if preview then return "ready="..count end
+
+  p:newUndoRecord()
+  local ids = {}
+  local ok, err = pcall(function()
+    for i,v in ipairs(targets) do
+      local id = v.list:generateTake(mode=="all" or mode=="timing",
+        mode=="all" or mode=="pitch", mode=="all" or mode=="timbre")
+      assert(type(id)=="number" and id>0 and id%1==0, "Invalid take ID")
+      ids[i] = id
+      assert(v.list:getNumTakes()==v.before+1, "Take count mismatch")
+    end
+    for i,v in ipairs(targets) do
+      v.list:setActiveTake(ids[i])
+      assert(state(v.row)==v.row.guard and v.row.note:getLyrics()==v.row.old,
+        "Note changed during retake")
+    end
+  end)
+  if not ok then
+    -- Never remove a pre-existing take. The API cannot read the old active ID.
+    for i=#ids,1,-1 do
+      pcall(function() targets[i].list:deleteTake(ids[i]) end)
+    end
+    error("Retake failed; check active takes and Undo in SV2 before retrying: "..tostring(err))
+  end
+  return "generated="..table.concat(ids,",")
+end
+
 -- Rows carry an optimistic edit guard (group, index, timing, pitch, phonemes, lyrics).
 -- The first line of the reply is a count. The final marker detects partial file reads.
-local function lyrics(p, t, lines, edit)
+local function noteRequest(p, t, lines, action)
+  local edit = action=="lyrics"
   local first, limit = ticks(lines[2]), ticks(lines[3])
   assert(first < limit, "Invalid beat range")
   local rows, refs = {}, {}
@@ -144,6 +188,9 @@ local function lyrics(p, t, lines, edit)
     else
       result[#result+1] = row
     end
+  end
+  if action=="retake" or action=="checkretake" then
+    return retake(p, rows, refs, lines, state, action=="checkretake")
   end
   if not edit then return table.concat(result,"\n").."\nEND" end
   local changed = 0
@@ -194,8 +241,8 @@ local function handle(action, lines)
     assert(binding(p)==uuid, "Binding verification failed")
     return uuid
   end
-  if action=="notes" or action=="lyrics" then
-    return lyrics(p,t,lines,action=="lyrics")
+  if action=="notes" or action=="lyrics" or action=="retake" or action=="checkretake" then
+    return noteRequest(p,t,lines,action)
   end
   assert(action=="send" or action=="probe", "Unknown request")
   return transfer(p,t,lines,action=="probe")

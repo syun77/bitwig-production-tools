@@ -50,3 +50,4 @@
 - 自動起動と手動起動の併用では主グループ UUID ごとに既存受信の応答を確認する。2.3.1 実機で自動受信中に手動起動しても ID が増えず、停止後の手動再開で新しい ID が応答した。UUID とセッションは再読み込み時に変わり得る。未登録の自動起動先はパネルの先頭12桁と synthv_list を照合し、同じノート構成だけで転送先を特定しない。
 
 - [SV.getHostInfo](https://resource.dreamtonics.com/scripting/SV.html) の公開項目に DAW のトラック名・ID はない。[ScriptableNestedObject](https://resource.dreamtonics.com/scripting/ScriptableNestedObject.html) の保存データは複製時にも引き継がれるため、対応付けに利用する場合は重複を検出する。通常 VST3 2.3.1 では「ホスト内に保存」で Project:setScriptData の登録が Bitwig 再起動後も復元された。外部保存では projectPath を参照するため、同じ .svp を共有したまま別々の UUID を保存しない。
+- Receiver v5 のリテイクは Note:getRetakes() の generateTake(タイミング, ピッチ, 声色) を使う。現行公式仕様には選択IDの読み戻しがなく、生成数と選択呼び出しを分けて扱う。模擬テストは midi-copy で lua tests/retake.lua。
