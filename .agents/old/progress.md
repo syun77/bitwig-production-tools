@@ -1519,3 +1519,72 @@
 ## SV2 調声 MCP の実装・導入
 
 - 完了。synthv_tuning get/backup/edit/restore、Receiver v6、テストと README、手動試験手順を更新。Java 124（スキップ0）、Python 16、Lua の tuning／retake、実際のメールボックス経由での模擬 SV2 編集と復元・失敗時の巻き戻しに成功。JDK 21 でビルドした拡張と手動／自動受信スクリプトを配置し一致確認。旧版は ~/.bitwig-mcp/before-tuning-20261229-080438 に退避。実機試験は PROGRESS.md に残す。
+
+## Bitwig MCP 活用事例の調査（完了）
+
+- 目的は制作実績と公開例の区別。bitwig-mcp/README.md と本履歴のギター間奏・MIDI 連動検索・Spire の記録を grep / sed で照合。GitHub の March7-code、maxdahl、BANANASJIM と Reddit の作者報告を確認。回答用の調査のみで実機操作なし。PROGRESS.md から本履歴へ移動。git diff --check で確認。残作業・障害なし。再確認は各 README と投稿を参照。
+
+## Bitwig MCP の制約調査（完了）
+
+- Sliced の音高と公開 API の制約を確認。grep / sed で README・過去の実機記録・BitwigSamplerSlices.java を照合し、Python zipfile で extension-api-26.jar の controller/api 229クラスの関連名を検索。公式 Sampler と 6.1 Testing Notes も参照。全体平均は Single のみ実機確認記録あり。PROGRESS.md から本履歴へ移動、git diff --check で確認。調査のみ、障害・残作業なし。再確認時は同版の API と実装を参照。
+
+## X-TOUCH MINI のモード制御可否（完了）
+
+- rg / sed でスクリプト・Companion・Bitwig MCP の接続経路を照合。通常／評価の MCP 指定は未実装。本体仕様は X-TOUCH MINI RX MIDI DATA を参照。実機変更なし。PROGRESS.md から本履歴に移動。git diff --check で確認。残作業・障害なし。
+
+## Bitwig MCP 原稿の事実確認（完了）
+
+- rg / sed で Bitwig MCP、MIDI コピーの README、既存調査を確認。Bitwig 6.2 公式資料と SV スクリプト資料を照合。内蔵分離と外部処理、生ピッチベンドとノート移調、実装範囲を区別して回答。PROGRESS.md から本履歴へ移動。git diff --check で確認。実機変更・残作業・障害なし。再確認は対象版の README を参照。
+
+## C2 Piano1 MIDI1 → テトA
+- 完了。sv2.py send で224拍から71音を追加。synthv_get_notes で音高・開始・長さ全件一致、65小節頭のA3半拍と直前の既存音保持を確認。歌詞la、未保存。
+
+## テトA C2 歌詞割り
+- 完了。指定8行を割り当て、C1の発音位置に合わせ「つ」を227.375／243.3125拍から各0.125拍に独立化。C2全73音、124〜260拍の263音を照合し期待差分以外0件。最後の「か」は256拍。一時スクリプト撤去・再スキャン後も一致。未保存。
+
+### MIDI クリップ比較の仕様案（完了）
+
+- X-TOUCH MINI Companion/MIDI_COMPARE.md に比較表示、SHIFT＋上段8 の割当案、選択取得の検証条件を記載。routeReview、既存ガイド、ArrangementReader と照合し、Python で相対リンクと行末空白を確認。git diff --check 成功。仕様作成の残作業・障害なし。実装時は複数選択の列挙可否を実機確認してから着手する。現行のコピー操作は未変更。
+
+### MIDI 比較の実装・導入（完了）
+
+- 目的・完了条件：複数選択の正確な取得を先に検証し、可能なら Companion、MCP、SHIFT＋上段8 を実装・検証する。次は実行環境と選択経路の確認。
+- 付属 JVM と bitwig.jar の ClipReadCheck（/private/tmp）で Kg1.gDu() の合成選択 2/1/0 件と hwt → ApiInstrumentNoteClipEvent.getTarget の同一性を確認。実画面からの伝播は未確認。次は選択限定 MCP とパネル実装。
+- Reader / ArrangementController / ArrangementTool / McpServerManager を変更。通常の Gradle は Nyx エラー、--offline --settings-file local.settings.gradle.kts test bwextension 成功。拡張と XToutchMini.control.js をバックアップして導入。個人版のノート編集を保持し、Tests/controller.cjs を標準／導入用で通過。再起動後に CLI で確認する。次は Companion。
+- 実機再起動後、CLI arrangement_selected_note_clips で1件39音から、同時刻の別トラック2件39音＋60音に変化。未照合0、切り捨てなし。
+- ClipComparison.swift / CompareModel.swift に選択デコード、境界・反復、差分、再取得と曲切替監視を追加。次は描画・接続とテスト。
+- ComparePanel.swift / App.swift / Bridge.swift に表示と @4 比較セッションを接続。ClipComparisonTests.swift と SelectionTest.java を追加。Swift の描画関数の隔離エラーを解消し、制限環境での AppKit signal 6 後に通常環境 ./swift-local test 全39件成功。MCP テスト・ビルド再成功。次はアプリと接続の実確認。
+- ./build.sh 署名成功。起動後 @4 とノブ・ボタンの模擬送信、実画面で同名2件、上下・重ね、A/B交換、差分のみ、2倍、1→2/17箇所を確認。最終見直しで一覧高さを行数に合わせ、描画の境界を保護。次は再検証と文書更新。
+- 最終結果：一覧サイズ、描画境界、終了時の表示リセットを見直し、各 README と MIDI_COMPARE.md を更新。MCP 125件・Swift 39件成功、node --check と標準・個人版の controller.cjs、./build.sh、codesign --verify --deep --strict、Tests/loopback.py と @4 接続、導入ファイル cmp、文書リンク、git diff --check 成功。更新版を起動中。曲の編集・保存なし。実ボタンなど未確認の範囲は PROGRESS.md 参照。
+
+### MIDI 比較の再生・編集同期とホイール（完了）
+
+- 目的・完了条件：再生ヘッド、発音位置の強調、ズーム追従、A/B差分への明示的な移動を実装し、通信と描画を検証する。次は既存の transport API と割当確認。
+- XToutchMini.control.js、App.swift、Bridge.swift に比較専用 @5 再生状態・位置通知を追加。Tests/controller.cjs を標準・個人版で実行。上段4で追従、6/7でA/Bへ。ジャンプは既存 MCP の transport_control seek を利用する。
+- 追加依頼のホイールズームを含めて CompareTransport.swift と CompareModel.swift に同期、表示範囲、移動先検査を実装。単独表示は MCP から再生状態を取得。次は描画とホイール入力。
+- RollWheel.swift・ComparePanel.swift にポインター基準のズームと緑の再生位置、ノート強調を追加。./swift-local build 成功。追加要望の編集同期は対象を固定、約350msごとに選択を読み、選択外は元の位置・content_ref を照合して補う。現行 MCP で選択解除後の個別読み直しを確認。次は自動テストと実画面確認。
+- ./swift-local build 成功。CompareTransportTests.swift に位置変換、ズーム、通信、曲違い拒否、編集・選択解除を追加。更新と停止中のジャンプ検証・位置復帰についてユーザー承認済み。次は全テストとリリースビルド。
+- 通常環境 ./swift-local test 全44件成功。MIDI_COMPARE.md と x-touch-mini/README.md に同期、ホイール、移動と更新の制約を反映。次は更新版へ切り替えて実機検証。
+- 更新アプリと個人版スクリプトをバックアップ・導入。実機停止中に上段6相当の通信で270.7430566891562→268拍→元位置完全一致。模擬再生データで緑線、発音強調を確認。実画面のホイール1ページで4096倍まで動いたため、最終見直しで連続入力を90msごとに1段階に制限、テスト追加。個別取得時の合計上限判定も共通化。次は再ビルドとホイールの再検証。
+- 最終確認：./swift-local test 45件成功、./build.sh と codesign --verify --deep --strict 成功、標準・個人版 node Tests/controller.cjs と node --check、git diff --check 成功。署名済み最終版へ切替後に実画面で停止位置とホイール×1→×2→×1を確認。模擬接続を解放。楽曲ノート編集・保存なし。物理操作と実再生・編集同時確認は PROGRESS.md に記載。
+
+### 比較パネルのスケール背景（完了）
+
+- 目的・完了条件：Bitwig のグローバルスケール内の音高行を #404040 で表示し、スケール変更への追従も検証する。次は既存スケール定義の照合。
+- project_snapshot の global_scale は A Minor。付属 JVM で Bitwig 6.2 Beta 3 の標準23スケールの音程を照合。次は既存 snapshot の監視と描画に追加する。
+- CompareScale.swift と CompareModel.swift、ComparePanel.swift、MIDI_COMPARE.md、CompareScaleTests.swift を変更。既存 project_snapshot の取得処理を共有し、コントローラー接続時も750ms間隔で確認。次は全テストとビルド。
+- 付属 JVM で23スケール全音程を照合。SwiftUI 色の sRGB 変換は [64, 64, 64]。./swift-local test 46件、別パス ./build.sh、codesign --verify --deep --strict、git diff --check 成功。更新版へ切替、61178 の待受確認。選択が1件のため詳細図の実画面確認は未実施。曲・設定は変更なし。
+
+### スケール背景の減光（完了）
+
+- ComparePanel.swift と MIDI_COMPARE.md を #202020 に更新。SwiftUI の実指定を sRGB に変換し [32,32,32] を確認。./build.sh、codesign --verify --deep --strict、git diff --check 成功。旧版を保存し更新版の61178待受確認。残作業なし。
+
+### MIDI 単体表示と選択トラック比較（完了）
+
+- 目的・完了条件：1クリップの詳細表示、選択トラック1件の全MIDI表示、複数トラック比較を切替可能にし、取得と描画を検証する。次はトラックの選択集合の調査。
+- 追加希望で ComparePanel.swift と MIDI_COMPARE.md の色を #303030 に変更。Bitwig の AbstractTrackProxy が使うエディター選択から yQw → hzB → gDu を確認。BitwigArrangementReader / ArrangementController / ArrangementTool / SelectionTest に selected_tracks を追加。次はテストと拡張導入。
+- ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功。旧版をバックアップし導入、cmp 一致。実行中の旧版で selected_tracks が未定義のため手動再起動依頼。次は Companion のモード切替。
+- 再起動後の実MCPで選択1トラックの15クリップ949音を照合、未一致0件。ClipComparison.swift / CompareModel.swift / ComparePanel.swift にトラック集約、ノブ4・画面切替、単体時の実音表示と横移動を追加。次はテストと実画面。
+- MCP実機でトラック2件（15＋4クリップ、1133音）、クリップ単体39音を同時に区別。./swift-local build 成功。CompareModeTests.swift と Tests/controller.cjs を追加・更新しノブ4を標準版／導入版で確認。次はテストと署名付きビルド。
+- Gradle 126件、Swift 49件成功、sRGB [48,48,48] 確認。MIDI_COMPARE.md と Companion・コントローラー・MCP の README を更新。次は導入して実画面で選択を照合。
+- 最終見直しで単体の表示範囲・選択変更時のインデックス・単体時の比較操作無効化を確認。./build.sh、codesign --verify --deep --strict、cmp、git diff --check 成功。更新版で単体39音と2トラック（949音＋184音、差分672箇所）の往復、スケール行を実画面確認。1トラックは実MCP読取と合成データによる集約を確認。テスト接続終了、楽曲変更なし。

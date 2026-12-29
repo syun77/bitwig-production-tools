@@ -14,7 +14,11 @@ enum Wire {
     let fields = String(decoding: data.suffix(from: marker + 1), as: UTF8.self).split(
       separator: ",", omittingEmptySubsequences: false)
     let nums = fields.compactMap { Int($0) }
-    guard nums.count == fields.count, nums.allSatisfy({ (-127...127).contains($0) }) else {
+    guard nums.count == fields.count else { return nil }
+    if nums.count == 3, nums[0] == 5 {
+      return (0...1).contains(nums[1]) && (-960000000000...960000000000).contains(nums[2]) ? nums : nil
+    }
+    guard nums.allSatisfy({ (-127...127).contains($0) }) else {
       return nil
     }
     return nums
@@ -27,6 +31,9 @@ final class Bridge {
   private var input = Data()
   private var lastPing = ProcessInfo.processInfo.systemUptime
   private var timer: Timer?
+  private(set) var comparing = false
+  var compareVisibility: (Bool) -> Void = { _ in }
+  var compareCommand: ([Int]) -> Void = { _ in }
   var visibility: (Bool) -> Void = { _ in }
   init(_ review: Review) { self.review = review }
   func listen() throws {
@@ -53,7 +60,7 @@ final class Bridge {
       guard let self, self.peer != nil else { return }
       if ProcessInfo.processInfo.systemUptime - self.lastPing > 3 {
         self.end()
-      } else if self.review.linked {
+      } else if self.review.linked || self.comparing {
         self.reply()
       }
     }
@@ -61,6 +68,10 @@ final class Bridge {
   func end() {
     peer?.cancel()
     peer = nil
+    if comparing {
+      comparing = false
+      compareVisibility(false)
+    }
     if review.linked {
       review.linked = false
       review.stop()
@@ -68,6 +79,10 @@ final class Bridge {
     }
   }
   private func reply() {
+    if comparing {
+      peer?.send(content: Wire.frame("0,0,0,0,0,0,0,0,0,0,0,0,0"), completion: .idempotent)
+      return
+    }
     guard review.linked else { return }
     let values =
       review.rings + [
@@ -86,7 +101,16 @@ final class Bridge {
         let line = self.input.prefix(upTo: newline)
         self.input.removeSubrange(...newline)
         guard let c = Wire.command(line) else { continue }
-        if c == [1] {
+        if c == [4] && !self.review.linked {
+          self.lastPing = ProcessInfo.processInfo.systemUptime
+          if !self.comparing {
+            self.comparing = true
+            self.compareVisibility(true)
+          }
+        } else if self.comparing {
+          self.compareCommand(c)
+          if c.first == 5 { continue }
+        } else if c == [1] {
           self.lastPing = ProcessInfo.processInfo.systemUptime
           if !self.review.linked {
             self.review.linked = true

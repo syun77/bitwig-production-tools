@@ -171,6 +171,7 @@ function init() {
   // 再生中の通知.
   transport.isPlaying().addValueObserver(function(b) {
     isPlaying = b;
+    sendComparePosition();
     updatePlayingLED();
   });
 
@@ -189,6 +190,7 @@ function init() {
   // 再生位置をObserverで監視してキャッシュ.
   transport.getPosition().addValueObserver(function(pos) {
     currentTransportPos = pos;
+    sendComparePosition();
 
     // ジャンプ後に位置更新が来たタイミングでマーカー名を表示.
     if (pendingShowMarker) {
@@ -420,13 +422,24 @@ function reviewState(link, bytes) {
   });
 }
 
-function startReview() {
-  var link = { active:false, socket:null, missed:0 };
+// @5 carries the actual arranger position in 960 ticks per quarter note.
+function sendComparePosition() {
+  var link = reviewLink;
+  if (!link || !link.compare || !link.socket || !isFinite(currentTransportPos)) return;
+  reviewSend(link, "5," + (isPlaying ? 1 : 0) + "," + Math.round(currentTransportPos * 960));
+}
+
+function startReview(compare) {
+  var heartbeat = compare ? "4" : "1";
+  var link = { active:false, socket:null, missed:0, compare:compare };
   reviewLink = link;
   function pulse() {
     if (reviewLink !== link) return;
     if (++link.missed > 5) { finishReview(link); return; }
-    if (link.socket) reviewSend(link,"1");
+    if (link.socket) {
+      reviewSend(link,heartbeat);
+      sendComparePosition();
+    }
     host.scheduleTask(pulse, 400);
   }
   try {
@@ -436,47 +449,11 @@ function startReview() {
       link.socket = socket;
       socket.setDisconnectCallback(function() { finishReview(link); });
       socket.setReceiveCallback(function(bytes) { reviewState(link,bytes); });
-      reviewSend(link,"1");
+      reviewSend(link,heartbeat);
+      sendComparePosition();
     });
     host.scheduleTask(pulse,400);
   } catch (e) { finishReview(link); }
-}
-
-// SHIFT + 上段8。評価モードとは別の接続で、1回の押下につき1回だけ送る。
-var midiCopyRequest = null;
-
-function copySelectedMidi() {
-  if (midiCopyRequest) return;
-  var request = { socket: null };
-  midiCopyRequest = request;
-  host.showPopupNotification("MDIクリップのコピー開始");
-  function finish(message) {
-    if (midiCopyRequest !== request) return;
-    midiCopyRequest = null;
-    if (request.socket) {
-      try { request.socket.disconnect(); } catch (e) { println(String(e)); }
-    }
-    if (message) host.showPopupNotification(message);
-  }
-  request.cancel = function() { finish(null); };
-  var unavailable = "MIDIコピー: Bitwig MCP の接続を確認してください";
-  try {
-    host.connectToRemoteHost("127.0.0.1",61179,function(socket) {
-      if (!socket) { finish(unavailable); return; }
-      if (midiCopyRequest !== request) { socket.disconnect(); return; }
-      request.socket = socket;
-      socket.setDisconnectCallback(function() { finish(unavailable); });
-      socket.setReceiveCallback(function(bytes) {
-        if (bytes.length > 12) { finish(unavailable); return; }
-        var reply = commandText(bytes);
-        if (/^[1-9][0-9]*$/.test(reply)) finish("MIDIコピー: " + reply + " ノートをコピーしました");
-        else if (reply === "CLIP") finish("MIDIコピー: 選択クリップのノートと再生範囲を確認してください");
-        else finish("MIDIコピーに失敗しました");
-      });
-      try { sendCommand(socket,"midi_copy_to_clipboard"); } catch (e) { finish(unavailable); }
-    });
-    host.scheduleTask(function() { finish(unavailable); }, 12000);
-  } catch (e) { finish(unavailable); }
 }
 
 function routeReview(status,key,value) {
@@ -484,8 +461,7 @@ function routeReview(status,key,value) {
   if (down && key === BTN_REVIEW) {
     if (isPopupBrowserOpen()) popupBrowser.commit();
     else if (reviewLink) finishReview(reviewLink);
-    else if (isPressedShift) copySelectedMidi();
-    else startReview();
+    else startReview(isPressedShift);
     return true;
   }
   var link = reviewLink;
@@ -1127,7 +1103,6 @@ function isPopupBrowserOpen() {
 }
 
 function exit() {
-  if (midiCopyRequest) midiCopyRequest.cancel();
   if (reviewLink) finishReview(reviewLink);
 }
 

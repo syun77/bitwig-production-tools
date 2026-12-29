@@ -13,6 +13,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
     withExtendedLifetime(delegate) { app.run() }
   }
   let review = Review()
+  let comparison = CompareModel()
+  let comparePanel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 980, height: 700),
+    styleMask: [.nonactivatingPanel, .titled, .resizable], backing: .buffered, defer: false)
   let sync = RatingSync(
     file: URL.applicationSupportDirectory.appending(path: "X-TOUCH MINI Companion/sync-state.json"))
   private var observation: AnyCancellable?
@@ -29,6 +32,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
       systemSymbolName: "slider.horizontal.3", accessibilityDescription: "X-TOUCH MINI Companion")
     let menu = NSMenu()
     menu.addItem(withTitle: "評価パネルを表示", action: #selector(show), keyEquivalent: "")
+    menu.addItem(withTitle: "MIDI クリップ比較", action: #selector(showComparison), keyEquivalent: "")
     menu.addItem(withTitle: "試聴一覧を開く…", action: #selector(open), keyEquivalent: "o")
     menu.addItem(withTitle: "パネルを隠す", action: #selector(hide), keyEquivalent: "")
     menu.addItem(.separator())
@@ -49,6 +53,25 @@ final class Delegate: NSObject, NSApplicationDelegate {
         close: { [weak self] in self?.hide() }))
     panel.contentView = view
     panel.setContentSize(view.fittingSize)
+    comparePanel.level = .floating
+    comparePanel.title = "X-TOUCH MINI Companion"
+    comparePanel.hidesOnDeactivate = false
+    comparePanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    comparePanel.contentView = NSHostingView(rootView: ComparePanel(model: comparison) { [weak self] in
+      self?.hide()
+    })
+    comparePanel.center()
+    comparePanel.setFrameAutosaveName("MIDICompare")
+    bridge.compareVisibility = { [weak self] visible in
+      if visible { self?.showComparison() } else { self?.hideComparison() }
+    }
+    bridge.compareCommand = { [weak self] command in
+      if command.count == 3, command[0] == 5 {
+        self?.comparison.receiveTransport(playing: command[1] == 1, tick: command[2])
+      }
+      if command.count == 3, command[0] == 2 { self?.comparison.turn(command[1], command[2]) }
+      if command.count == 2, command[0] == 3 { self?.comparison.press(command[1]) }
+    }
     bridge.visibility = { [weak self] visible in
       if visible {
         self?.show()
@@ -63,13 +86,28 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
     if review.items.isEmpty || !review.error.isEmpty { show() }
   }
+  @objc func showComparison() {
+    if review.linked { bridge.end() }
+    review.stop()
+    review.pendingLoad = nil
+    panel.orderOut(nil)
+    comparePanel.orderFrontRegardless()
+    comparison.open()
+  }
+  private func hideComparison() {
+    comparison.close()
+    comparePanel.orderOut(nil)
+  }
   @objc func show() {
+    if bridge.comparing { bridge.end() }
+    hideComparison()
     if !panel.isVisible { PanelPosition.restore(panel) }
     if review.voicings.isEmpty && !review.inspecting { review.inspectVoices() }
     review.refreshLights()
     panel.orderFrontRegardless()
   }
   @objc func hide() {
+    hideComparison()
     review.clearDestination()
     review.pendingLoad = nil
     bridge.end()

@@ -92,6 +92,69 @@ public class BitwigArrangementReader {
         );
     }
 
+    public Map<String, Object> selectedNoteClips(boolean identityOnly, boolean selectedTracks) {
+        return readProject("arrangement_selected_note_clips", (project, noteType, groupType) -> {
+            Object document = invoke(project, "getTarget");
+            String id = Integer.toHexString(System.identityHashCode(document));
+            if (identityOnly) return Map.of("document", id);
+            Object context = invoke(document, "yQw");
+            if (selectedTracks) {
+                List<?> tracks = asList(invoke(invoke(context, "hzB"), "gDu"));
+                return mapSelection(project, noteType, groupType, tracks, id, true);
+            }
+            Object editor = invoke(context, "aMd");
+            List<?> selection = asList(invoke(invoke(editor, "fsT"), "gDu"));
+            return mapSelection(project, noteType, groupType, selection, id, false);
+        });
+    }
+
+    // Selection and timeline wrappers point to the same events, even for linked clips.
+    static Map<String, Object> mapSelection(Object project, Class<?> noteType, Class<?> groupType,
+            List<?> selection, String document, boolean selectedTracks) throws ReflectiveOperationException {
+        Set<Object> pending = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        pending.addAll(selection);
+        var state = new MappingState(ArrangementNoteQuery.Detail.NOTES, 20000);
+        List<Object> tracks = new ArrayList<>();
+        collectArrangerTracks(invoke(project, "getTrackGroup"), groupType, tracks);
+        int excluded = 0;
+        for (int index = 0; index < tracks.size() && !pending.isEmpty(); index++) {
+            Object item = tracks.get(index);
+            if (selectedTracks && !pending.remove(invoke(item, "getTarget"))) continue;
+            Object track = invoke(item, "asTrack");
+            var clips = new ArrayList<ArrangementSnapshot.ClipInfo>();
+            int midiIndex = 0;
+            for (Object event : asList(invoke(invoke(track, "clipTimeline"), "getEvents"))) {
+                boolean midi = noteType.isInstance(event);
+                if (selectedTracks || pending.remove(invoke(event, "getTarget"))) {
+                    if (midi) {
+                        var clip = mapClip(event, midiIndex, state);
+                        state.clipCount++;
+                        state.selectedNotes += clip.contentNoteCount();
+                        if (state.truncated || state.selectedNotes > state.maxNotes || state.clipCount > 128) {
+                            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER,
+                                "arrangement_selected_note_clips", "選択を128クリップ、合計20000音以内に減らしてください");
+                        }
+                        clips.add(clip);
+                    } else {
+                        excluded++;
+                    }
+                }
+                if (midi) midiIndex++;
+            }
+            if (selectedTracks || !clips.isEmpty()) {
+                state.tracks.add(new ArrangementSnapshot.TrackInfo(index, stringValue(invoke(item, "getTitle")),
+                    List.of(), booleanValue(invoke(track, "isActive")), groupType.isInstance(item), clips));
+            }
+        }
+        var result = new ArrangementSnapshot(state.detail, state.tracks, state.clipCount,
+            state.contents.size(), state.selectedNotes, false).toMap();
+        result.put("document", document);
+        result.put("scope", selectedTracks ? "tracks" : "clips");
+        result.put("excluded", excluded);
+        result.put("unmatched", pending.size());
+        return result;
+    }
+
     public ArrangementPianoRollSnapshot readPianoRoll(ArrangementPianoRollQuery query) {
         return readProject(
             NOTE_RANGE_OPERATION,
@@ -855,7 +918,7 @@ public class BitwigArrangementReader {
             Class<?> noteClipClass,
             Class<?> trackGroupClass,
             ArrangementNoteQuery query) throws ReflectiveOperationException {
-        MappingState state = new MappingState(query);
+        MappingState state = new MappingState(query.detail(), query.maxNotes());
         Object rootTrackGroup = invoke(apiProject, "getTrackGroup");
         mapTrackGroup(rootTrackGroup, noteClipClass, trackGroupClass, query, List.of(), state);
 
@@ -993,8 +1056,8 @@ public class BitwigArrangementReader {
             lowestMidiNote = lowestMidiNote == null ? midiNote : Math.min(lowestMidiNote, midiNote);
             highestMidiNote = highestMidiNote == null ? midiNote : Math.max(highestMidiNote, midiNote);
 
-            if (state.query.detail() == ArrangementNoteQuery.Detail.NOTES
-                    && notes.size() < state.query.maxNotes()) {
+            if (state.detail == ArrangementNoteQuery.Detail.NOTES
+                    && notes.size() < state.maxNotes) {
                 notes.add(new ArrangementSnapshot.NoteInfo(
                     doubleValue(invoke(note, "getTime")),
                     doubleValue(invoke(note, "getDuration")),
@@ -1579,7 +1642,9 @@ public class BitwigArrangementReader {
     }
 
     private static final class MappingState {
-        private final ArrangementNoteQuery query;
+        private final ArrangementNoteQuery.Detail detail;
+        private final int maxNotes;
+        private int selectedNotes;
         private final Map<Object, ContentData> contents = new HashMap<>();
         private final List<ArrangementSnapshot.TrackInfo> tracks = new ArrayList<>();
         private int nextTrackIndex;
@@ -1589,8 +1654,9 @@ public class BitwigArrangementReader {
         private boolean clipMatched;
         private boolean truncated;
 
-        private MappingState(ArrangementNoteQuery query) {
-            this.query = query;
+        private MappingState(ArrangementNoteQuery.Detail detail, int maxNotes) {
+            this.detail = detail;
+            this.maxNotes = maxNotes;
         }
     }
 

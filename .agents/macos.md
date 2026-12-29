@@ -36,3 +36,11 @@
 - Bitwig の CoreMIDI 初期化失敗は ~/Library/Logs/Bitwig/engine.log の Initializing CoreMIDI client と continuing without it を起点に、macOS の log show で com.apple.coremidi と MIDIServer を同時刻で比較する。ioreg の USB 認識、別プロセスの MIDIClientCreate と入出力列挙、Bitwig 内の接続成否は別々に確認する。
 
 - SV2 のスクリプトメニューとサブメニューはホストの別ウィンドウ（menu）。親を前面化してメニューを開き、以後は再アクティブ化を省いた一時版で各 ID を取得してクリックできた。画面倍率はキャプチャとウィンドウの寸法から照合する。
+
+- Companion の比較画面は @4 接続後、MCPSession で arrangement_selected_note_clips を取得する。実機の同名2件で模擬ノブ・ボタン送信、表示の切替と A/B 交換、差分移動を確認。Swift の AppKit テストが制限環境で signal 6 のときは通常の macOS 環境で ./swift-local test を再実行する。
+
+- 比較詳細のホイールは NSView.scrollWheel で受け、精密入力の蓄積・同方向の90ms制限・慣性除外を適用。実画面で1ページ相当の上下入力が×1→×2→×1になった。比較用 @5 の位置だけは MIDI 値範囲を超えるので Wire.command で別途範囲を検証する。
+
+- 比較パネルは project_snapshot の global_scale.root_note と scale_type を使う。Bitwig 6.2 Beta 3 標準23スケールと CompareScale の音程を照合済み。コントローラー接続中も snapshot を750ms間隔で読み、未知のスケールでは黒鍵の背景に戻す。
+
+- Companion の MIDI 比較はクリップ単体から2トラックへ切り替えて戻る操作を実画面確認。トラックモードは scope=tracks を照合し、トラックごとにクリップの相対拍に開始拍を加えた後、曲頭基準の共通時間軸で比較する。

@@ -286,6 +286,7 @@ public class McpServerManager {
                 GetClipsInSceneTool.getClipsInSceneSpecification(clipSceneController, structuredLogger),
                 SceneManageTool.specification(clipSceneController, structuredLogger),
                 ArrangementApplyLauncherScenesTool.specification(clipSceneController, structuredLogger),
+                ArrangementTool.selected(arrangementController, structuredLogger),
                 ArrangementTool.specification(arrangementController, structuredLogger),
                 ArrangementImportMidiTool.specification(arrangementController, structuredLogger),
                 ArrangementMidiEditTool.specification(arrangementController, structuredLogger),

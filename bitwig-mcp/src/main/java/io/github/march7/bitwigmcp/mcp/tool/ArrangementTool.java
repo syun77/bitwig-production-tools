@@ -23,6 +23,22 @@ public class ArrangementTool {
     private static final int DEFAULT_MAX_NOTES = 256;
     private static final int MAX_NOTES = 2_000;
 
+    public static McpServerFeatures.SyncToolSpecification selected(
+            ArrangementController controller, StructuredLogger logger) {
+        String name = "arrangement_selected_note_clips";
+        var tool = McpSchema.Tool.builder().name(name)
+            .description("Read selected Arranger MIDI clips with original notes and loop bounds. "
+                + "Set selected_tracks to read all MIDI clips on each selected arranger track. identity_only returns just the current document token.")
+            .inputSchema(io.github.march7.bitwigmcp.mcp.McpJson.MAPPER, """
+                {"type":"object","properties":{"identity_only":{"type":"boolean"},"selected_tracks":{"type":"boolean"}},"additionalProperties":false}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(name, logger,
+                () -> controller.selectedNoteClips(request.arguments() != null
+                    && Boolean.TRUE.equals(request.arguments().get("identity_only")),
+                    request.arguments() != null && Boolean.TRUE.equals(request.arguments().get("selected_tracks"))))).build();
+    }
+
     public static McpServerFeatures.SyncToolSpecification specification(
             ArrangementController arrangementController, StructuredLogger logger) {
         var schema = """

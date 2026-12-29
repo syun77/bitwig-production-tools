@@ -48,3 +48,11 @@
 - 評価モードでは上段1〜4（89、90、40、41）が INSERT・見送り・保留・採用。下段6・7（93、94）は routeReview を通過し Bitwig 側で処理。標準版と導入版の Tests/controller.cjs で確認。返信はリング8値、INSERT LED の点灯値、採否、A固定、反復、非表示の13値。下段1・3（87・91）が反復・見送り非表示で、下段4（92）は送信しない。非表示は一覧読込時にオン。Tests/loopback.py は未接続の起動直後に実行し、返信の末尾2値の切替も確認する。上段6・7（43、44）は Companion がサンプル時のみ再生・停止として処理。上段1の点滅は Companion の返信9番目で1秒ごとに切り替える。Tests/loopback.py の音量はノブ5（添字4）。
 
 - 評価ノブは Panel.swift の Rating 拡張で明度を決める。「理想的」の明度と0.5秒の発光は Review.swift の Rating.isIdeal を共有する。PanelTests.testRatingDialBrightness で段階を検証できる。
+
+## モードの区別
+
+- X-TOUCH MINI RX MIDI DATA の Operation Mode Select は GLOBAL CH の CC 127、値0が Standard、1が MC。現行スクリプトは MC 専用。通常／評価は本体モードを保って startReview と finishReview で切り替える。Companion の評価表示設定とは独立。
+
+- 通常時の SHIFT＋上段8 は Companion の 61178 へ @4 を定期送信して MIDI 比較を開始する。評価は @1。比較中のノブ押下は32〜34、上段1〜3は89・90・40。標準版とノート編集機能のある導入版の Tests/controller.cjs が通過。個人版を更新するときはリポジトリ版で全置換せず差分を照合する。
+
+- 比較中は @5,再生フラグ,拍×960 の整数値で現在位置を通知し、@4 の周期でも再送する。上段4/6/7 は MIDI 41/43/44。標準・導入版の controller.cjs と Companion の模擬入力で確認。上段6相当から transport_control で実機停止位置が差分拍へ移動し、復帰後の current_beat が元値に一致した。

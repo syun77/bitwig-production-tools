@@ -282,6 +282,12 @@ Avenger 2.5.3 の ARP 画面右上にあるプリセットメニュー（三本�
 末尾休符を含む1周の長さ `clip_length_beats` を四分音符単位で渡す。
 16ステップなら 1/16 は 4 拍、1/16T は 8/3 拍。指定を省略すると最後のノート終端が使われる。
 
+## アレンジャーで選択中の MIDI クリップを読む
+
+`python3 bitwig-mcp/tools/bitwig-mcp.py call arrangement_selected_note_clips '{}'` は、選択したイベント本体を各トラックのタイムラインと照合し、元のノート、開始位置、再生オフセット、ループ情報を返します。同名のクリップやリンクしたクリップも別々に扱います。`{"selected_tracks":true}` を指定すると、アレンジャーで選択した各トラックにある全 MIDI クリップを返します。空トラックも保持し、応答の `scope` は `tracks` になります。上限は128クリップ・合計20,000音です。非 MIDI 件数は `excluded`、未照合件数は `unmatched` です。後者がある場合は全件一致と判断できません。`{"identity_only":true}` で現在のドキュメント識別子だけを取得できます。
+
+[比較パネル](../X-TOUCH%20MINI%20Companion/MIDI_COMPARE.md) は SHIFT＋上段8で開きます。Synthesizer V 用のコピーは次の MCP 操作を使います。
+
 ## Synthesizer V との連携
 
 ### 選択クリップを Synthesizer V にコピーする（macOS）
@@ -289,8 +295,6 @@ Avenger 2.5.3 の ARP 画面右上にあるプリセットメニュー（三本�
 1. Bitwig のアレンジャーで MIDI クリップを1つ選択します。
 2. MCP の `midi_copy_to_clipboard` を引数 `{}` で呼びます。開始時に「MDIクリップのコピー開始」と表示します。成功するとクリップボードが上書きされ、応答の `note_count` でノート数を確認できます。
 3. Synthesizer V Studio 2 Pro で[既存の貼り付けスクリプト](../midi-copy/README.md)「Bitwig MIDIを貼り付け」を実行します。
-
-[X-TOUCH MINI](../x-touch-mini/README.md) の通常モードでは、下段1（SHIFT）を押しながら上段8を押すと同じコピー処理を実行します。MCP 拡張はこの操作専用に TCP `127.0.0.1:61179` で待ち受け、コピー要求にノート数またはエラーを返します。ほかのツールの呼び出しやノートデータの取得には使えません。ポートが使用中の場合はコントローラー設定で拡張のログを確認してください。
 
 リポジトリ直下から付属の MCP クライアントで呼ぶ場合は次のコマンドを使います。
 

@@ -53,6 +53,10 @@ public class ArrangementController {
         return arrangementReader.readPianoRoll(query).tracks().getFirst();
     }
 
+    public Map<String, Object> selectedNoteClips(boolean identityOnly, boolean selectedTracks) {
+        return arrangementReader.selectedNoteClips(identityOnly, selectedTracks);
+    }
+
     public Map<String, Object> getNoteClips(ArrangementNoteQuery query) {
         logger.info("ArrangementController: Reading arranger note clips (" + query.detail() + ")");
         return arrangementReader.readNoteClips(query).toMap();

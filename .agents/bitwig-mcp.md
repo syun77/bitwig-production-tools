@@ -32,6 +32,7 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - Bitwig 6.2 Beta 3 のアレンジャー読み取りは、ドキュメント固有の `nis()` と `EsT(Runnable)` を使用する。書き込みは `uIz()` → `cyZ.appendChanges(Runnable)` → `finally hIy()` の編集トランザクション内で行う。これらは Bitwig の内部 API なので、Bitwig 更新時に実動作を再確認する。
 - `arrangement_import_midi_notes` の引数は絶対パスの `midi_path`、0 起点の `track_index`、四分音符単位で 0 起点の `start_beat`。ノートの音程、拍位置、長さ、チャンネル、ベロシティを取り込み、テンポ、拍子、CC は適用しない。対象はインストゥルメント／ハイブリッドトラック。既存クリップと重なる挿入は拒否する。実プロジェクトで 172 拍への挿入と 89 ノートの独立読み取りを確認済み。
 - `sampler_get_average_pitch` は 6.2 Beta 3 の Sampler 内部解析を使用する。無音でもネイティブ平均が補間値を返すことがあるので、信頼できる非無音フレームを確認する。Tuner のライブ出力は `utility_device` の `read_tuner`。
+- Sliced の分割方式 pitch は分割基準。BitwigSamplerSlices.meanPitch は素材先頭から全長を指定し、スライス別の音高や解析カーブは返さない。平均ピッチの実機確認記録は Single のみ。Grid Sampler の Pitch Out は再生位置の解析値。
 
 - 右側ブラウザーパネルは Controller API 26 の `createBrowserPanel()` で一度だけ生成し、`Application.focusPanel("BROWSER")` で表示する。ソース名は `allSources().names()` の表示言語に従う。日本語 UI では「サンプル」で検証済み。
 - BrowserPanel の `createFilterBank()` で各表示セクションと候補を取得できる。検索時の解除は `clearAllFiltersAction()` を使う。6.2 Beta 3 では個別ワイルドカードを選ぶと要約が解除されても結果が残る場合があった。
@@ -166,3 +167,7 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - synthv_retake は single と range のどちらも、指定がなければ all（ピッチ、タイミング、声色）を使用する。対象プレビューの preview_token を同じ指定に付けて dry_run=false で実行する。
 
 - synthv_tuning は Receiver v6 を使用する。Java と受信 Lua のメールボックス往復は SynthVTuningTest.realLuaMailboxRoundTrip で確認できる。Lua が PATH にない場合はスキップされるので Gradle の XML を確認する。復元には同じ拍範囲・vocal_modes・グループ・登録状態が必要。
+
+- Bitwig 6.2 Beta 3 のアレンジャー複数選択は文書スレッドで ApiProject.getTarget → yQw → aMd → fsT → gDu を読み、各 timeline event の getTarget と参照同一性で照合する。arrangement_selected_note_clips で同時刻・同名の別トラック2件を実機確認。曲名やクリップ名をキーにしない。内部 API のため更新時に再検証する。
+
+- Bitwig 6.2 Beta 3 のエディター選択トラックは document.yQw().hzB().gDu() とトラックの getTarget() を参照同一性で照合する。arrangement_selected_note_clips の selected_tracks=true で1件と複数件の取得を実機確認。クリップ選択とトラック選択は独立している。
