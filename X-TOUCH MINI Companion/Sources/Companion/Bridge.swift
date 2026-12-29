@@ -32,6 +32,27 @@ final class Bridge {
   private var lastPing = ProcessInfo.processInfo.systemUptime
   private var timer: Timer?
   private(set) var comparing = false
+  let navigation = CueNavigation()
+  var navigating: Bool { navigation.snapshot != nil }
+  var navigationVisibility: (Bool) -> Void = { _ in }
+  func toggleTimeline() {
+    guard navigating else { return }
+    peer?.send(content: Wire.frame("T"), completion: .idempotent)
+  }
+  func seek(_ beat: Int) {
+    guard navigation.timeline, (0...999999999).contains(beat) else { return }
+    peer?.send(content: Wire.frame("P,\(beat)"), completion: .idempotent)
+  }
+  func swapTempo() {
+    guard let peer, let target = navigation.beginSwap() else { return }
+    peer.send(content: Wire.frame("B,\(target)"), completion: .idempotent)
+  }
+  func jump(revision: Int, id: Int) {
+    guard let snapshot = navigation.snapshot, snapshot.revision == revision,
+      snapshot.markers.contains(where: { $0.id == id }) else { return }
+    peer?.send(content: Wire.frame("N,\(revision),\(id)"), completion: .idempotent)
+  }
+  var comparePinned: () -> Bool = { false }
   var compareVisibility: (Bool) -> Void = { _ in }
   var compareCommand: ([Int]) -> Void = { _ in }
   var visibility: (Bool) -> Void = { _ in }
@@ -60,7 +81,7 @@ final class Bridge {
       guard let self, self.peer != nil else { return }
       if ProcessInfo.processInfo.systemUptime - self.lastPing > 3 {
         self.end()
-      } else if self.review.linked || self.comparing {
+      } else if self.review.linked || self.comparing || self.navigating {
         self.reply()
       }
     }
@@ -68,6 +89,10 @@ final class Bridge {
   func end() {
     peer?.cancel()
     peer = nil
+    if navigating {
+      navigation.receive(nil)
+      navigationVisibility(false)
+    }
     if comparing {
       comparing = false
       compareVisibility(false)
@@ -79,16 +104,18 @@ final class Bridge {
     }
   }
   private func reply() {
-    if comparing {
-      peer?.send(content: Wire.frame("0,0,0,0,0,0,0,0,0,0,0,0,0"), completion: .idempotent)
-      return
-    }
-    guard review.linked else { return }
-    let values =
-      review.rings + [
+    let values: [Int]
+    if navigating {
+      values = Array(repeating: 0, count: 13)
+    } else if comparing {
+      values = Array(repeating: 0, count: 8) + [comparePinned() ? 1 : 0, 0, 0, 0, 0]
+    } else {
+      guard review.linked else { return }
+      values = review.rings + [
         review.isLit(Review.insertNote) ? 1 : 0, review.rating.decision,
         review.reference == nil ? 0 : 1, review.repeatAudio ? 1 : 0, review.hideRejected ? 1 : 0,
       ]
+    }
     peer?.send(
       content: Wire.frame(values.map(String.init).joined(separator: ",")), completion: .idempotent)
   }
@@ -100,7 +127,22 @@ final class Bridge {
       while let newline = self.input.firstIndex(of: 10) {
         let line = self.input.prefix(upTo: newline)
         self.input.removeSubrange(...newline)
+        if !self.comparing, !self.review.linked, let snapshot = CueSnapshot.parse(line) {
+          let opening = !self.navigating
+          self.lastPing = ProcessInfo.processInfo.systemUptime
+          self.navigation.receive(snapshot)
+          if opening { self.navigationVisibility(true) }
+          self.reply()
+          continue
+        }
         guard let c = Wire.command(line) else { continue }
+        if self.navigating {
+          if c.first == 5, c.count == 3, self.navigation.timeline {
+            self.navigation.position = max(0, Double(c[2]) / 960)
+          }
+          if c == [6] { self.lastPing = ProcessInfo.processInfo.systemUptime }
+          continue
+        }
         if c == [4] && !self.review.linked {
           self.lastPing = ProcessInfo.processInfo.systemUptime
           if !self.comparing {
@@ -122,7 +164,7 @@ final class Bridge {
         }
         self.reply()
       }
-      if done || error != nil || self.input.count > 128 { self.end() } else { self.receive(conn) }
+      if done || error != nil || self.input.count > 256 * 1024 { self.end() } else { self.receive(conn) }
     }
   }
 }

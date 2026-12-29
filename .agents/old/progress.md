@@ -1588,3 +1588,93 @@
 - MCP実機でトラック2件（15＋4クリップ、1133音）、クリップ単体39音を同時に区別。./swift-local build 成功。CompareModeTests.swift と Tests/controller.cjs を追加・更新しノブ4を標準版／導入版で確認。次はテストと署名付きビルド。
 - Gradle 126件、Swift 49件成功、sRGB [48,48,48] 確認。MIDI_COMPARE.md と Companion・コントローラー・MCP の README を更新。次は導入して実画面で選択を照合。
 - 最終見直しで単体の表示範囲・選択変更時のインデックス・単体時の比較操作無効化を確認。./build.sh、codesign --verify --deep --strict、cmp、git diff --check 成功。更新版で単体39音と2トラック（949音＋184音、差分672箇所）の往復、スケール行を実画面確認。1トラックは実MCP読取と合成データによる集約を確認。テスト接続終了、楽曲変更なし。
+
+### MIDI 比較のコード判定（完了）
+
+- 目的・完了条件：クリップ／トラックの単体および全選択のノートから、コード名を時間軸に表示して再生と編集に追従させる。次は既存の判定処理の照合。
+- CompareChords.swift に全選択の音高集合・最低音からの判定、同時音／1拍モードを追加。CompareModel.swift / ComparePanel.swift で全行を集約し、コード欄、再生位置・ホバー、ノブ5押下のモード切替を実装。次はビルドと合成データ試験。
+- ./swift-local build 成功。CompareChordTests.swift に判定・重複・休符・拍境界・全選択・編集再計算・整列方式の試験、Tests/controller.cjs にノブ5を追加。標準版と実機導入版の node Tests/controller.cjs 成功。次は全テストと署名付きビルド。
+- 実機環境 ./swift-local test 53件成功。MIDI_COMPARE.md、Companion とコントローラーの README に操作、判定と限界を記載。次は実画面と署名検証。
+- ./build.sh で更新版を導入、codesign --verify --deep --strict と git diff --check 成功。模擬信号で実際の選択2トラックの合算と1拍モードの表示を確認。検証終了後 Companion を再起動し待受確認。物理ノブは未操作。残作業・障害なし。
+
+### MIDI 比較の選択追従と単体色（完了）
+
+- 目的・完了条件：選択変更の自動取得可否を確認し、可能な範囲で実装とテストを行う。
+- 現モード内で追従。クリップ固定は任意にする。単体のノート色を Bitwig と一致させるため、ArrangementSnapshot と BitwigArrangementReader に RGB を追加し拡張をビルドする。
+- ./gradlew --settings-file local.settings.gradle.kts test bwextension 成功、既存拡張を退避して導入、cmp 一致。Bitwig 再起動後に color_rgb を確認。Companion の ClipComparison、CompareModel、ComparePanel に選択追従、任意固定、単体色を実装。次はテスト。
+- 55テストとリリースビルド成功。実機応答はクリップ1件とトラック2件。クリップRGBが0のため透明色の判別を追加し、再検証する。
+- 透明ならトラック色を使うよう修正。CompareTransportTests に選択追加・解除・再選択・固定競合・色変更・透明・黒を追加。MIDI_COMPARE.md と各 README 更新。Gradle test bwextension、./swift-local test 全55件、./build.sh、codesign --verify --deep --strict、git diff --check 成功。更新版起動、61178 待受確認。
+- Bitwig 再起動なしで CLI arrangement_selected_note_clips の実機応答から選択クリップ1件（透明）と選択トラック2件の色を確認。実画面での選択変更は既存の手動確認項目を参照。
+
+### MIDI 比較の固定操作（完了）
+
+- 目的・完了条件：通常時の再取得を取り除き、上段1でクリップ固定を切替。取得失敗時だけ手動再試行でき、自動復旧も検証する。
+- CompareModel と ComparePanel で固定操作と取得処理を共通化。ClipComparison、CompareTransport の案内と MIDI_COMPARE.md、各 README を更新。Tests/controller.cjs は標準・導入版とも成功。次は最終整理と再テスト。
+- 最終整理：監視処理の名前と固定判定を整理し、更新後の行数で次の待機間隔を決定。CompareTransportTests にトラックモードで固定しない試験を追加。初回56件成功、再検証・署名ビルドへ。
+- 最終確認は ./swift-local test 57件成功、node Tests/controller.cjs 標準・導入版成功、./build.sh と codesign --verify --deep --strict、git diff --check 成功。旧版退避後に更新版起動、61178待受確認。物理操作は既存の確認項目に残す。
+
+### 選択固定の点灯色（完了）
+
+- 目的・完了条件：ComparePanel.swift で固定中だけ明るい緑背景と黒文字を表示し、解除時の外観、操作は維持。テストと署名ビルド後に反映。
+- 緑背景と黒文字の変更で57件、署名ビルド成功。追加要件は上段1 LEDの点灯・消灯。Bridge の既存9番目の値を固定フラグに使う。
+- 最終整理で App.swift と Bridge.swift の状態参照を既存のコールバック方式に統一。返信を共通化し、Tests/controller.cjs に点灯と消灯の試験を追加。操作ガイドも更新。
+- 最終確認は ./swift-local test 57件、標準と導入版の node Tests/controller.cjs、./build.sh、署名、git diff --check 成功。旧版退避・更新版起動後、選択1件で模擬 @4、@3,89、@4、@3,89 の返信9番目は0→1→1→0。物理LED目視は既存の確認項目に残す。
+
+### ルート音の背景（完了）
+
+- 目的・完了条件：グローバルスケールのルートだけ各オクターブで淡い黄系に変更。その他の色を維持し、同じ構成音でルートだけ変わる場合も検証する。
+- CompareScale.swift でルートを保持。ComparePanel.swift と MIDI_COMPARE.md のルート背景を #403E2C に設定。CompareScaleTests.swift に平行調と複数オクターブの確認を追加。テストとビルドへ。
+- ./swift-local test 全57件、./build.sh、codesign --verify --deep --strict、git diff --check 成功。旧版を退避し更新版起動、61178待受確認。実画面の色味は未確認。
+
+## Companion ナビゲーション（2026-12-29 22:45 JST・実装導入済み）
+
+- 着手。ALT＋上段8で一覧、ノブ1・クリックでキュー移動とビュー追従。既存差分を保持し、API確認後に実装・テスト・ビルド。
+- コントローラーとApp・Bridge・Navigation、試験を実装。標準・個人版の一時コピーでnode試験成功。./swift-local test を /private/tmp/xtnav.zD3k/test.log で確認中。
+- Swift 59件成功。共通パネル設定を整理、一覧変更時と選択変更時だけ詳細送信。空一覧・古いクリックの回帰試験追加。最終 test と build.sh は /private/tmp/xtnav.zD3k/{final,build}.log を確認。
+- App・Bridge・Navigation、NavigationTests、controller.cjs、標準と個人版スクリプト、両README、.agents/x-touch-mini.mdを更新。./swift-local test 59件、標準・導入版 node Tests/controller.cjs、./build.sh、署名、git diff --check 成功。61179 は Bitwig が使用中。59327 で隔離した Bridge の64件分割受信・古い要求除外・クリック返信・生存通知・切断を確認。
+- ユーザー指定で個人版を Controller Backups/X-TOUCH MINI/20261229-224421 に退避し更新。Companion を再起動し 61178 待受確認。Bitwig は終了していない。実機確認は PROGRESS.md 参照。
+
+## ナビゲーションのBPM入れ替え（2026-12-29 22:56 JST・導入済み）
+
+- 着手。上部に現在BPM・入力・入れ替えを設置し、143→80→143と外部更新を検証して個人版へ反映する。
+- App・Bridge・Navigation・標準/個人版スクリプト・NavigationTests・controller.cjs を実装。両版node試験で143→80→143、失敗・外部変更を確認。./swift-local test は /private/tmp/xtbpm.iWfM/test.log。
+- Swift 61件成功。BPM欄をtempoBarに分離し、値の購読をBitwig MCPと整合。再試験とビルド中（/private/tmp/xtbpm.iWfM/final.log、build.log）。
+- 両README、.agents/x-touch-mini.md更新。整理後Swift 61件・標準と導入版のnode・build.sh・署名検証・git diff --check成功。Controller Backups/X-TOUCH MINI/20261229-225540 退避後に更新。Companion再起動後、模擬接続で実画面に80を入力しボタン2回で現在143→80→143、欄80→143→80を確認。実曲は未変更。
+
+## D1 Piano1 → テトA
+- 完了。67〜74小節、264拍から39音を転送。テトAの258〜300拍は事前に空。verified=39、独立読み戻しで39音。コピー側の16、18、20音目のみ末尾の重複を解消（最大約5.7ms）。歌詞la、未保存。
+
+## Companion 横長タイムライン
+- 進行中。表示切替と1拍移動を実装し、テスト・導入を確認。
+- App・Bridge・Navigation・BeatTimeline・標準JSを変更。@5の位置通知を共用。Swift試験開始。
+- 標準JS試験成功。Swift全体はCompareModeTests付近でsignal 6。追加試験込みで再実行。
+- JSの移動と位置送信を共通化、一覧の元フレーム復帰、README更新。Swift再試験でナビ6件通過後PanelTests付近でsignal 6。整理後に再検証とビルド。
+- XCTest非同期処理の終了時にsignal 6、dSYM生成が制限されたため通常環境で再試験とビルド。旧版をtimeline.DYJTMlへ退避。
+- 完了。共通化後、通常環境でSwift 63件、標準・個人版node Tests/controller.cjs、build.sh、署名、git diff --check成功。個人版に差分導入・Companion再起動。模擬接続の実画面で67.1→67.2→73.1、T/P,265/P,288/Tを確認し終了。BPM入力80を復帰。
+
+## Companion ホイール操作
+- 進行中。通常ズーム、SHIFT表示だけ移動、ALT再生位置と追従移動。実装・試験・導入を確認する。
+- BeatTimeline、Navigation、NavigationTestsに操作と追従状態を追加。Swift試験開始。
+- Swift 65件成功。追従をページ・固定・位置追従に整理、ラベル間隔と表示終端を共通化。README更新。再試験・ビルド。
+- 再検証65件、node、署名検証、git diff --check成功。wheel.VFXOx6退避済み。更新版を模擬接続で確認する。
+- 完了。更新版を再起動。実画面の模擬接続でホイール32→16→32拍と拡大後の67.1→67.2クリックを確認。修飾キーは単体試験で検証。模擬接続は終了済み。
+
+## D1 Piano2 → テトB
+- 完了。264〜296拍。verified=39、テトBの独立読み戻しで全音の音高と開始一致。16・18・20音目の末尾をコピー側で丸め補正。最大差0.000000386拍。仮歌詞la。未保存。
+
+## D1 テトA→B 歌詞と譜割り
+- 完了。D1のテトBを39→42音に分割、歌詞・開始・長さはテトAと全件一致しBの音高を維持。一時スクリプト撤去・再スキャン後、テトA全487音とBの対象外368音の不変を確認。未保存。
+
+## MCPでの譜割り同期の可否
+- 調査完了。公開7ツール・SynthVTool.java・BitwigReceiver.lua・D1の実行済みLuaを照合。既存歌詞転送は分割非対応。受信側にsetTimeRangeとaddNoteを組み込む案。実装・曲変更なし。
+
+## sync_rhythm 実装
+- 進行中。Java・Lua・試験・文書を更新し、既定維持と同期の検証・導入を行う。
+- 追加依頼。ナビをタイムライン初期表示にして切替と起動状態を検証。
+- ナビ初期値・テスト・両README更新。標準と導入版node成功。default.RbCdrsに退避。同期は重なりから単音対応を判定、プレビューで対象を固定。
+- SynthVToolとSynthVRhythmに同期計画、preview_token、読み戻しを実装。Javaビルド確認を開始。
+- Java compileJava成功、Receiver v7にcheckrhythm/rhythmの検査・Undo・巻き戻しを実装。模擬検証開始。
+- D1データで複数経路を検出。同一グループ同音高に限定して許容し、異音高の曖昧な対応は拒否。Java模擬試験追加。
+- D1の控えでJava計画とLua模擬受信を連結し、実編集後の42行と完全一致。トークン検証共通化・復元検査・再適用試験と文書を整備。全試験・ビルド開始。
+- 全試験Java128、Python16、Lua3、標準・個人版node、D1保存データ再照合とビルド成功。導入確認へ。
+- 完了。導入前の差分はSynthV関連3クラスのみ。~/.bitwig-mcp/before-rhythm.HT7D0Q に旧版を退避。拡張・Receiver v7両版のファイル一致確認。タイムライン初期表示はコントローラーの初期値のみ変更し、整理後の標準・個人版でnode再試験成功。実曲は未変更。

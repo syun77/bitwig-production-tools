@@ -1,6 +1,7 @@
 import Foundation
 
 struct CompareScale: Equatable {
+  private let rootPitchClass: Int
   private let pitches: Set<Int>
 
   init?(snapshot: Fields) {
@@ -10,9 +11,11 @@ struct CompareScale: Equatable {
       let root = scale["root_note"] as? String,
       let key = Self.pitchClass(root)
     else { return nil }
+    rootPitchClass = key
     pitches = Set(intervals.map { ($0 + key) % 12 })
   }
 
+  func isRoot(_ note: Int) -> Bool { note % 12 == rootPitchClass }
   func contains(_ note: Int) -> Bool { pitches.contains(note % 12) }
 
   private static func pitchClass(_ root: String) -> Int? {

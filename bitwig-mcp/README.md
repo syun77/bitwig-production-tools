@@ -91,7 +91,7 @@ python3 tools/bitwig-mcp.py --wait 10 call device_preset_page_list '{"track_inde
 | `synthv_tuning` | [調声と復元](#synthesizer-v-の調声と復元)。ノート・音素の属性とカーブの取得、編集、バックアップ、復元。 |
 | `synthv_retake` | 指定ノートまたは区間に AI リテイクを生成して選択する。種類を省略するとピッチ・タイミング・声色すべて。既定はプレビュー。 |
 | `synthv_set_lyrics` | 開始拍順に1ノート1要素で歌詞を設定する。既定はプレビュー。 |
-| `synthv_copy_lyrics` | 2つの受信セッション間で開始位置を照合し、歌詞だけを転送する。既定はプレビュー。 |
+| `synthv_copy_lyrics` | 歌詞をコピーする。sync_rhythm で転送先の音高を保って譜割りも同期可能。既定はプレビュー。 |
 | `midi_copy_to_clipboard` | 選択中のアレンジャー MIDI クリップを Synthesizer V 用に macOS クリップボードへコピーする。 |
 | `arrangement_get_note_clips` | MIDI クリップの一覧を取得し、指定クリップの元ノートを詳しく読む。ループの繰り返しは展開しない。 |
 | `arrangement_transcribe_to_midi` | [トラックを区間指定で採譜](#トラックを区間指定で採譜)し、同じ位置に新しい MIDI クリップを配置して読み戻す。 |
@@ -284,7 +284,7 @@ Avenger 2.5.3 の ARP 画面右上にあるプリセットメニュー（三本�
 
 ## アレンジャーで選択中の MIDI クリップを読む
 
-`python3 bitwig-mcp/tools/bitwig-mcp.py call arrangement_selected_note_clips '{}'` は、選択したイベント本体を各トラックのタイムラインと照合し、元のノート、開始位置、再生オフセット、ループ情報を返します。同名のクリップやリンクしたクリップも別々に扱います。`{"selected_tracks":true}` を指定すると、アレンジャーで選択した各トラックにある全 MIDI クリップを返します。空トラックも保持し、応答の `scope` は `tracks` になります。上限は128クリップ・合計20,000音です。非 MIDI 件数は `excluded`、未照合件数は `unmatched` です。後者がある場合は全件一致と判断できません。`{"identity_only":true}` で現在のドキュメント識別子だけを取得できます。
+`python3 bitwig-mcp/tools/bitwig-mcp.py call arrangement_selected_note_clips '{}'` は、選択したイベント本体を各トラックのタイムラインと照合し、元のノート、開始位置、再生オフセット、ループ情報を返します。同名のクリップやリンクしたクリップも別々に扱います。トラックとクリップの色を取得できた場合は、それぞれの `color_rgb` に RGB 整数（0xRRGGBB）を返します。`{"selected_tracks":true}` を指定すると、アレンジャーで選択した各トラックにある全 MIDI クリップを返します。空トラックも保持し、応答の `scope` は `tracks` になります。上限は128クリップ・合計20,000音です。非 MIDI 件数は `excluded`、未照合件数は `unmatched` です。後者がある場合は全件一致と判断できません。`{"identity_only":true}` で現在のドキュメント識別子だけを取得できます。
 
 [比較パネル](../X-TOUCH%20MINI%20Companion/MIDI_COMPARE.md) は SHIFT＋上段8で開きます。Synthesizer V 用のコピーは次の MCP 操作を使います。
 
@@ -308,7 +308,7 @@ MCP 拡張が選択クリップを直接読み、`/usr/bin/pbcopy` に `bitwig-s
 
 ### Synthesizer V Studio 2 の歌詞編集（macOS）
 
-[常駐 Lua の導入手順](../midi-copy/README.md) に沿ってBitwig MIDI Receiver v6 を導入し、SV2 のスクリプトパネルを表示したままにします。次回からオーディオエンジンの有効化で自動起動します。パネルが非表示のときは引き続き手動起動できます。
+[常駐 Lua の導入手順](../midi-copy/README.md) に沿ってBitwig MIDI Receiver v7 を導入し、SV2 のスクリプトパネルを表示したままにします。次回からオーディオエンジンの有効化で自動起動します。パネルが非表示のときは引き続き手動起動できます。
 初回登録時はパネルの ID 先頭12桁を `synthv_list` の完全な ID と照合します。手動で1台ずつ起動する場合は増えた ID からも確認できます。配列順は不定です。
 
 1. 登録する各トラックに一意の名前を付け、通常のデバイス列に SV2 を1台置きます。SV2 の「ファイル」から「ホスト内に保存」を選ぶと、Bitwig が各インスタンスを個別に保存します。外部保存では各台に別の .svp が必要です。Bitwig の保存だけでは外部ファイルは更新されません。
@@ -336,9 +336,22 @@ python3 tools/bitwig-mcp.py call synthv_copy_lyrics '{"source_track":"歌A","tra
 - コピーは開始拍の完全一致が既定です。`merge_extra:true` はコピー元だけにある音の歌詞を直前の対応音へ区切りなしで連結します。空白・特殊記号の発音は自動調整しません。先頭が合わない場合やコピー先だけにある音は拒否します。
 - 同時開始、共有グループへの書き込み、制御文字、範囲内2000音超、128 KiB を超える要求には対応しません。タイムアウト時は再送前に対象を再取得します。
 
+#### コーラスの譜割りも同期する
+
+受信側に Bitwig MIDI Receiver v7 を導入します。両トラックが接続済みなら、操作ごとにプラグイン画面を開く必要はありません。4/4 の67〜74小節を指定する例です。
+
+```sh
+python3 tools/bitwig-mcp.py call synthv_copy_lyrics '{"source_track":"歌A","track_name":"歌B","start_beat":264,"end_beat":296,"sync_rhythm":true}'
+```
+
+- 既定の `sync_rhythm:false` は歌詞のみです。true と `merge_extra:true` の併用はできません。
+- `original_count` が元の音数、`added` が追加数、`note_count` が結果の音数です。`notes` にはコピー先の元ノート番号（`destination_index`、範囲内で0起点）、音高、開始拍、長さ、歌詞が入ります。`changed` は追加を含む変更音数です。
+- 適用時は同じ引数に `"dry_run":false` とプレビューで返った `"preview_token":"…"` を追加します。内容が変わったら再プレビューします。変更はSV2のUndo 1回分にまとめ、再取得で音高・開始・長さ・歌詞を検証します。自動保存しません。
+- 両パートは単音で、各コピー元ノートと対応するコピー先ノートに時間の重なりが必要です。全てのコピー先ノートを順番に使い、必要な場合は分割します。対応候補のグループや音高が異なる場合、コピー先の音を削除する必要がある場合、共有グループ、範囲外へのはみ出し、変更する音に明示的な発音記号がある場合は拒否します。追加音にはコピー先の音高とコピー元の歌詞・譜割りを設定します。調声やリテイクの複製は行いません。
+
 ### Synthesizer V の調声と復元
 
-`synthv_tuning` は [Bitwig MIDI Receiver v6](../midi-copy/README.md) と更新版 MCP を使います。SV2 2.1.2 以降の通常 VST3、歌声トラック1本を想定しています。更新後は作業を保存して Bitwig を再起動し、必要に応じて SV2 のスクリプトを再スキャンします。模擬試験済みです。初回は[検証用コピー](../midi-copy/docs/manual-test.md#調声の取得編集と復元)で確認してください。
+`synthv_tuning` は [Bitwig MIDI Receiver v7](../midi-copy/README.md) と更新版 MCP を使います。SV2 2.1.2 以降の通常 VST3、歌声トラック1本を想定しています。更新後は作業を保存して Bitwig を再起動し、必要に応じて SV2 のスクリプトを再スキャンします。模擬試験済みです。初回は[検証用コピー](../midi-copy/docs/manual-test.md#調声の取得編集と復元)で確認してください。
 
 1. `synthv_list` で登録済みの `track_name` を確認します。未登録のときは対象を照合して `session` を指定します。両方を同時には指定できません。
 2. `get` で範囲内のノートとカーブを取得します。四分音符単位で先頭は0拍、終端は含みません。ノート番号は範囲内の開始順で0から数えます。
@@ -372,7 +385,7 @@ python3 tools/bitwig-mcp.py call synthv_tuning '{"action":"restore","track_name"
 
 ### Synthesizer V の AI リテイク
 
-[Receiver v6](../midi-copy/README.md) と更新版の拡張を導入し、プロジェクトを保存して Bitwig を再起動します。SV2 で旧版の受信処理が動いている場合は再読み込みが必要です。公式 [RetakeList](https://resource.dreamtonics.com/scripting/RetakeList.html) は SV2 2.1.1 以降、パネル版は 2.1.2 以降です。
+[Receiver v7](../midi-copy/README.md) と更新版の拡張を導入し、プロジェクトを保存して Bitwig を再起動します。SV2 で旧版の受信処理が動いている場合は再読み込みが必要です。公式 [RetakeList](https://resource.dreamtonics.com/scripting/RetakeList.html) は SV2 2.1.1 以降、パネル版は 2.1.2 以降です。
 
 `track_name` または照合済みの `session` を指定します。対象は開始拍以上、終了拍未満に始まるノートです。拍は0起点の四分音符単位です。次の例は4/4の52〜56小節です。
 

@@ -13,6 +13,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
     withExtendedLifetime(delegate) { app.run() }
   }
   let review = Review()
+  let navigationPanel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 390, height: 500),
+    styleMask: [.nonactivatingPanel, .titled, .resizable], backing: .buffered, defer: false)
   let comparison = CompareModel()
   let comparePanel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 980, height: 700),
     styleMask: [.nonactivatingPanel, .titled, .resizable], backing: .buffered, defer: false)
@@ -53,15 +55,50 @@ final class Delegate: NSObject, NSApplicationDelegate {
         close: { [weak self] in self?.hide() }))
     panel.contentView = view
     panel.setContentSize(view.fittingSize)
-    comparePanel.level = .floating
-    comparePanel.title = "X-TOUCH MINI Companion"
-    comparePanel.hidesOnDeactivate = false
-    comparePanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    for window in [navigationPanel, comparePanel] {
+      window.level = .floating
+      window.title = "X-TOUCH MINI Companion"
+      window.hidesOnDeactivate = false
+      window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    }
+    navigationPanel.contentView = NSHostingView(rootView: NavigationPanel(
+      model: bridge.navigation, swap: { [weak self] in self?.bridge.swapTempo() },
+      toggle: { [weak self] in self?.bridge.toggleTimeline() },
+      seek: { [weak self] in self?.bridge.seek($0) },
+      jump: { [weak self] in self?.bridge.jump(revision: $0, id: $1) },
+      close: { [weak self] in self?.hide() }))
+    navigationPanel.center()
+    navigationPanel.setFrameAutosaveName("CueNavigation")
+    var listFrame = navigationPanel.frame
+    bridge.navigation.onModeChange = { [weak self] timeline in
+      guard let panel = self?.navigationPanel, let screen = panel.screen ?? NSScreen.main else { return }
+      guard timeline else {
+        panel.setFrame(panel.constrainFrameRect(listFrame, to: screen), display: true)
+        return
+      }
+      listFrame = panel.frame
+      let area = screen.visibleFrame
+      let size = NSSize(width: min(area.width, 1120), height: 360)
+      let origin = NSPoint(x: min(area.maxX - size.width, max(area.minX, panel.frame.midX - size.width/2)),
+                           y: max(area.minY, panel.frame.maxY - size.height))
+      panel.setFrame(NSRect(origin: origin, size: size), display: true)
+    }
+    bridge.navigationVisibility = { [weak self] visible in
+      guard let self else { return }
+      if visible {
+        self.hideComparison()
+        self.hideReview()
+        self.navigationPanel.orderFrontRegardless()
+      } else {
+        self.navigationPanel.orderOut(nil)
+      }
+    }
     comparePanel.contentView = NSHostingView(rootView: ComparePanel(model: comparison) { [weak self] in
       self?.hide()
     })
     comparePanel.center()
     comparePanel.setFrameAutosaveName("MIDICompare")
+    bridge.comparePinned = { [weak self] in self?.comparison.pinned ?? false }
     bridge.compareVisibility = { [weak self] visible in
       if visible { self?.showComparison() } else { self?.hideComparison() }
     }
@@ -86,11 +123,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
     if review.items.isEmpty || !review.error.isEmpty { show() }
   }
-  @objc func showComparison() {
-    if review.linked { bridge.end() }
+  private func hideReview() {
     review.stop()
     review.pendingLoad = nil
     panel.orderOut(nil)
+  }
+  @objc func showComparison() {
+    if review.linked || bridge.navigating { bridge.end() }
+    hideReview()
     comparePanel.orderFrontRegardless()
     comparison.open()
   }
@@ -99,7 +139,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     comparePanel.orderOut(nil)
   }
   @objc func show() {
-    if bridge.comparing { bridge.end() }
+    if bridge.comparing || bridge.navigating { bridge.end() }
     hideComparison()
     if !panel.isVisible { PanelPosition.restore(panel) }
     if review.voicings.isEmpty && !review.inspecting { review.inspectVoices() }

@@ -167,11 +167,13 @@ function init() {
 
   // Transportを生成.
   transport = host.createTransport();
+  transport.tempo().markInterested();
+  transport.tempo().value().markInterested();
   
   // 再生中の通知.
   transport.isPlaying().addValueObserver(function(b) {
     isPlaying = b;
-    sendComparePosition();
+    sendTransportPosition();
     updatePlayingLED();
   });
 
@@ -190,7 +192,8 @@ function init() {
   // 再生位置をObserverで監視してキャッシュ.
   transport.getPosition().addValueObserver(function(pos) {
     currentTransportPos = pos;
-    sendComparePosition();
+    if (reviewLink && reviewLink.timeline) reviewLink.seek = null;
+    sendTransportPosition();
 
     // ジャンプ後に位置更新が来たタイミングでマーカー名を表示.
     if (pendingShowMarker) {
@@ -224,6 +227,7 @@ function init() {
 
   for (var i = 0; i < MARKER_COUNT; i++) {
     markerCache[i] = {
+      id: i, exists: false,
       name: "",
       position: -1
     };
@@ -232,6 +236,7 @@ function init() {
     const index = i;
 
     // 名前取得 (Observerで更新).
+    marker.exists().addValueObserver(function(exists) { markerCache[index].exists = exists; });
     marker.name().addValueObserver(function(name) {
       markerCache[index].name = name;
     });
@@ -400,6 +405,26 @@ function commandText(bytes) {
 function reviewState(link, bytes) {
   if (link !== reviewLink || bytes.length > 60) return;
   var text = commandText(bytes);
+  if (link.navigation && link.active && text === "T") {
+    toggleTimeline(link);
+    return;
+  }
+  if (link.timeline && link.active && /^P,\d{1,9}$/.test(text)) {
+    seekBeat(link, Number(text.slice(2)));
+    return;
+  }
+  if (link.navigation && link.active && /^B,\d{5,6}$/.test(text)) {
+    swapTempo(link, Number(text.slice(2)));
+    return;
+  }
+  if (link.navigation && link.active && !link.timeline && /^N,\d+,\d+$/.test(text)) {
+    var click = text.split(",");
+    var markers = navigationMarkers();
+    if (+click[1] === link.revision && JSON.stringify(markers) === link.list) {
+      jumpToMarker(link, markers.find(function(m) { return m.id === +click[2]; }));
+    }
+    return;
+  }
   if (!/^([0-9]{1,3},){8}[01],[0-3],[01],[01],[01]$/.test(text)) return;
   var v = text.split(",").map(Number);
   if (v.some(function(n) { return n > 127; })) return;
@@ -423,23 +448,141 @@ function reviewState(link, bytes) {
 }
 
 // @5 carries the actual arranger position in 960 ticks per quarter note.
-function sendComparePosition() {
+function sendTransportPosition() {
   var link = reviewLink;
-  if (!link || !link.compare || !link.socket || !isFinite(currentTransportPos)) return;
+  if (!link || !(link.compare || link.timeline) || !link.socket || !isFinite(currentTransportPos)) return;
   reviewSend(link, "5," + (isPlaying ? 1 : 0) + "," + Math.round(currentTransportPos * 960));
 }
 
-function startReview(compare) {
+function navigationMarkers() {
+  return markerCache.filter(function(m) {
+    return m.exists && isFinite(m.position) && m.position >= 0;
+  }).sort(function(a,b) { return a.position - b.position || a.id - b.id; });
+}
+
+// Tempo on the wire is in thousandths of a BPM.
+function navigationTempo() {
+  return Math.round(transport.tempo().getRaw() * 1000);
+}
+
+function swapTempo(link, target) {
+  if (link.swap || target < 20000 || target > 999000) return;
+  var request = { previous:navigationTempo(), target:target };
+  link.swap = request;
+  try {
+    transport.tempo().setRaw(target / 1000);
+  } catch (error) {
+    println(String(error));
+    sendNavigation(link, true);
+    return;
+  }
+  // Read back on a later controller cycle. The periodic refresh can confirm it too.
+  function confirm(attempt) {
+    if (reviewLink !== link || link.swap !== request) return;
+    sendNavigation(link, attempt === 10);
+    if (link.swap === request) host.scheduleTask(function() { confirm(attempt + 1); }, 100);
+  }
+  host.scheduleTask(function() { confirm(1); }, 40);
+}
+
+function sendNavigation(link, timeout) {
+  var markers = navigationMarkers();
+  var list = JSON.stringify(markers);
+  var changed = link.list !== list;
+  if (changed) {
+    link.list = list;
+    link.revision++;
+    link.selected = null;
+  }
+  var selected = link.selected;
+  if (selected == null) {
+    markers.forEach(function(m) {
+      if (m.position <= currentTransportPos) selected = m.id;
+    });
+  }
+  var tempo = navigationTempo();
+  var previous;
+  if (link.swap && (tempo === link.swap.target || timeout)) {
+    previous = tempo === link.swap.target ? link.swap.previous : 0;
+    link.swap = null;
+  }
+  if (!changed && link.sentTimeline === link.timeline && selected === link.sentSelection && tempo === link.sentTempo && previous === undefined) {
+    reviewSend(link, "6");
+    return;
+  }
+  link.sentTimeline = link.timeline;
+  link.sentSelection = selected;
+  link.sentTempo = tempo;
+  // RemoteConnection sends bytes. Keep marker names on a single ASCII line.
+  var json = JSON.stringify({
+    timeline:link.timeline, revision:link.revision, selected:selected, markers:markers,
+    tempo:tempo, previousTempo:previous
+  });
+  reviewSend(link, "6," + json.replace(/[^\x20-\x7e]/g, function(c) {
+    return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4);
+  }));
+}
+
+function jumpToMarker(link, marker) {
+  if (!marker) return;
+  link.selected = marker.id;
+  positionArranger(marker.position);
+  sendNavigation(link);
+}
+
+function toggleTimeline(link) {
+  link.timeline = !link.timeline;
+  link.selected = link.seek = null;
+  sendNavigation(link);
+  sendTransportPosition();
+}
+
+function seekBeat(link, beat) {
+  link.seek = Math.max(0, Math.min(999999999, beat));
+  positionArranger(link.seek);
+}
+
+function positionArranger(beat) {
+  transport.setPosition(beat);
+  var left = Math.max(0, beat - 4);
+  arrangerHorizontalScrollbar.zoomToContentRegion(left, left + 32);
+}
+
+function turnNavigation(link, delta) {
+  if (link.timeline) {
+    // Accumulate fast turns until Bitwig reports the new position.
+    var pos = link.seek == null ? currentTransportPos : link.seek;
+    seekBeat(link, (delta > 0 ? Math.floor(pos) : Math.ceil(pos)) + delta);
+    return;
+  }
+  var markers = navigationMarkers();
+  if (!markers.length) return;
+  var index = markers.findIndex(function(m) { return m.id === link.selected; });
+  if (index < 0) {
+    index = markers.filter(function(m) {
+      return delta > 0 ? m.position <= currentTransportPos : m.position < currentTransportPos;
+    }).length - (delta > 0 ? 1 : 0);
+  }
+  jumpToMarker(link, markers[Math.max(0, Math.min(markers.length - 1, index + delta))]);
+}
+
+function startReview(compare, navigation) {
   var heartbeat = compare ? "4" : "1";
-  var link = { active:false, socket:null, missed:0, compare:compare };
+  var link = { active:false, socket:null, missed:0, compare:compare, navigation:navigation, timeline:navigation, revision:0 };
+  function refresh() {
+    if (navigation) {
+      link.seek = null;
+      sendNavigation(link);
+    } else {
+      reviewSend(link,heartbeat);
+    }
+    sendTransportPosition();
+  }
   reviewLink = link;
   function pulse() {
     if (reviewLink !== link) return;
     if (++link.missed > 5) { finishReview(link); return; }
-    if (link.socket) {
-      reviewSend(link,heartbeat);
-      sendComparePosition();
-    }
+    if (link.socket) refresh();
     host.scheduleTask(pulse, 400);
   }
   try {
@@ -449,8 +592,7 @@ function startReview(compare) {
       link.socket = socket;
       socket.setDisconnectCallback(function() { finishReview(link); });
       socket.setReceiveCallback(function(bytes) { reviewState(link,bytes); });
-      reviewSend(link,heartbeat);
-      sendComparePosition();
+      refresh();
     });
     host.scheduleTask(pulse,400);
   } catch (e) { finishReview(link); }
@@ -461,7 +603,7 @@ function routeReview(status,key,value) {
   if (down && key === BTN_REVIEW) {
     if (isPopupBrowserOpen()) popupBrowser.commit();
     else if (reviewLink) finishReview(reviewLink);
-    else startReview(isPressedShift);
+    else startReview(isPressedShift, isPressedALT && !isPressedShift);
     return true;
   }
   var link = reviewLink;
@@ -476,10 +618,13 @@ function routeReview(status,key,value) {
   }
   if (status === XTOUCH_KNOB_STATUS && key >= 16 && key <= 23) {
     var delta = value < 64 ? value : 64-value;
-    if (delta) reviewSend(link,"2," + (key-16) + "," + delta);
+    if (link.navigation) {
+      if (key === 16 && delta) turnNavigation(link, delta);
+    } else if (delta) reviewSend(link,"2," + (key-16) + "," + delta);
   } else if (down) {
     // Unassigned buttons must not trigger normal loop, record or track actions.
-    if (reviewUnused.indexOf(key) < 0) reviewSend(link,"3," + key);
+    if (link.navigation && key === 32) toggleTimeline(link);
+    if (!link.navigation && reviewUnused.indexOf(key) < 0) reviewSend(link,"3," + key);
   } else if (status === 128 || status === 144) {
     link.last = null;
   }

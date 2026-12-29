@@ -11,8 +11,16 @@ private func pitch(_ key: Int) -> String {
 struct ComparePanel: View {
   @ObservedObject var model: CompareModel
   let close: () -> Void
+  @State private var hoverFraction: Double?
+  private let rootRow = Color(.sRGB, red: 64.0 / 255, green: 62.0 / 255, blue: 44.0 / 255, opacity: 1)
   private let scaleRow = Color(.sRGB, white: 48.0 / 255.0, opacity: 1)
   private let blue = Color(red: 0.31, green: 0.76, blue: 1)
+
+  private var soloColor: Color {
+    guard let rgb = model.rows.first?.colorRgb, (0...0xFFFFFF).contains(rgb) else { return .orange }
+    return Color(.sRGB, red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
+                 blue: Double(rgb & 255) / 255, opacity: 1)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -33,9 +41,26 @@ struct ComparePanel: View {
         if model.trackMode {
           Text("曲中位置").foregroundStyle(.secondary)
         } else {
+          let pinTitle = "選択固定"
+          Toggle(pinTitle, isOn: Binding(
+            get: { model.pinned }, set: { if $0 != model.pinned { model.togglePin() } }
+          )).toggleStyle(.button)
+            .overlay {
+              if model.pinned {
+                RoundedRectangle(cornerRadius: 5)
+                  .fill(Color(.sRGB, red: 0.34, green: 1, blue: 0.48, opacity: 1))
+                  .overlay(Text(pinTitle).foregroundStyle(.black).fontWeight(.semibold))
+                  .allowsHitTesting(false)
+                  .accessibilityHidden(true)
+              }
+            }
+            .disabled(!model.canTogglePin)
+            .help("上段1で固定・解除。固定中もノート編集は反映します")
           Button(model.absolute ? "曲中位置" : "先頭揃え") { model.press(40) }
         }
-        Button("選択を再取得", action: model.reload).disabled(model.busy)
+        if model.stale {
+          Button("再取得", action: model.reload).disabled(model.busy || model.seeking)
+        }
         Button(action: close) { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
       }
       if !model.message.isEmpty {
@@ -63,6 +88,13 @@ struct ComparePanel: View {
             Text("同期待ち").foregroundStyle(.secondary)
           }
           Button(model.following ? "✓ 追従" : "追従") { model.press(41) }
+          Picker("コード", selection: $model.chordMode) {
+            ForEach(ChordMode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
+          }.fixedSize().help("ノブ5押下 • 全選択のノートで判定")
+          if model.chordMode != .off {
+            Text(currentChord).bold().foregroundColor(.mint).lineLimit(1)
+              .help("コード欄にポインターを合わせると、その位置の判定を表示します")
+          }
           Spacer()
           if model.comparing {
             seekButton("A", model.a, 43)
@@ -75,7 +107,7 @@ struct ComparePanel: View {
             Button(model.stacked ? "上下表示" : "重ね表示") { model.press(90) }
             Toggle("差分のみ", isOn: $model.changesOnly).toggleStyle(.button)
           } else {
-            Text(model.rows[model.a].title).foregroundColor(.orange).lineLimit(1)
+            Text(model.rows[model.a].title).foregroundColor(soloColor).lineLimit(1)
           }
           Spacer()
           Button("−") { model.turn(2, -1) }
@@ -99,6 +131,9 @@ struct ComparePanel: View {
           }.lineLimit(1)
         }
         VStack(spacing: 4) {
+          if model.chordMode != .off {
+            chordLane
+          }
           roll(lane: model.comparing && model.stacked ? 0 : nil)
           if model.comparing && model.stacked { roll(lane: 1) }
         }.frame(minHeight: 160, maxHeight: .infinity)
@@ -121,7 +156,7 @@ struct ComparePanel: View {
         }
       } else {
         Spacer()
-        Text("アレンジャーで選択し、上段1で再取得").frame(maxWidth: .infinity).foregroundStyle(.secondary)
+        Text("アレンジャーで選択すると自動で表示します").frame(maxWidth: .infinity).foregroundStyle(.secondary)
         Spacer()
       }
       Text(
@@ -133,6 +168,69 @@ struct ComparePanel: View {
     }
     .padding(18).frame(minWidth: 800, minHeight: 610)
     .background(Color(red: 0.105, green: 0.116, blue: 0.14)).preferredColorScheme(.dark)
+  }
+
+  private var chordTick: Int? {
+    let range = model.detailRange
+    if let f = hoverFraction {
+      return range.lowerBound + Int(f * Double(range.upperBound - range.lowerBound))
+    }
+    return model.playhead ?? model.focus ?? model.chords.visible(in: range).first?.start
+  }
+
+  private var currentChord: String {
+    if model.chords.spans.isEmpty { return "判定なし" }
+    guard let tick = chordTick else { return "—" }
+    return model.chords.name(at: tick) ?? "—"
+  }
+
+  private var chordLane: some View {
+    GeometryReader { geometry in
+      let width = max(1, geometry.size.width - 44)
+      let range = model.detailRange
+      let step = width / CGFloat(range.upperBound - range.lowerBound)
+      let cursor = chordTick
+      Canvas { ctx, size in
+        ctx.draw(
+          Text("全選択").font(.system(size: 10)).foregroundColor(.secondary),
+          at: CGPoint(x: 4, y: size.height / 2), anchor: .leading)
+        if model.chords.spans.isEmpty {
+          ctx.draw(
+            Text("判定できる和音がありません").font(.caption).foregroundColor(.secondary),
+            at: CGPoint(x: 49, y: size.height / 2), anchor: .leading)
+        }
+        for chord in model.chords.visible(in: range) {
+          let left = 44 + CGFloat(max(range.lowerBound, chord.start) - range.lowerBound) * step
+          let right = 44 + CGFloat(min(range.upperBound, chord.end) - range.lowerBound) * step
+          guard right > left else { continue }
+          let active = cursor.map { chord.start <= $0 && $0 < chord.end } ?? false
+          let rect = CGRect(x: left, y: 1, width: max(1, right - left - 1), height: size.height - 2)
+          ctx.fill(
+            Path(roundedRect: rect, cornerRadius: min(4, rect.width / 2)),
+            with: .color(.mint.opacity(active ? 0.42 : 0.16)))
+          if rect.width > 10 {
+            let text = ctx.resolve(
+              Text(chord.name).font(.system(size: 12, weight: .semibold)).foregroundColor(
+                active ? .white : .mint))
+            if text.measure(in: CGSize(width: 200, height: 30)).width + 4 <= rect.width {
+              ctx.draw(text, at: CGPoint(x: rect.midX, y: rect.midY))
+            }
+          }
+        }
+        if let cursor, range.contains(cursor) {
+          let x = 44 + CGFloat(cursor - range.lowerBound) * step
+          ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(.mint))
+        }
+      }
+      .contentShape(Rectangle())
+      .onContinuousHover { phase in
+        switch phase {
+        case .active(let p): hoverFraction = p.x < 44 ? nil : min(1, (p.x - 44) / width)
+        case .ended: hoverFraction = nil
+        }
+      }
+      .onDisappear { hoverFraction = nil }
+    }.frame(height: 26)
   }
 
   private func seekButton(_ label: String, _ index: Int, _ key: Int) -> some View {
@@ -151,7 +249,7 @@ struct ComparePanel: View {
   }
 
   private func clipRow(_ clip: RollClip, _ i: Int) -> some View {
-    let tint: Color = i == model.a ? .orange : i == model.b ? blue : .secondary
+    let tint: Color = !model.comparing ? soloColor : i == model.a ? .orange : i == model.b ? blue : .secondary
     return HStack {
       Text(i == model.a ? "A" : i == model.b ? "B" : "·").bold().foregroundColor(tint)
       VStack(alignment: .leading, spacing: 4) {
@@ -206,8 +304,9 @@ struct ComparePanel: View {
       if let lane { label(lane == 0 ? "A" : "B", 8, 10) }
       for key in model.pitches {
         let y = 20 + CGFloat(model.pitches.upperBound - key) * h
-        if model.scale?.contains(key) == true {
-          ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: h)), with: .color(scaleRow))
+        if let scale = model.scale, scale.contains(key) {
+          let background = scale.isRoot(key) ? rootRow : scaleRow
+          ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: h)), with: .color(background))
         } else if model.scale == nil && [1, 3, 6, 8, 10].contains(key % 12) {
           ctx.fill(
             Path(CGRect(x: 0, y: y, width: size.width, height: h)),
@@ -255,7 +354,7 @@ struct ComparePanel: View {
             x: x(note.start), y: 20 + CGFloat(high - note.key) * h,
             width: max(1, CGFloat(note.length) * scale - 0.6), height: max(1, h - 1))
           let active = playing && head.map { note.start <= $0 && $0 < note.end } == true
-          ctx.fill(Path(rect), with: .color(active ? .green : .orange))
+          ctx.fill(Path(rect), with: .color(active ? .green : soloColor))
         }
       }
       for pair in model.difference.pairs where !model.changesOnly || !pair.common {

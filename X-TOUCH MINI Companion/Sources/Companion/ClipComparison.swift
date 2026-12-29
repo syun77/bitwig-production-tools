@@ -5,6 +5,7 @@ struct ClipSelection: Decodable {
     let index: Int
     let name: String
     let clips: [Clip]
+    var colorRgb: Int? = nil
   }
   struct Clip: Decodable, Equatable {
     struct Loop: Decodable, Equatable { let startBeat, durationBeats: Double }
@@ -21,6 +22,7 @@ struct ClipSelection: Decodable {
     let notes: [Note]
     let contentNoteCount: Int
     let contentRef: String?
+    var colorRgb: Int? = nil
   }
   let document: String
   let excluded, unmatched: Int
@@ -31,6 +33,23 @@ struct ClipSelection: Decodable {
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     return try decoder.decode(Self.self, from: data)
+  }
+
+  static func read(byTrack: Bool, call: MCPCall) async throws -> Self {
+    if byTrack { return try await readTracks(call: call) }
+    let data = try await call("arrangement_selected_note_clips", [:])
+    return try decode(JSONSerialization.data(withJSONObject: data))
+  }
+
+  func sameTargets(as other: Self, byTrack: Bool) -> Bool {
+    guard document == other.document, tracks.map(\.index) == other.tracks.map(\.index) else {
+      return false
+    }
+    return byTrack || zip(tracks, other.tracks).allSatisfy { lhs, rhs in
+      lhs.clips.elementsEqual(rhs.clips) {
+        $0.index == $1.index && $0.contentRef == $1.contentRef
+      }
+    }
   }
 
   static func readTracks(call: MCPCall) async throws -> Self {
@@ -75,12 +94,14 @@ struct RollNote: Hashable {
 struct RollClip {
   let track, index: Int
   let title: String
+  let colorRgb: Int?
   let start, length: Int
   let notes: [RollNote]
 
   // Track lanes share beat zero and include the gaps between clips.
   init(track: ClipSelection.Track, clips: [RollClip], end: Int) {
     self.track = track.index
+    colorRgb = track.colorRgb
     index = -1
     title = "\(track.index + 1)  \(track.name)"
     start = 0
@@ -90,6 +111,7 @@ struct RollClip {
 
   init(track: ClipSelection.Track, clip: ClipSelection.Clip, remaining: inout Int) throws {
     self.track = track.index
+    colorRgb = clip.colorRgb ?? track.colorRgb
     index = clip.index
     title = "\(track.index + 1)  \(track.name)  /  \(clip.name ?? "#\(index + 1)")"
     let invalid = MCPFailure(message: "\(title) の長さ・ループ・ノートを確認してください")
@@ -204,6 +226,7 @@ extension ClipSelection {
     for track in tracks {
       let live = current.tracks.first { $0.index == track.index }
       var name = live?.name ?? track.name
+      var color = live?.colorRgb ?? track.colorRgb
       var clips = [Clip]()
       for clip in track.clips {
         try Task.checkCancellation()
@@ -225,15 +248,16 @@ extension ClipSelection {
             Track.self, from: JSONSerialization.data(withJSONObject: items[0]))
           if one.index == track.index {
             name = one.name
+            color = one.colorRgb ?? color
             match = one.clips.first { $0.index == clip.index }
           }
         }
         guard let match, let ref = clip.contentRef, match.contentRef == ref else {
-          throw MCPFailure(message: "クリップの位置または内容の参照が変わりました。上段1で再取得してください")
+          throw MCPFailure(message: "クリップの位置または内容の参照が変わりました。上段1で選択固定を解除してください")
         }
         clips.append(match)
       }
-      result.append(Track(index: track.index, name: name, clips: clips))
+      result.append(Track(index: track.index, name: name, clips: clips, colorRgb: color))
     }
     if readIndividual {
       let check = try await call("arrangement_selected_note_clips", ["identity_only": true])

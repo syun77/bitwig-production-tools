@@ -47,6 +47,7 @@ public record ArrangementSnapshot(
     public record TrackInfo(
         int index,
         String name,
+        Integer colorRgb,
         List<String> path,
         boolean active,
         boolean group,
@@ -60,6 +61,7 @@ public record ArrangementSnapshot(
         private Map<String, Object> toMap(ArrangementNoteQuery.Detail detail) {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("index", index);
+            if (colorRgb != null) map.put("color_rgb", colorRgb);
             map.put("name", name);
             if (path.size() > 1) {
                 map.put("path", path);
@@ -84,6 +86,7 @@ public record ArrangementSnapshot(
     public record ClipInfo(
         int index,
         String name,
+        Integer colorRgb,
         double startBeats,
         double durationBeats,
         double playStartBeats,
@@ -104,6 +107,7 @@ public record ArrangementSnapshot(
         private Map<String, Object> toMap(ArrangementNoteQuery.Detail detail) {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("index", index);
+            if (colorRgb != null) map.put("color_rgb", colorRgb);
             if (!name.isBlank()) {
                 map.put("name", name);
             }

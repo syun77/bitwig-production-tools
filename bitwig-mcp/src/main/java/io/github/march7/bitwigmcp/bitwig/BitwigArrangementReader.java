@@ -143,7 +143,7 @@ public class BitwigArrangementReader {
             }
             if (selectedTracks || !clips.isEmpty()) {
                 state.tracks.add(new ArrangementSnapshot.TrackInfo(index, stringValue(invoke(item, "getTitle")),
-                    List.of(), booleanValue(invoke(track, "isActive")), groupType.isInstance(item), clips));
+                    readColorRgb(item), List.of(), booleanValue(invoke(track, "isActive")), groupType.isInstance(item), clips));
             }
         }
         var result = new ArrangementSnapshot(state.detail, state.tracks, state.clipCount,
@@ -1008,6 +1008,7 @@ public class BitwigArrangementReader {
         return new ArrangementSnapshot.TrackInfo(
             index,
             name,
+            readColorRgb(track),
             path,
             booleanValue(invoke(track, "isActive")),
             isGroup,
@@ -1027,6 +1028,7 @@ public class BitwigArrangementReader {
         return new ArrangementSnapshot.ClipInfo(
             clipIndex,
             stringValue(invoke(clip, "getTitle")),
+            readColorRgb(clip),
             doubleValue(invoke(clip, "getTime")),
             doubleValue(invoke(clip, "getDuration")),
             doubleValue(invoke(clip, "getPlayStartOffset")),
@@ -1532,14 +1534,20 @@ public class BitwigArrangementReader {
     }
 
     private static int readTrackColor(Object trackOrGroup, int trackIndex) {
+        Integer rgb = readColorRgb(trackOrGroup);
+        return rgb != null ? rgb : FALLBACK_TRACK_COLORS[Math.floorMod(trackIndex, FALLBACK_TRACK_COLORS.length)];
+    }
+
+    private static Integer readColorRgb(Object item) {
         try {
-            Object color = invoke(trackOrGroup, "getColor");
+            Object color = invoke(item, "getColor");
+            if (intValue(invoke(color, "getAlpha255")) == 0) return null;
             int red = intValue(invoke(color, "getRed255"));
             int green = intValue(invoke(color, "getGreen255"));
             int blue = intValue(invoke(color, "getBlue255"));
             return (red << 16) | (green << 8) | blue;
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return FALLBACK_TRACK_COLORS[Math.floorMod(trackIndex, FALLBACK_TRACK_COLORS.length)];
+            return null;
         }
     }
 

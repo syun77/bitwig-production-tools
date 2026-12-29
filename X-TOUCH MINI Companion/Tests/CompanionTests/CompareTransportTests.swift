@@ -72,6 +72,103 @@ final class CompareTransportTests: XCTestCase {
     }
     XCTAssertEqual(writes, 1)
   }
+  @MainActor
+  func testFollowSelectionAndColor() async throws {
+    let model = CompareModel()
+    var fields = data()
+    var track = (fields["tracks"] as! [Fields])[0]
+    var clip = (track["clips"] as! [Fields])[0]
+    track["color_rgb"] = 0x123456
+    clip["color_rgb"] = 0xFF0055
+    track["clips"] = [clip]
+    fields["tracks"] = [track]
+    try await model.pollSelection { _, _ in fields }
+    XCTAssertEqual(model.rows.first?.colorRgb, 0xFF0055)
+    let decoded = try ClipSelection.decode(JSONSerialization.data(withJSONObject: fields))
+    XCTAssertEqual(try decoded.rows(byTrack: true).first?.colorRgb, 0x123456)
+    model.turn(2, 2)
+    clip.removeValue(forKey: "color_rgb")
+    track["clips"] = [clip]
+    fields["tracks"] = [track]
+    try await model.pollSelection { _, _ in fields }
+    XCTAssertEqual(model.rows.first?.colorRgb, 0x123456)
+    clip["color_rgb"] = 0
+    track["clips"] = [clip]
+    fields["tracks"] = [track]
+    try await model.pollSelection { _, _ in fields }
+    XCTAssertEqual(model.zoom, 2)
+    XCTAssertEqual(model.rows.first?.colorRgb, 0)
+    var second = clip
+    second["index"] = 3
+    track["clips"] = [clip, second]
+    fields["tracks"] = [track]
+    try await model.pollSelection { _, _ in fields }
+    XCTAssertTrue(model.comparing)
+    XCTAssertEqual(model.zoom, 0)
+    fields["tracks"] = [Fields]()
+    try await model.pollSelection { _, _ in fields }
+    XCTAssertFalse(model.ready)
+    XCTAssertTrue(model.soloNotes.isEmpty)
+    try await model.pollSelection { _, _ in self.data(67, ref: "new") }
+    XCTAssertEqual(model.soloNotes.first?.key, 67)
+    XCTAssertNil(model.rows.first?.colorRgb)
+  }
+
+  @MainActor
+  func testPinDuringReadDiscardsPreviousRequest() async throws {
+    let model = CompareModel()
+    try model.apply(selection(), preserving: false)
+    try await model.pollSelection { _, _ in
+      model.press(89)
+      XCTAssertTrue(model.pinned)
+      return self.data(63, ref: "new")
+    }
+    XCTAssertEqual(model.soloNotes.first?.key, 60)
+    model.press(89)
+    XCTAssertFalse(model.pinned)
+    try await model.pollSelection { _, _ in self.data(63, ref: "new") }
+    XCTAssertEqual(model.soloNotes.first?.key, 63)
+  }
+
+  @MainActor
+  func testRetryPreservesPinAndClearsError() async throws {
+    let model = CompareModel()
+    model.press(89)
+    XCTAssertFalse(model.pinned)
+    let failure = MCPFailure(message: "offline")
+    model.selectionFailed(failure)
+    XCTAssertTrue(model.stale)
+    XCTAssertFalse(model.message.contains("前回取得"))
+    try await model.pollSelection { _, _ in self.data() }
+    XCTAssertFalse(model.stale)
+    model.press(89)
+    model.selectionFailed(failure)
+    XCTAssertTrue(model.message.contains("前回取得"))
+    XCTAssertTrue(model.canTogglePin)
+    try await model.pollSelection { _, _ in self.data() }
+    XCTAssertTrue(model.pinned)
+    XCTAssertFalse(model.stale)
+    XCTAssertTrue(model.message.isEmpty)
+    model.selectionFailed(failure)
+    model.press(89)
+    XCTAssertFalse(model.pinned)
+    try await model.pollSelection { _, _ in self.data(65, ref: "other") }
+    XCTAssertEqual(model.soloNotes.first?.key, 65)
+    XCTAssertFalse(model.stale)
+  }
+
+  @MainActor
+  func testTrackModeIgnoresPin() throws {
+    let model = CompareModel()
+    model.switchMode()
+    defer { model.close() }
+    model.selectionFailed(MCPFailure(message: "offline"))
+    try model.apply(selection(), preserving: false)
+    XCTAssertTrue(model.trackMode)
+    model.press(89)
+    XCTAssertFalse(model.pinned)
+  }
+
   func testEditsAndLostSelection() async throws {
     let original = try selection()
     let edit = try await original.refreshed { _, _ in self.data(67) }

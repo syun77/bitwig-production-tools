@@ -59,3 +59,5 @@
 - macOS の Synthesizer V Studio 2 Pro 2.3.1 のアプリ内実行ファイルは Contents/MacOS/synthv-studio のみ。公式レンダー手順と実行ファイルの文字列調査では .svp から WAV に書き出す公開 CLI は確認できない。SV の debug 出力用の端末起動とは区別する。
 
 - SV2 2.1.1 以降の [Note](https://resource.dreamtonics.com/scripting/Note.html) は getAttributes／setAttributes で expValueX/Y と phonemes の strength・position 等に対応。SV.getComputedAttributesForGroup は解析待ちで空配列を返す。旧 tF0Offset 等は v1 専用。Receiver v6 は数値として返る属性を扱い、MCP の note_index と phoneme.N の N は0起点。midi-copy で lua tests/tuning.lua を実行する。実機は docs/manual-test.md の調声手順を参照。
+
+- Receiver v7のcheckrhythm／rhythmはMCPからコピー先の照合行と出力ごとの元番号・時刻・長さ・歌詞を受信する。lua tests/rhythm.luaで分割・復元を確認する。

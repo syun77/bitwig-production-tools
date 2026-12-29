@@ -9,10 +9,10 @@ local Q = SV.QUARTER
 function getClientInfo()
   if panel then
     return {name="Bitwig Receiver Panel", type="SidePanelSection", author="Bitwig MIDI Copy Tools",
-            versionNumber=6, minEditorVersion=0x020102}
+            versionNumber=7, minEditorVersion=0x020102}
   end
   return {name="Bitwig MIDI Receiver", category="Bitwig MIDI Copy",
-          author="Bitwig MIDI Copy Tools", versionNumber=6, minEditorVersion=0x020000}
+          author="Bitwig MIDI Copy Tools", versionNumber=7, minEditorVersion=0x020000}
 end
 
 local function write(path, data)
@@ -275,6 +275,109 @@ end
 
 -- Rows carry an optimistic edit guard (group, index, timing, pitch, phonemes, lyrics).
 -- The first line of the reply is a count. The final marker detects partial file reads.
+-- The first occurrence of each destination keeps the original Note object.
+-- Subsequent occurrences split it without moving tuning onto another pitch.
+local function rhythm(p, t, rows, refs, lines, state, first, limit, preview)
+  local count = #rows
+  local size = #lines-4-count
+  assert(count>0 and tonumber(lines[4])==count and size>=count and size<=2000, "Note count changed")
+  local previousEnd = first
+  for i,a in ipairs(rows) do
+    assert(lines[4+i]==a.guard.."\t"..a.old, "Destination changed")
+    assert(refs[a.id]==1, "Shared note group")
+    a.duration, a.pitch = a.note:getDuration(), a.note:getPitch()
+    a.offset, a.group = a.ref:getTimeOffset(), a.ref:getTarget()
+    assert(a.start>=previousEnd and a.duration>0 and a.start+a.duration<=limit, "Overlapping or partial destination")
+    previousEnd = a.start+a.duration
+  end
+  local plan, index, changed = {}, 0, false
+  previousEnd = first
+  for i=1,size do
+    local k,start,duration,lyric = lines[4+count+i]:match("^(%d+)\t(%d+)\t(%d+)\t([^%c]+)$")
+    k,start,duration = tonumber(k),tonumber(start),tonumber(duration)
+    local a = rows[k]
+    assert(a and (k==index or k==index+1) and lyric:find("%S"), "Invalid rhythm assignment")
+    assert(start>=previousEnd and start>=a.offset and duration>0 and start+duration<=limit, "Invalid rhythm range")
+    assert(start<a.start+a.duration and start+duration>a.start, "Missing overlap")
+    local split = k==index
+    local edit = split or a.start~=start or a.duration~=duration or a.old~=lyric
+    assert(not edit or a.note:getPhonemes()=="", "Explicit phonemes need manual review")
+    changed = changed or edit
+    plan[i] = {row=a, split=split, start=start, duration=duration, lyric=lyric}
+    previousEnd, index = start+duration, k
+  end
+  assert(index==count, "Missing destination note")
+  -- Notes beginning before the requested interval are absent from the wire rows.
+  for i=1,t:getNumGroups() do
+    local ref = t:getGroupReference(i)
+    local group = ref:getTarget()
+    for j=1,group:getNumNotes() do
+      local n = group:getNote(j)
+      local s = ref:getTimeOffset()+n:getOnset()
+      assert(s>=first or s+n:getDuration()<=plan[1].start, "Overlap with preceding note")
+    end
+  end
+  if preview then return "ready="..size end
+  if not changed then return "verified="..size end
+  local inserted, sizes = {}, {}
+  for _,a in ipairs(rows) do sizes[a.id] = sizes[a.id] or a.group:getNumNotes() end
+  p:newUndoRecord()
+  local ok, err = pcall(function()
+    for _,item in ipairs(plan) do
+      local a = item.row
+      if not item.split then
+        if item.start~=a.start or item.duration~=a.duration then
+          a.note:setTimeRange(item.start-a.offset,item.duration)
+        end
+        if item.lyric~=a.old then a.note:setLyrics(item.lyric) end
+      end
+    end
+    for _,item in ipairs(plan) do
+      local a = item.row
+      if item.split then
+        local n = SV:create("Note")
+        n:setPitch(a.pitch)
+        n:setTimeRange(item.start-a.offset,item.duration)
+        n:setLyrics(item.lyric)
+        a.group:addNote(n)
+        inserted[#inserted+1] = item
+      end
+    end
+    local added = {}
+    for _,item in ipairs(plan) do
+      local a = item.row
+      added[a.id] = (added[a.id] or 0) + (item.split and 1 or 0)
+      local n = a.group:getNote(a.index+added[a.id])
+      assert(n:getOnset()+a.offset==item.start and n:getDuration()==item.duration
+        and n:getPitch()==a.pitch and n:getLyrics()==item.lyric, "Rhythm verification failed")
+    end
+  end)
+  if not ok then
+    for i=#inserted,1,-1 do
+      local item = inserted[i]
+      local a = item.row
+      for j=a.group:getNumNotes(),1,-1 do
+        if a.group:getNote(j):getOnset()+a.offset==item.start then
+          a.group:removeNote(j)
+          break
+        end
+      end
+    end
+    for _,a in ipairs(rows) do
+      if a.note:getOnset()+a.offset~=a.start or a.note:getDuration()~=a.duration then
+        a.note:setTimeRange(a.start-a.offset,a.duration)
+      end
+      if a.note:getLyrics()~=a.old then a.note:setLyrics(a.old) end
+    end
+    for _,a in ipairs(rows) do
+      assert(a.group:getNumNotes()==sizes[a.id] and state(a)==a.guard and a.note:getLyrics()==a.old,
+        "Rollback incomplete. Check Undo in SV2")
+    end
+    error(err)
+  end
+  return "verified="..size
+end
+
 local function noteRequest(p, t, lines, action)
   local edit = action=="lyrics"
   local first, limit = ticks(lines[2]), ticks(lines[3])
@@ -318,6 +421,9 @@ local function noteRequest(p, t, lines, action)
     else
       result[#result+1] = row
     end
+  end
+  if action=="rhythm" or action=="checkrhythm" then
+    return rhythm(p,t,rows,refs,lines,state,first,limit,action=="checkrhythm")
   end
   if action=="tuning" or action=="tune" then
     return tuning(p,rows,refs,lines,state,action,first,limit,binding(p))
@@ -365,7 +471,8 @@ local function handle(action, lines)
     assert(binding(p)==uuid, "Binding verification failed")
     return uuid
   end
-  if action=="tune" or action=="tuning" or action=="notes" or action=="lyrics" or action=="retake" or action=="checkretake" then
+  if action=="rhythm" or action=="checkrhythm" or action=="tune" or action=="tuning"
+    or action=="notes" or action=="lyrics" or action=="retake" or action=="checkretake" then
     return noteRequest(p,t,lines,action)
   end
   assert(action=="send" or action=="probe", "Unknown request")

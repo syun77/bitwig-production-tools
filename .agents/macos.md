@@ -44,3 +44,11 @@
 - 比較パネルは project_snapshot の global_scale.root_note と scale_type を使う。Bitwig 6.2 Beta 3 標準23スケールと CompareScale の音程を照合済み。コントローラー接続中も snapshot を750ms間隔で読み、未知のスケールでは黒鍵の背景に戻す。
 
 - Companion の MIDI 比較はクリップ単体から2トラックへ切り替えて戻る操作を実画面確認。トラックモードは scope=tracks を照合し、トラックごとにクリップの相対拍に開始拍を加えた後、曲頭基準の共通時間軸で比較する。
+
+- Companion の CompareModel は整列後の全行からコードを再計算する。A/B や差分表示で絞り込む前のノートを使う。CompareChordTests で編集と整列方式の変更を検証できる。
+
+- CompareModel.pollSelection は現在のモードで選択を追跡する。クリップ固定時だけ refreshed で元の対象を再照合する。color_rgb は黒の 0 と透明の未設定を区別し、透明ならトラック色を使う。
+
+- CompareModel は初回取得、固定解除、再試行に同じ選択監視を使う。stale 中だけ再取得ボタンを出し、固定を保ったまま再試行する。同じ選択を再取得した場合もエラーを解消する。
+
+- CompareScale の等価判定にはルート音のピッチクラスも含める。C Major と A Minor は構成音が同じでも強調行が異なるため、CompareScaleTests で複数オクターブを確認する。

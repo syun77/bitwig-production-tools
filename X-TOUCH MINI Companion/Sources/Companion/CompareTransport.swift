@@ -37,7 +37,7 @@ struct CompareTransport: Equatable {
     else { throw MCPFailure(message: "録音状態と曲名を確認してください") }
     let current = try await call("arrangement_selected_note_clips", ["identity_only": true])
     guard current["document"] as? String == document else {
-      throw MCPFailure(message: "曲が切り替わりました。選択を再取得してください")
+      throw MCPFailure(message: "曲が切り替わりました。選択の自動更新をお待ちください")
     }
     try Task.checkCancellation()
     let reply = try await call(

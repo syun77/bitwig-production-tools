@@ -31,7 +31,7 @@
 
 - 再生・編集同期とホイールの導入・停止時ジャンプ確認は[履歴](.agents/old/progress.md)を参照。残りは実再生のループ追従、物理上段4・6・7、ユーザーの編集と同時の反映確認。更新スクリプトの読み込み後に比較を開いて確認する。
 
-- [実装と導入結果](.agents/old/progress.md)を確認済み。物理ボタン・LED は未確認。[比較の手順](X-TOUCH%20MINI%20Companion/MIDI_COMPARE.md)で下段1＋上段8、再取得、ノブ、終了と復帰を確認する。同一トラックの飛び飛びの選択、選択解除、曲の切替も実画面では未確認。
+- [実装と導入結果](.agents/old/progress.md)を確認済み。物理ボタン・LED は未確認。[比較の手順](X-TOUCH%20MINI%20Companion/MIDI_COMPARE.md)で下段1＋上段8、上段1の選択固定、ノブ、終了と復帰を確認する。同一トラックの飛び飛びの選択、選択解除、曲の切替も実画面では未確認。
 - Synthesizer V への貼り付けはクリップボードの上書きが可能な時に midi_copy_to_clipboard で確認する。設定画面の BETA 非表示と挿入ブラウザー検索の実画面確認も残る。
 
 ## CoreMIDI -304 再発時の切り分け
@@ -44,3 +44,13 @@
 - 実装・導入と模擬試験は[完了履歴](.agents/old/progress.md)を参照。起動中の tools/list は旧6操作のみ。制作中の Bitwig は終了せず、実曲未変更。
 - 次回の Bitwig 再起動後に `python3 bitwig-mcp/tools/bitwig-mcp.py list` で synthv_tuning、synthv_list で対象を確認する。必要なら SV2 のスクリプトを再スキャンし、Receiver v6 を起動する。
 - [手動確認](midi-copy/docs/manual-test.md#調声の取得編集と復元)に沿い、検証用コピーで get → backup → edit のプレビューと適用 → 読み戻し → Undo／Redo → restore を確認する。歌声固有のボーカルモードと音素属性の実機値も未検証。
+
+## Companion ナビゲーション実機確認（2026-12-29 22:45 JST）
+- 実装・導入・模擬試験は[履歴](.agents/old/progress.md)参照。実行中の試験なし。Bitwigで必要ならコントローラーを再読込し、ALT＋上段8、ノブ1とクリックで移動・32拍表示、上段8で終了を実機確認する。
+- 2026-12-29 22:56 JST BPM交換も導入・模擬画面確認済み。実機ではテスト曲でBPM設定と復帰を確認する。実行中の試験なし。
+- 横長タイムライン導入済み。実機でALT＋上段8→ノブ1押下→回転で1拍移動と一覧復帰を確認する。模擬試験終了。
+- ホイール更新済み。実機確認時はMacのShiftで追従解除・Optionで1拍移動と追従再開を確認する。
+- 初期表示タイムラインの実機確認は次回のコントローラー再読み込み後に行う。
+
+## sync_rhythm 実機確認
+- 実装・試験・配置は完了。起動中は list --schema で旧引数を確認。実行中の試験なし。作業保存後のBitwig再起動時にsynthv_copy_lyricsのsync_rhythm、Receiver v7を確認し、midi-copy/docs/manual-test.md の譜割りの同期を検証用コピーで確認する。

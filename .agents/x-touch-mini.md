@@ -56,3 +56,19 @@
 - 通常時の SHIFT＋上段8 は Companion の 61178 へ @4 を定期送信して MIDI 比較を開始する。評価は @1。比較中のノブ押下は32〜34、上段1〜3は89・90・40。標準版とノート編集機能のある導入版の Tests/controller.cjs が通過。個人版を更新するときはリポジトリ版で全置換せず差分を照合する。
 
 - 比較中は @5,再生フラグ,拍×960 の整数値で現在位置を通知し、@4 の周期でも再送する。上段4/6/7 は MIDI 41/43/44。標準・導入版の controller.cjs と Companion の模擬入力で確認。上段6相当から transport_control で実機停止位置が差分拍へ移動し、復帰後の current_beat が元値に一致した。
+
+- MIDI 比較中のノブ5押下（MIDI 36）は既存の転送で同時音 → 1拍 → オフの切替に対応。Tests/controller.cjs で転送を確認できる。
+
+- MIDI 比較中の上段1（89）はクリップ選択固定の切替。標準版と導入版で @3,89 の転送を確認。トラックモードは固定しない。
+
+- Companion 返信の9番目は上段1の LED。比較時は選択固定、評価時は INSERT を示す。比較で @3,89 後に @4 を送っても点灯状態を保持する。
+
+- ALT＋上段8 は @6 でキュー一覧を通知。API 21 の transport.setPosition と arranger.getHorizontalScrollbarModel().zoomToContentRegion を共用し、クリック返信 N,世代,番号 は現在のマーカー一覧と照合する。送信時は日本語を JSON の Unicode エスケープで ASCII 化する。
+
+- ナビゲーションのBPMは千分の1単位で通信する。B,目標値 を受信した時点で tempo().getRaw() を保存し、setRaw 後に読み戻して一致したら @6 の previousTempo で入れ替え前の値を返す。0は確認失敗、省略は通常の更新。
+
+- ナビはノブ1押下（32）または T で表示切替。@6 の timeline が true の間は @5 の位置（960単位）を共用し、P,整数拍 で移動する。4/4換算で67小節2拍目は P,265。
+
+- Companionのタイムラインでは通常ホイールで4〜256拍、Shiftで表示だけを移動、Optionで整数拍のP要求と追従。模擬接続で32→16→32拍と拡大後のクリックを確認。
+
+- ナビの初期表示はコントローラーのstartReviewでtimelineをnavigationと同じ値にする。Tests/controller.cjsで初回@6と@5、ノブ1押下の一覧切替を確認。

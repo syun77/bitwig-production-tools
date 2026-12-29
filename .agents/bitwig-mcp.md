@@ -171,3 +171,5 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - Bitwig 6.2 Beta 3 のアレンジャー複数選択は文書スレッドで ApiProject.getTarget → yQw → aMd → fsT → gDu を読み、各 timeline event の getTarget と参照同一性で照合する。arrangement_selected_note_clips で同時刻・同名の別トラック2件を実機確認。曲名やクリップ名をキーにしない。内部 API のため更新時に再検証する。
 
 - Bitwig 6.2 Beta 3 のエディター選択トラックは document.yQw().hzB().gDu() とトラックの getTarget() を参照同一性で照合する。arrangement_selected_note_clips の selected_tracks=true で1件と複数件の取得を実機確認。クリップ選択とトラック選択は独立している。
+
+- Bitwig 6.2 Beta 3 の選択クリップの getColor は透明でも RGB が 0 になる。getAlpha255 が 0 なら color_rgb を省略する。今回の拡張差し替えでは Bitwig 本体の再起動なしで応答の変更を確認した。

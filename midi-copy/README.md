@@ -46,13 +46,15 @@ python3 bridge/sv2.py stop "$SESSION"
 
 ## 歌詞を MCP で編集する
 
-歌詞対応版の Bitwig MCP 拡張と、この手順で導入する Bitwig MIDI Receiver v6（通信形式 v2） を使います。
+歌詞対応版の Bitwig MCP 拡張と、この手順で導入する Bitwig MIDI Receiver v7（通信形式 v2） を使います。
 自動または手動で起動し、`synthv_list` でセッションを確認します。初回に `synthv_bind` で Bitwig のトラック UUID を SV2 に登録し、「ホスト内に保存」で Bitwig プロジェクトを保存すると、以後は MCP の歌詞操作でトラック名を指定できます。
 [歌詞取得・設定・コピーの引数と操作例](../bitwig-mcp/README.md#synthesizer-v-studio-2-の歌詞編集macos) を参照してください。
 
+`synthv_copy_lyrics` に `sync_rhythm:true` を指定すると、コーラスの音程を保ち、歌詞・開始位置・音長を転送元に合わせます。音数が足りないときは分割します。プレビュー後に同じ指定と `preview_token`、`dry_run:false` で適用します。模擬試験は `lua tests/rhythm.lua` です。
+
 ## 調声とバックアップ
 
-Receiver v6 と更新版 MCP の [synthv_tuning](../bitwig-mcp/README.md#synthesizer-v-の調声と復元) でノート属性、音素ごとの発音、調声カーブを扱えます。編集と復元には事前プレビューが必要です。適用前の値はローカルに自動退避します。模擬試験は `midi-copy/` で `lua tests/tuning.lua` を実行します。
+Receiver v7 と更新版 MCP の [synthv_tuning](../bitwig-mcp/README.md#synthesizer-v-の調声と復元) でノート属性、音素ごとの発音、調声カーブを扱えます。編集と復元には事前プレビューが必要です。適用前の値はローカルに自動退避します。模擬試験は `midi-copy/` で `lua tests/tuning.lua` を実行します。
 
 ## AI リテイク
 

@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Function;
 import java.util.LinkedHashMap;
+import java.util.stream.Collectors;
 
 public final class SynthVTool {
     private static final String RANGE = """
@@ -75,9 +76,11 @@ public final class SynthVTool {
                 RANGE + DRY + """
                 ,"lyrics":{"type":"array","minItems":1,"maxItems":2000,"items":{"type":"string","minLength":1}}
                 """, REQUIRED + ",\"lyrics\""),
-            bridge.tool(logger, "synthv_copy_lyrics", "Copy lyrics between SV2 receivers by matching absolute onsets. Set merge_extra to append unmatched source lyrics to the preceding matched note. Preview unless dry_run=false.",
+            bridge.tool(logger, "synthv_copy_lyrics", "Copy lyrics between SV2 receivers by matching absolute onsets. Set merge_extra to append unmatched source lyrics to the preceding matched note. Alternatively sync_rhythm copies timing and splits destination notes while retaining their pitches. Preview first and pass preview_token with dry_run=false for rhythm sync.",
                 RANGE + DRY + """
                  ,"source_session":{"type":"string"},"source_track":{"type":"string"},"merge_extra":{"type":"boolean","default":false}
+                 ,"sync_rhythm":{"type":"boolean","default":false,"description":"Sync lyrics and note timing without deleting destination notes. Mutually exclusive with merge_extra."}
+                 ,"preview_token":{"type":"string","description":"Required for sync_rhythm writes"}
                 """, REQUIRED));
     }
 
@@ -116,8 +119,15 @@ public final class SynthVTool {
         if (name.equals("synthv_copy_lyrics")) {
             String source = resolve(args, "source_session", "source_track", mapping);
             if (source.equalsIgnoreCase(id)) throw new IllegalArgumentException("Same receiver");
+            boolean merge = Boolean.TRUE.equals(args.get("merge_extra"));
+            boolean sync = Boolean.TRUE.equals(args.get("sync_rhythm"));
+            if (sync && merge) throw new IllegalArgumentException("sync_rhythm conflicts with merge_extra");
             var original = notes(source, range);
-            lyrics = align(original, target, Boolean.TRUE.equals(args.get("merge_extra")));
+            if (sync) {
+                return syncRhythm(args, source, id, range, original, target);
+            }
+            if (args.containsKey("preview_token")) throw new IllegalArgumentException("Specify sync_rhythm for this preview");
+            lyrics = align(original, target, merge);
             merged = original.size() - target.size();
         } else {
             if (!(args.get("lyrics") instanceof List<?> values) || values.size()!=target.size())
@@ -141,6 +151,44 @@ public final class SynthVTool {
         }
         return Map.of("session", id, "dry_run", preview, "note_count", target.size(), "merged", merged,
             "changed", changes, "verified", !preview, "lyrics", lyrics);
+    }
+
+    private static String previewToken(Map<String,Object> args, String snapshot) {
+        String token = UUID.nameUUIDFromBytes(snapshot.getBytes(StandardCharsets.UTF_8)).toString();
+        if (Boolean.FALSE.equals(args.get("dry_run")) && !token.equals(args.get("preview_token")))
+            throw new IllegalArgumentException("Missing or stale preview_token. Preview again.");
+        return token;
+    }
+
+    private Map<String,Object> syncRhythm(Map<String,Object> args, String source, String id, String range,
+                                          List<Note> original, List<Note> target) throws Exception {
+        var plan = SynthVRhythm.plan(original, target);
+        var body = new StringBuilder(range).append(target.size()).append('\n');
+        for (var n : target) body.append(n.row()).append('\n');
+        for (var n : plan) body.append(n.index()+1).append('\t').append(n.tick()).append('\t')
+            .append(n.duration()).append('\t').append(n.lyric()).append('\n');
+        String sourceRows = original.stream().map(Note::row).collect(Collectors.joining("\n"));
+        String token = previewToken(args, source+"\n"+id+"\n"+body+sourceRows);
+        boolean preview = !Boolean.FALSE.equals(args.get("dry_run"));
+        String reply = request(id, preview ? "checkrhythm" : "rhythm", body.toString());
+        if (!reply.equals((preview ? "ready=" : "verified=")+plan.size()))
+            throw new IOException("Unexpected rhythm response. Check SV2 before retrying.");
+        if (!preview && !SynthVRhythm.matchesAll(plan, notes(id, range)))
+            throw new IOException("Rhythm verification failed. Check SV2 before retrying.");
+        var result = new LinkedHashMap<String,Object>();
+        result.put("session", id);
+        result.put("source_session", source);
+        result.put("dry_run", preview);
+        result.put("sync_rhythm", true);
+        result.put("original_count", target.size());
+        result.put("note_count", plan.size());
+        result.put("added", plan.size()-target.size());
+        result.put("changed", plan.stream().filter(n -> !n.matches(target.get(n.index()))).count());
+        result.put("lyrics", plan.stream().map(SynthVRhythm::lyric).toList());
+        result.put("notes", plan.stream().map(n -> n.data(target.getFirst().quarter())).toList());
+        result.put("verified", !preview);
+        if (preview) result.put("preview_token", token);
+        return result;
     }
 
     private Map<String,Object> retake(Map<String,Object> args, String id, String range,
@@ -167,10 +215,8 @@ public final class SynthVTool {
         var selected = notes.subList(first, first+count);
         var body = new StringBuilder(range).append(mode).append(' ').append(first).append(' ').append(count).append('\n');
         for (var note : notes) body.append(note.row()).append('\n');
-        String token = UUID.nameUUIDFromBytes((id+"\n"+args.get("scope")+"\n"+body).getBytes(StandardCharsets.UTF_8)).toString();
+        String token = previewToken(args, id+"\n"+args.get("scope")+"\n"+body);
         boolean preview = !Boolean.FALSE.equals(args.get("dry_run"));
-        if (!preview && !token.equals(args.get("preview_token")))
-            throw new IllegalArgumentException("Missing or stale preview_token. Preview again.");
         String reply = request(id, preview ? "checkretake" : "retake", body.toString());
         var result = new LinkedHashMap<String,Object>();
         result.put("session", id);
