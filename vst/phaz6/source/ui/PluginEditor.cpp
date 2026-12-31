@@ -21,6 +21,7 @@
 #include "PluginEditor.h"
 #include "PresetBrowser.h"
 #include "FmLab.h"
+#include "ExpertMacros.h"
 #include "window/ParamDialog.h"
 #include "midi/SysexComm.h"
 #include "window/TuningShow.h"
@@ -81,12 +82,18 @@ DexedAudioProcessorEditor::DexedAudioProcessorEditor (DexedAudioProcessor* owner
     fmLab->setBounds(0,54,WINDOW_SIZE_X,580);
     frameComponent.addAndMakeVisible(*fmLab);
     browser = std::make_unique<PresetBrowser>(*processor);
+    expertMacros=std::make_unique<ExpertMacros>(*processor,operators,browser->macroHandles);
+    expertMacros->setBounds(0,54,WINDOW_SIZE_X,580);
+    frameComponent.addChildComponent(*expertMacros);
+    fmLab->fxTargets=expertMacros->fxTargets=&browser->effectsPanel();
+    browser->onOpen=[this]{expertMacros->dismiss();};
     browser->onView = [this](bool lab) {
+        expertMacros->setVisible(!lab);
         fmLab->setVisible(lab);
         for (auto& op : operators) op->setVisible(!lab);
         global.setVisible(!lab);
     };
-    browser->onView(true);
+    browser->syncView();
     browser->setBounds(0,0,WINDOW_SIZE_X,54);
     frameComponent.addAndMakeVisible(*browser);
 
@@ -265,6 +272,7 @@ void DexedAudioProcessorEditor::comboBoxChanged (ComboBox* comboBoxThatHasChange
 }
 
 void DexedAudioProcessorEditor::timerCallback() {
+    browser->syncView();
     if ( processor->programChanged.compareAndSetBool(false, true) ) {
         updateUI();
     }

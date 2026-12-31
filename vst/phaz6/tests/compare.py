@@ -21,6 +21,47 @@ def render(bundle, dest, restore):
     request = params.pop("phaz6_factory_request", None)
     if request is not None:
         assert request.raw_value == 0
+    extraPluck=0
+    if "phaz6_pluck" in params:
+        addedPluck=["phaz6_pluck"]+[f"phaz6_depth_m{m}_pluck" for m in range(1,5)]+["phaz6_bypass_pluck"]
+        extraPluck=len(addedPluck)
+        assert list(params)[-8:-2]==addedPluck
+        for k in addedPluck:
+            assert params.pop(k).raw_value==(.5 if "depth" in k else 0)
+    stages=[k for k in params if k.startswith("phaz6_bypass_")]
+    if stages:
+        assert len(stages)==8 and stages==list(params)[-10:-2]
+        for k in stages:
+            assert params.pop(k).raw_value==0
+    bypass=params.pop("phaz6_fx_bypass",None)
+    if bypass is not None:
+        assert bypass.raw_value==0 and list(plugin.parameters)[-3-len(stages)-extraPluck]=="phaz6_fx_bypass"
+    added = list(params)[-18:-2] if "phaz6_harm_amount" in params else []
+    if added:
+        assert added[:4]==["phaz6_harm_"+k for k in ("amount","width","strength","type")]
+        for i,k in enumerate(added):
+            if i>=4: assert k.startswith("phaz6_depth_")
+            assert params.pop(k).raw_value==(0 if i in (0,3) else .5)
+    depths = [k for k in params if k.startswith("phaz6_depth_")]
+    if depths:
+        assert len(depths)==36 and depths==list(params)[-38:-2]
+        for key in depths:
+            assert params.pop(key).raw_value==.5
+    fx = [k for k in params if k.startswith("phaz6_fx_")]
+    if fx:
+        assert len(fx) in (4,9) and fx==list(params)[-len(fx)-2:-2]
+        assert fx[:4]==["phaz6_fx_"+k for k in ("distortion","chorus","delay","reverb")]
+        for key in fx:
+            assert params.pop(key).raw_value==(.5 if "_eq_" in key else 0)
+    view = params.pop("phaz6_expert_view", None)
+    if view is not None:
+        assert view.raw_value == 0 and list(plugin.parameters)[-3-len(fx)-len(depths)-len(added)-int(bypass is not None)-len(stages)-extraPluck] == "phaz6_expert_view"
+        view.raw_value = 1
+    extra = [k for k in params if k.startswith("phaz6_m")]
+    if extra:
+        assert len(extra)==40 and extra==list(params)[-42:-2] and list(params)[-2:]==["bypass","program"]
+        for key in extra:
+            assert params.pop(key).raw_value==0
     assert len(params) == 187
     (dest / "names.json").write_text(json.dumps(list(params)))
     # Use exact DX parameter steps so normalized float rounding is unambiguous.

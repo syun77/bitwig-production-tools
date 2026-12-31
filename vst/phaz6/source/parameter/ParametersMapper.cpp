@@ -225,8 +225,11 @@ int DexedAudioProcessor::getCurrentProgram() {
 }
 
 void DexedAudioProcessor::setCurrentProgram(int index) {
-    index = index > 31 ? 31 : index;
+    index = juce::jlimit(0,31,index);
+    if(auto* preset=FactoryEffects::lookup(currentCart.getRawVoice()+128*index))
+        effects.recall({preset->levels,preset->decay});
     Program program = currentCart.unpackProgram(index);
+    macros.restore({});
     applyProgram(program);
     currentProgram = index;
 }

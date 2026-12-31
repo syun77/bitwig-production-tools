@@ -81,6 +81,7 @@ OperatorEditor::OperatorEditor(DexedAudioProcessor &processor, int num) : proces
     opLevel->setSliderStyle(juce::Slider::RotaryVerticalDrag);
     opLevel->setTextBoxStyle(juce::Slider::NoTextBox, false, 80, 20);
     opLevel->setBounds(245, 76, 34, 34);
+    outputControl=opLevel.get();
     binder->addAndAttach(std::move(opLevel));
 
     auto opFine = std::make_unique<DXSlider>(IDs::frequencyFine.op(num).name);

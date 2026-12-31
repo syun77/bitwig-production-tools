@@ -3,58 +3,49 @@ package io.github.march7.bitwigmcp.bitwig;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 
-import java.lang.ref.WeakReference;
+import static io.github.march7.bitwigmcp.bitwig.SynthEdits.id;
 import java.nio.file.Path;
 import java.nio.file.InvalidPathException;
 import java.util.*;
+import io.github.march7.bitwigmcp.bitwig.SynthEdits.Address;
+import io.github.march7.bitwigmcp.bitwig.SynthEdits.Identity;
+import io.github.march7.bitwigmcp.bitwig.SynthParameters.Raw;
 import java.util.concurrent.TimeUnit;
 
 import static io.github.march7.bitwigmcp.bitwig.Phaz6Model.*;
 
 public final class Phaz6Session {
     static final String FACTORY = "PHAZ6 Factory Request";
-    record Address(String project, int track, int device) {}
-    record Identity(WeakReference<Object> project, WeakReference<Object> track, WeakReference<Object> device) {
-        Identity(Object project, Object track, Object device) {
-            this(new WeakReference<>(project), new WeakReference<>(track), new WeakReference<>(device));
-        }
-        void check(Object p, Object t, Object d) {
-            require(project.refersTo(p) && track.refersTo(t) && device.refersTo(d), "PHAZ6 instance changed");
-        }
-    }
-    record Raw(String name, double value) {}
+    static final String VIEW = "PHAZ6 Expert View";
+    record View(String path, boolean expert) {}
     record State(Address address, Identity identity, Map<String, Raw> raw, Map<String, String> paths,
-                 Map<String, Integer> values) {
+                 Map<String, Integer> values, View view) implements SynthEdits.Snapshot<Integer> {
+        public double normalized(String key, Integer value) { return Phaz6Macros.ALL.get(key).normalized(value); }
+        public void validateRestore(Map<String,Integer> proposed) { Phaz6Macros.validate(proposed); }
+        public Map<String,Object> response() {
+            var result = new LinkedHashMap<String,Object>();
+            result.put("values", Phaz6Macros.base(values));
+            if (Phaz6Macros.available(values)) result.put("macros", Phaz6Macros.describe(values));
+            return result;
+        }
+
         void check(State current) {
             require(paths.equals(current.paths) && raw.equals(current.raw), "Stale revision. Inspect again.");
         }
     }
-    interface Host {
-        State read(Address address, Identity expected);
-        Map<String, Object> audition(State expected, int note, int velocity, int durationMs);
+    interface Host extends SynthEdits.Host<State> {
         Map<String, Object> save(State expected, Path path);
-        // Revalidate the full state before writing. Record only successfully sent keys.
-        void write(State expected, Map<String, Double> edits, List<String> sent);
     }
 
     private record Selection(State before, State after, String restoreId, Phaz6Catalog.Voice voice) {}
-    private final Map<Address, Selection> selections = history();
-    private record Target(State state, String revision) {}
-    private record Plan(String target, State before, Map<String, Integer> edits, long created) {}
-    private record Change(Plan plan, List<String> sent) {}
+    private final Map<Address, Selection> selections = SynthEdits.history();
     private final Host host;
-    private final Map<String, Target> targets = history();
-    private final Map<String, Plan> plans = history();
-    private final Map<String, Map<String, Object>> receipts = history();
-    private final Map<String, Change> changes = history();
+    private final SynthEdits<Integer,State> session;
 
-    private static <K, T> Map<K, T> history() {
-        return new LinkedHashMap<>() {
-            protected boolean removeEldestEntry(Map.Entry<K, T> eldest) { return size() > 128; }
-        };
+    public Phaz6Session(Host host) {
+        this.host = host;
+        session = new SynthEdits<>("phaz6", host, System::nanoTime);
     }
-    public Phaz6Session(Host host) { this.host = host; }
-    private static String id() { return UUID.randomUUID().toString(); }
     static void require(boolean ok, String reason) {
         if (!ok) throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, "phaz6", reason);
     }
@@ -67,29 +58,57 @@ public final class Phaz6Session {
     public synchronized Map<String, Object> inspect(String project, int track, int device) {
         require(project != null && !project.isBlank() && track >= 0 && device >= 0, "Invalid target");
         State s = host.read(new Address(project, track, device), null);
-        String target = id(), revision = id();
-        targets.put(target, new Target(s, revision));
+        String target = id(), revision = session.remember(target, s);
         var missing = new LinkedHashSet<>(PARAMETERS.keySet());
         missing.removeAll(s.values.keySet());
         var result = new LinkedHashMap<String, Object>();
-        result.put("factory_available", s.raw.values().stream().anyMatch(r -> FACTORY.equals(r.name)));
+        boolean available = Phaz6Macros.available(s.values);
+        result.put("macros_available", available);
+        if (available) {
+            result.put("macros", Phaz6Macros.describe(s.values));
+            result.put("macro_names", Phaz6Macros.NAMES.subList(1,Phaz6Macros.NAMES.size()));
+            result.put("macro_targets", Phaz6Macros.TARGETS);
+        }
+        result.put("view_available", s.view != null);
+        if (s.view != null) result.put("view", mode(s));
+        result.put("factory_available", s.raw.values().stream().anyMatch(r -> FACTORY.equals(r.name())));
         Selection selected = selections.get(s.address);
-        if (selected != null && selected.after.identity.device.get() == s.identity.device.get()
+        if (selected != null && selected.after.identity.device().get() == s.identity.device().get()
                 && selected.after.raw.equals(s.raw)) {
             result.put("preset", selected.voice.info());
             result.put("restore_id", selected.restoreId);
         }
-        result.putAll(Map.of("target_id", target, "revision", revision, "values", s.values,
+        result.putAll(Map.of("target_id", target, "revision", revision, "values", Phaz6Macros.base(s.values),
             "paths", s.paths, "unsupported", missing, "editable", missing.isEmpty(),
             "routing", s.values.containsKey("algorithm") ? routing(s.values.get("algorithm")) : List.of()));
         return result;
     }
 
+    private static String mode(State state) {
+        require(state.view != null, "PHAZ6 0.9.4 or later required. Check that the device has loaded.");
+        return state.view.expert ? "expert" : "fm_lab";
+    }
+
+    public synchronized Map<String, Object> getView(String target) {
+        State now = reread(session.latest(target));
+        return Map.of("target_id", target, "view", mode(now));
+    }
+
+    public synchronized Map<String, Object> setView(String target, String view) {
+        require("fm_lab".equals(view) || "expert".equals(view), "Expected fm_lab or expert");
+        State before = reread(session.latest(target));
+        String previous = mode(before);
+        if (!previous.equals(view)) {
+            host.write(before, Map.of(VIEW, view.equals("expert") ? 1.0 : 0.0), new ArrayList<>());
+            SynthEdits.awaitView("phaz6", () -> reread(before), observed -> mode(observed).equals(view));
+        }
+        return Map.of("target_id", target, "view", view, "previous_view", previous,
+            "changed", !previous.equals(view), "status", "verified");
+    }
+
     private State current(String target, String revision) {
-        Target t = known(targets.get(target));
-        require(t.revision.equals(revision), "Wrong revision");
-        State s = t.state;
-        require(s.values.keySet().equals(PARAMETERS.keySet()), "Incomplete PHAZ6 mapping");
+        State s = session.target(target, revision);
+        require(s.values.keySet().containsAll(PARAMETERS.keySet()), "Incomplete PHAZ6 mapping");
         s.check(reread(s));
         return s;
     }
@@ -99,13 +118,19 @@ public final class Phaz6Session {
     }
 
     // Bitwig delivers VST parameter notifications asynchronously. Never wait on its document thread.
-    private State request(State before, int command, Map<String, Integer> expected) {
-        var controls = before.raw.entrySet().stream().filter(e -> FACTORY.equals(e.getValue().name)).toList();
+    private State request(State before, int command, Map<String, Integer> expected, State restoreTarget) {
+        var controls = before.raw.entrySet().stream().filter(e -> FACTORY.equals(e.getValue().name())).toList();
         require(controls.size() == 1, "Install PHAZ6 VST3 0.8.0 and rescan plug-ins");
         var control = controls.getFirst();
-        require(control.getValue().value == 0, "Pending PHAZ6 factory request");
-        host.write(before, Map.of(FACTORY, (double) command / Phaz6Catalog.RESTORE), new ArrayList<>());
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+        require(control.getValue().value() == 0, "Pending PHAZ6 factory request");
+        var commandValue = Map.of(FACTORY, (double) command / Phaz6Catalog.RESTORE);
+        host.write(before, commandValue, new ArrayList<>());
+        long started = System.nanoTime();
+        long deadline = started + TimeUnit.SECONDS.toNanos(4);
+        long stableSince = 0;
+        State last = null;
+        boolean retried = false;
+        String detail = "waiting for the plug-in";
         do {
             try {
                 Thread.sleep(60);
@@ -115,39 +140,72 @@ public final class Phaz6Session {
             }
             State observed = reread(before);
             require(before.paths.equals(observed.paths), "Parameter mapping changed");
-            if (observed.raw.get(control.getKey()).value == 0 && observed.values.equals(expected)) return observed;
+            long now = System.nanoTime();
+            boolean idle = observed.raw.get(control.getKey()).value() == 0;
+            boolean match = idle && observed.values.equals(expected)
+                && (restoreTarget == null || sameHostValues(restoreTarget, observed));
+            // A single read can reflect a transient host update. Wait for the entire
+            // snapshot to settle, including the non-FM-LAB parameters.
+            if (last == null || !observed.raw.equals(last.raw)) stableSince = now;
+            last = observed;
+            if (match && now - stableSince >= TimeUnit.MILLISECONDS.toNanos(360)) return observed;
+            boolean unchanged = before.raw.equals(observed.raw);
+            detail = !idle ? "request still pending" : unchanged ? "original state still active"
+                : match ? "values not stable" : "unexpected parameter values";
+            // Retry once only when every public value has returned to the exact
+            // pre-command snapshot. host.write rechecks identity and automation.
+            if (!retried && !match && idle && unchanged
+                    && now - started >= TimeUnit.MILLISECONDS.toNanos(950)
+                    && now - stableSince >= TimeUnit.MILLISECONDS.toNanos(360)) {
+                host.write(before, commandValue, new ArrayList<>());
+                retried = true;
+                last = null;
+            }
         } while (System.nanoTime() < deadline);
-        throw new BitwigApiException(ErrorCode.BITWIG_TIMEOUT, "phaz6", "Factory request not verified. Inspect before retrying.");
+        throw new BitwigApiException(ErrorCode.BITWIG_TIMEOUT, "phaz6",
+            "Factory request not verified (" + detail + ", retried=" + retried + "). Inspect before retrying.");
+    }
+
+    private static boolean sameHostValues(State expected, State actual) {
+        if (!expected.raw.keySet().equals(actual.raw.keySet())) return false;
+        for (var entry : expected.raw.entrySet()) {
+            Raw value = actual.raw.get(entry.getKey()), old = entry.getValue();
+            if (!value.name().equals(old.name()) || !(Math.abs(value.value() - old.value()) < 1e-6)) return false;
+        }
+        return true;
     }
 
     public synchronized Map<String, Object> select(String target, String revision, String presetId) {
         var voice = Phaz6Catalog.VOICES.get(presetId);
         require(voice != null, "Unknown factory preset_id. Search again.");
         State before = current(target, revision);
-        State after = request(before, voice.request(), voice.values());
-        String next = id(), restore = id();
-        targets.put(target, new Target(after, next));
+        Selection active = selections.get(before.address);
+        if (active != null && active.voice == voice && active.after.identity.device().get() == before.identity.device().get()
+                && active.after.raw.equals(before.raw)) {
+            return Map.of("status", "verified", "target_id", target, "revision", revision, "preset", voice.info(),
+                "restore_id", active.restoreId, "values", Phaz6Macros.base(before.values));
+        }
+        State after = request(before, voice.request(), Phaz6Macros.factory(voice.values(), before.values), null);
+        String next = session.remember(target, after), restore = id();
         selections.put(before.address, new Selection(before, after, restore, voice));
         return Map.of("status", "verified", "target_id", target, "revision", next, "preset", voice.info(),
-            "restore_id", restore, "values", after.values);
+            "restore_id", restore, "values", Phaz6Macros.base(after.values));
     }
 
     public synchronized Map<String, Object> restore(String target, String revision, String restoreId) {
         State now = current(target, revision);
         Selection selection = known(selections.get(now.address));
         require(selection.restoreId.equals(restoreId)
-            && selection.after.identity.device.get() == now.identity.device.get(), "Expired factory restore_id");
+            && selection.after.identity.device().get() == now.identity.device().get(), "Expired factory restore_id");
         selection.after.check(now);
-        State restored = request(now, Phaz6Catalog.RESTORE, selection.before.values);
+        State restored = request(now, Phaz6Catalog.RESTORE, selection.before.values, selection.before);
         selections.remove(now.address);
-        String next = id();
-        targets.put(target, new Target(restored, next));
-        return Map.of("status", "verified", "target_id", target, "revision", next, "values", restored.values);
+        String next = session.remember(target, restored);
+        return Map.of("status", "verified", "target_id", target, "revision", next, "values", Phaz6Macros.base(restored.values));
     }
 
     public synchronized Map<String, Object> audition(String target, String revision, int note, int velocity, int durationMs) {
-        require(note >= 0 && note <= 127 && velocity >= 1 && velocity <= 127
-            && durationMs >= 50 && durationMs <= 5000, "Expected MIDI note 0..127, velocity 1..127 and duration 50..5000 ms");
+        SynthEdits.checkNote("phaz6", note, velocity, durationMs);
         return host.audition(current(target, revision), note, velocity, durationMs);
     }
 
@@ -163,11 +221,9 @@ public final class Phaz6Session {
     }
 
     public synchronized Map<String, Object> plan(String target, String revision, List<?> rows) {
-        Target t = known(targets.get(target));
-        require(t.revision.equals(revision), "Wrong revision");
-        State s = t.state;
-        require(s.values.keySet().equals(PARAMETERS.keySet()), "Incomplete PHAZ6 mapping");
-        require(!rows.isEmpty() && rows.size() <= PARAMETERS.size(), "Supply 1 to 86 edits");
+        State s = session.target(target, revision);
+        require(s.values.keySet().containsAll(PARAMETERS.keySet()), "Incomplete PHAZ6 mapping");
+        require(!rows.isEmpty() && rows.size() <= Phaz6Macros.ALL.size(), "Supply 1 to 126 edits");
         var edits = new LinkedHashMap<String, Integer>();
         for (Object item : rows) {
             require(item instanceof Map<?, ?>, "Expected a change object");
@@ -175,86 +231,32 @@ public final class Phaz6Session {
             require(row.keySet().equals(Set.of("key", "from", "to")) && row.get("key") instanceof String,
                 "Expected key, from and to");
             String key = (String) row.get("key");
-            Parameter p = PARAMETERS.get(key);
-            require(p != null && !edits.containsKey(key), "Unknown or duplicate key: " + key);
-            require(s.values.get(key).equals(row.get("from")), "Incorrect integer from: " + key);
-            require(row.get("to") instanceof Integer v && v >= p.min() && v <= p.max()
-                && !v.equals(row.get("from")), "Invalid or unchanged integer to: " + key);
-            edits.put(key, (Integer) row.get("to"));
+            require(s.values.containsKey(key) && Phaz6Macros.ALL.containsKey(key) && !edits.containsKey(key),
+                "Unknown or duplicate key: " + key);
+            require(PARAMETERS.containsKey(key) || Phaz6Macros.available(s.values), "Requires PHAZ6 0.9.0");
+            int from = Phaz6Macros.encode(key, row.get("from"));
+            int to = Phaz6Macros.encode(key, row.get("to"));
+            require(s.values.get(key) == from && from != to, "Incorrect from or unchanged to: " + key);
+            edits.put(key, to);
         }
+        var proposed = new LinkedHashMap<>(s.values);
+        proposed.putAll(edits);
+        Phaz6Macros.validate(proposed);
+        // Apply assignment changes before raising amounts. Revert uses reverse order.
+        var amounts = edits.keySet().stream().filter(k -> k.endsWith(".value")).toList();
+        for (String key : amounts) edits.put(key, edits.remove(key));
         s.check(reread(s));
-        String plan = id();
-        plans.put(plan, new Plan(target, s, edits, System.nanoTime()));
+        String plan = session.plan(target, revision, s, edits);
         return Map.of("plan_id", plan, "changes", rows, "expires_in_seconds", 300,
             "routing", routing(edits.getOrDefault("algorithm", s.values.get("algorithm"))),
             "warnings", edits.containsKey("algorithm") ? List.of("Operator roles may change") : List.of());
     }
 
     public synchronized Map<String, Object> apply(String planId) {
-        if (receipts.containsKey(planId)) return receipts.get(planId);
-        Plan p = known(plans.remove(planId));
-        require(System.nanoTime() - p.created < TimeUnit.MINUTES.toNanos(5), "Expired plan");
-        var sent = new ArrayList<String>();
-        String change = id();
-        Map<String, Object> result;
-        try {
-            var normalized = new LinkedHashMap<String, Double>();
-            p.edits.forEach((key, value) -> normalized.put(key, PARAMETERS.get(key).normalized(value)));
-            host.write(p.before, normalized, sent);
-            State after = reread(p.before);
-            require(p.edits.entrySet().stream().allMatch(e -> e.getValue().equals(after.values.get(e.getKey()))),
-                "Readback mismatch");
-            String revision = id();
-            targets.put(p.target, new Target(after, revision));
-            changes.put(change, new Change(p, List.copyOf(sent)));
-            result = Map.of("status", "verified", "change_id", change, "target_id", p.target,
-                "revision", revision, "values", after.values);
-        } catch (RuntimeException failure) {
-            if (sent.isEmpty()) throw failure;
-            changes.put(change, new Change(p, List.copyOf(sent)));
-            result = new LinkedHashMap<>(revert(change));
-            result.put("status", changes.containsKey(change) ? "rollback_incomplete" : "rolled_back");
-            result.put("error", failure.toString());
-        }
-        receipts.put(planId, result);
-        return result;
+        return session.apply(planId);
     }
 
     public synchronized Map<String, Object> revert(String changeId) {
-        Change c = known(changes.get(changeId));
-        Plan p = c.plan;
-        var restore = new LinkedHashMap<String, Double>();
-        var conflicts = new ArrayList<String>();
-        var restored = new ArrayList<String>();
-        var remaining = new ArrayList<>(c.sent);
-        var result = new LinkedHashMap<String, Object>();
-        result.put("change_id", changeId);
-        try {
-            State now = reread(p.before);
-            require(now.paths.equals(p.before.paths), "Mapping changed");
-            for (String key : c.sent.reversed()) {
-                Integer value = now.values.get(key), old = p.before.values.get(key);
-                if (old.equals(value)) continue;
-                // Preserve the exact host value, including float-to-double expansion on load.
-                if (p.edits.get(key).equals(value)) restore.put(key, p.before.raw.get(p.before.paths.get(key)).value());
-                else conflicts.add(key);
-            }
-            if (!restore.isEmpty()) host.write(now, restore, new ArrayList<>());
-            State after = reread(now);
-            result.put("values", after.values);
-            for (String key : c.sent) {
-                if (p.before.values.get(key).equals(after.values.get(key))) restored.add(key);
-            }
-            remaining.removeAll(restored);
-        } catch (RuntimeException e) {
-            result.put("error", e.toString());
-        }
-        if (remaining.isEmpty()) changes.remove(changeId);
-        else changes.put(changeId, new Change(p, List.copyOf(remaining)));
-        result.put("status", remaining.isEmpty() ? "verified" : "incomplete");
-        result.put("restored", restored);
-        result.put("conflicts", conflicts);
-        result.put("unrestored", remaining);
-        return result;
+        return session.revert(changeId);
     }
 }

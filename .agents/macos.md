@@ -52,3 +52,5 @@
 - CompareModel は初回取得、固定解除、再試行に同じ選択監視を使う。stale 中だけ再取得ボタンを出し、固定を保ったまま再試行する。同じ選択を再取得した場合もエラーを解消する。
 
 - CompareScale の等価判定にはルート音のピッチクラスも含める。C Major と A Minor は構成音が同じでも強調行が異なるため、CompareScaleTests で複数オクターブを確認する。
+
+- DENS8 v0.6 の検証中に画面操作ツールで timeoutReached (-10005) が出ても、Bitwig MCP の project_snapshot と plugin_parameters は応答した。Bitwig 本体のデバイス欄でエディターの表示状態を確認し、bitwig-plugin-window.swift の list で DENS8 / DENS8 の存在を確認してから ARM64-NEON ホストを再取得すると操作できた。専用ツールの screenCapture と accessibility は別権限。前者だけの場合は画面確認に限り、クリックとドラッグは接続済みの画面操作ツールを使用した。

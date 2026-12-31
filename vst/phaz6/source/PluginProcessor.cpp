@@ -125,8 +125,16 @@ DexedAudioProcessor::DexedAudioProcessor()
     factoryRequest = new juce::AudioParameterInt(juce::ParameterID{"phaz6FactoryRequest", 1},
                                                   "PHAZ6 Factory Request", 0, 1057, 0);
     addParameter(factoryRequest);
+    macros.attach(*this);
+    // Per-instance editor preference, intentionally outside the voice and macro snapshots.
+    expertView = new juce::AudioParameterBool(juce::ParameterID{"phaz6ExpertView", 1},
+                                               "PHAZ6 Expert View", false);
+    addParameter(expertView);
+    effects.attach(*this,macros);
     setupStartupCart();
-    setCurrentProgram(0);
+    // Keep a fresh instance dry until the user explicitly selects a preset.
+    applyProgram(currentCart.unpackProgram(0));
+    currentProgram=0;
 
     mtsClient = NULL;
     mtsClient = MTS_RegisterClient();
@@ -141,6 +149,11 @@ DexedAudioProcessor::~DexedAudioProcessor() {
 
 //==============================================================================
 void DexedAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    macros.prepare(sampleRate);
+    effects.prepare(sampleRate);
+    harmonizer.prepare(sampleRate,N);
+    harmonicVoices={};
+    plucks={};
     Freqlut::init(sampleRate);
     Lfo::init(sampleRate);
     PitchEnv::init(sampleRate);
@@ -211,11 +224,34 @@ void DexedAudioProcessor::processBlock(AudioSampleBuffer& buffer, MidiBuffer& mi
     int i;
 
     command.call(*this);
-    const int audition = labRequest.exchange(0);
+    const bool macroChanged = macros.update(activeProgram.getRawData(), numSamples);
+    using FX=Phaz6Effects;
+    const auto snapshot=macros.read();
+    const float pluck=effects.target(FX::pluck,snapshot);
+    const float duration=pluck>0 ? PluckVoice::seconds(pluck) : 0.f;
+    auto preparePluck=[&](int slot,Dx7Note& voice) {
+        auto& env=plucks[slot];
+        const bool active=duration>0 || env.target!=1.f;
+        const float pitch=duration>0 ? (float)Freqlut::lookup(juce::jlimit(0,19<<24,voice.harmonizerPitch())) : 0.f;
+        env.advance(duration,pitch,(float)labRate,N);
+        return active;
+    };
+    const float harmonize=effects.target(FX::harm,snapshot);
+    const bool adding=harmonize>0 || harmonizer.active;
+    if(adding) harmonizer.configure(effects.harmType->getIndex(),harmonize,
+        effects.target(FX::width,snapshot),effects.target(FX::strength,snapshot));
+    int audition = labRequest.exchange(0);
     if (audition == 256) labRemaining = 0;
     else if (audition && labVoice) {
         auto& patch = labPatch;
-        memcpy(patch, activeProgram.getRawData(), sizeof patch);
+        const bool original = audition > 256;
+        if (original) audition -= 256;
+        // Preview the requested position even if the live voices are still ramping.
+        auto settings=macros.read();
+        float amounts[4]{};
+        if (!original)
+            for (int m=0;m<4;++m) amounts[m]=settings[m*10];
+        Phaz6Macros::render(activeProgram.getRawData(),patch,settings,amounts);
         if (audition < 0) {
             // Additive writes to intermediate buses are not carriers.
             auto& routing = FmCore::routing(patch[134] & 31);
@@ -223,18 +259,21 @@ void DexedAudioProcessor::processBlock(AudioSampleBuffer& buffer, MidiBuffer& mi
                 if (routing.ops[op] & 3) patch[155] &= ~(1 << op);
             patch[135] = 0;
         }
+        harmonicVoices.back()={};
+        plucks.back()={};
         labVoice->resetAudition();
         labVoice->init(patch, std::abs(audition), 90, tuningChannel(1), &controllers);
         labRemaining = labRate * 2;
         labGate = labRate * 3 / 4;
     }
 
-    if ( refreshVoice.compareAndSetBool(false, true) ) {
+    const bool refresh = refreshVoice.compareAndSetBool(false, true);
+    if (refresh || macroChanged) {
         for(i=0;i < MAX_ACTIVE_NOTES;i++) {
             if ( voices[i].live )
-                voices[i].dx7_note->update(activeProgram.getRawData(), voices[i].midi_note, voices[i].velocity, tuningChannel(voices[i].channel));
+                voices[i].dx7_note->update(macros.patch, voices[i].midi_note, voices[i].velocity, tuningChannel(voices[i].channel));
         }
-        lfo.reset(activeProgram.getParameters(137));
+        if (refresh) lfo.reset(activeProgram.getParameters(137));
     }
 
     keyboardState.processNextMidiBuffer(midiMessages, 0, numSamples, true);
@@ -259,7 +298,13 @@ void DexedAudioProcessor::processBlock(AudioSampleBuffer& buffer, MidiBuffer& mi
     } else {
         for (; i < numSamples; i += N) {
             AlignedBuf<int32_t, N> audiobuf;
-            float sumbuf[N];
+            float sumbuf[N], layer[N]{}, dryVoice[N];
+            auto addPartials=[&](int slot,Dx7Note& voice) {
+                const auto step=Freqlut::lookup(juce::jlimit(0,19<<24,voice.harmonizerPitch()));
+                harmonizer.add(harmonicVoices[slot],(float)step,dryVoice,layer,N,[](uint32_t phase) {
+                    return Sin::lookup((int32_t)(phase&0xffffff))*(1.f/16777216.f);
+                });
+            };
 
             processMidiMessages(it, end, i);
 
@@ -281,6 +326,7 @@ void DexedAudioProcessor::processBlock(AudioSampleBuffer& buffer, MidiBuffer& mi
                     
                     voices[note].dx7_note->compute(audiobuf.get(), lfovalue, lfodelay, &controllers);
                     
+                    const bool filtering=preparePluck(note,*voices[note].dx7_note);
                     for (int j=0; j < N; ++j) {
                         int32_t val = audiobuf.get()[j];
                         
@@ -289,9 +335,12 @@ void DexedAudioProcessor::processBlock(AudioSampleBuffer& buffer, MidiBuffer& mi
                         float f = ((float) clip_val) / (float) 0x8000;
                         if( f > 1 ) f = 1;
                         if( f < -1 ) f = -1;
+                        if(filtering) f=plucks[note].filter(f);
                         sumbuf[j] += f;
+                        if(adding) dryVoice[j]=f;
                         audiobuf.get()[j] = 0;
                     }
+                    if(adding) addPartials(note,*voices[note].dx7_note);
                 }
             }
             
@@ -299,11 +348,21 @@ void DexedAudioProcessor::processBlock(AudioSampleBuffer& buffer, MidiBuffer& mi
                 if (labGate > 0 && (labGate -= N) <= 0) labVoice->keyup();
                 std::fill_n(audiobuf.get(), N, 0);
                 labVoice->compute(audiobuf.get(), lfovalue, lfodelay, &controllers);
+                const bool filtering=preparePluck(MAX_ACTIVE_NOTES,*labVoice);
                 for (int j = 0; j < N; ++j) {
                     float fade = jlimit(0.f, 1.f, (labRemaining - j) / (0.025f * labRate));
-                    sumbuf[j] += fade * jlimit(-1.f, 1.f, audiobuf.get()[j] / 268435456.f);
+                    float sample=fade * jlimit(-1.f, 1.f, audiobuf.get()[j] / 268435456.f);
+                    if(filtering) sample=plucks.back().filter(sample);
+                    sumbuf[j]+=sample;
+                    if(adding) dryVoice[j]=sample;
                 }
+                if(adding) addPartials(MAX_ACTIVE_NOTES,*labVoice);
                 labRemaining -= N;
+            }
+            harmonizer.scope.push(sumbuf,layer,N);
+            if(adding) {
+                for(int j=0;j<N;++j) sumbuf[j]+=layer[j];
+                harmonizer.active=harmonize>0;
             }
             int jmax = numSamples - i;
             for (int j = 0; j < N; ++j) {
@@ -350,6 +409,7 @@ void DexedAudioProcessor::processBlock(AudioSampleBuffer& buffer, MidiBuffer& mi
     if ( buffer.getNumChannels() > 1 )
         buffer.copyFrom(1, 0, channelData, numSamples, 1);
 
+    effects.process(buffer);
     midiMessages.clear();
     for (const auto &msg : outputMidiMessageQueue) {
         midiMessages.addEvent(msg, 0);
@@ -421,7 +481,9 @@ void DexedAudioProcessor::keydown(uint8_t channel, uint8_t pitch, uint8_t velo) 
     voices[note].keydown_seq = nextKeydownSeq++;
     // to avoid click, don't sync oscillators when voice stealing
     bool voice_steal = voices[note].dx7_note->isPlaying();
-    voices[note].dx7_note->init(activeProgram.getRawData(), pitch, velo, tuningChannel(channel), &controllers);
+    harmonicVoices[note]={};
+    plucks[note]={};
+    voices[note].dx7_note->init(macros.patch, pitch, velo, tuningChannel(channel), &controllers);
     updateMpeVoices(channel);
     if ( activeProgram[IDs::oscKeySync.pos] && !voice_steal ) {
         voices[note].dx7_note->oscSync();
@@ -651,7 +713,7 @@ bool DexedAudioProcessor::supportsMPE() const {
 }
 
 double DexedAudioProcessor::getTailLengthSeconds() const {
-    return 0.0;
+    return 7.0;
 }
 
 const String DexedAudioProcessor::getName() const {

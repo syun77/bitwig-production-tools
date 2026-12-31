@@ -1,11 +1,13 @@
 package io.github.march7.bitwigmcp.bitwig;
 
 import java.util.*;
+import io.github.march7.bitwigmcp.bitwig.SynthEdits.Address;
+import io.github.march7.bitwigmcp.bitwig.SynthEdits.Identity;
 import java.nio.file.Path;
 
 import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.*;
 import static io.github.march7.bitwigmcp.bitwig.Phaz6Session.*;
-import static io.github.march7.bitwigmcp.bitwig.Phaz6Model.PARAMETERS;
+
 
 public final class BitwigPhaz6 implements Phaz6Session.Host {
     private final BitwigArrangementReader reader;
@@ -32,13 +34,9 @@ public final class BitwigPhaz6 implements Phaz6Session.Host {
         Address a = expected.address();
         var names = reader.readProject("phaz6_audition", (project, noteType, group) -> {
             verify(project, group, expected);
-            var tracks = new ArrayList<Object>();
-            collectArrangerTracks(invoke(project, "getTrackGroup"), group, tracks);
-            var prefix = new ArrayList<String>();
-            for (int i = 0; i <= a.track(); i++) prefix.add((String) invoke(tracks.get(i), "getTitle"));
-            return prefix;
+            return SynthParameters.trackNames(project, group, a);
         });
-        return facade.auditionPhaz6(a, names, note, velocity, durationMs);
+        return facade.auditionSynth("PHAZ6", a, names, note, velocity, durationMs);
     }
 
     public Map<String, Object> save(State expected, Path path) {
@@ -54,70 +52,45 @@ public final class BitwigPhaz6 implements Phaz6Session.Host {
 
     private State scan(Object project, Class<?> group, Address address, Identity expected,
             State before, Map<String, Double> edits, List<String> sent) throws ReflectiveOperationException {
-        BitwigFm4.requireProject(project, address.project(), "phaz6");
-        var tracks = new ArrayList<Object>();
-        collectArrangerTracks(invoke(project, "getTrackGroup"), group, tracks);
-        require(address.track() < tracks.size(), "Missing arranger track");
-        Object track = tracks.get(address.track());
-        var devices = asList(invoke(invoke(track, "deviceChain"), "getDevices"));
-        require(address.device() < devices.size(), "Missing main-chain device");
-        Object wrapper = devices.get(address.device()), device = invoke(wrapper, "getTarget");
-        Object p = invoke(project, "getTarget"), t = invoke(track, "getTarget");
-        if (expected != null) expected.check(p, t, device);
-        var loader = project.getClass().getClassLoader();
-        require(BitwigPluginParameters.isPlugin(loader, device), "Expected external plug-in");
-        String pluginId = Objects.toString(invoke(device, "OBw"), "");
-        require(Phaz6Model.matchesPlugin(pluginId), "Expected the PHAZ6 VST3 class ID");
-
-        var atomType = loader.loadClass("com.bitwig.flt.document.core.master.device.VLT");
-        var constructor = loader.loadClass("com.bitwig.flt.document.api.document.ApiPluginDeviceParameterAtom")
-            .getConstructor(atomType);
-        var raw = new TreeMap<String, Raw>();
-        var labels = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
-        var parameters = new HashMap<String, Object>();
-        for (String path : BitwigPluginParameters.paths(device)) {
-            Object atom = BitwigPluginParameters.parameter(device, path);
-            if (!atomType.isInstance(atom)) continue;
-            Object parameter = constructor.newInstance(atom);
-            String label = Objects.toString(invoke(atom, "aG_"), "").trim();
-            double value = ((Number) invoke(parameter, "getValue")).doubleValue();
-            require(raw.put(path, new Raw(label, value)) == null, "Duplicate parameter path");
-            labels.computeIfAbsent(label, k -> new ArrayList<>()).add(path);
-            parameters.put(path, parameter);
-        }
+        var scan = SynthParameters.read(project, group, address.project(), address.track(), address.device(),
+            "phaz6", "PHAZ6", Phaz6Model.PLUGIN_ID);
+        Object device = scan.device();
+        var identity = new Identity(scan.project(), scan.track(), device);
+        if (expected != null) expected.check(scan.project(), scan.track(), device, "phaz6");
+        var raw = scan.raw();
         var paths = new LinkedHashMap<String, String>();
         var values = new LinkedHashMap<String, Integer>();
-        PARAMETERS.forEach((key, spec) -> {
-            var matches = labels.get(spec.label());
-            if (matches == null || matches.size() != 1) return;
-            String path = matches.getFirst();
+        Phaz6Macros.ALL.forEach((key, spec) -> {
+            String path = scan.uniquePath(spec.label());
+            if (path == null) return;
             double value = raw.get(path).value();
             int decoded = spec.decode(value);
             if (!(value >= 0 && value <= 1 && Math.abs(spec.normalized(decoded) - value) < 1e-5)) return;
             paths.put(key, path);
             values.put(key, decoded);
         });
-        var state = new State(address, new Identity(p, t, device), raw, paths, values);
+        // Keep UI-only changes out of voice revisions, factory comparisons and rollback.
+        View view = null;
+        String viewPath = scan.uniquePath(VIEW);
+        if (viewPath != null) {
+            String path = viewPath;
+            double value = raw.remove(path).value();
+            if (value == 0 || value == 1) view = new View(path, value == 1);
+        }
+        var state = new State(address, identity, raw, paths, values, view);
         if (before == null) return state;
         before.check(state);
+        boolean switching = edits.containsKey(VIEW);
+        if (switching) {
+            require(edits.size() == 1 && view != null && view.equals(before.view()), "View changed. Read it again.");
+            require(facade.isAudioEngineActive(), "Activate the audio engine first");
+        }
         boolean factory = edits.containsKey(FACTORY);
         if (factory) require(facade.isAudioEngineActive(), "Activate the audio engine first");
         // Bank selection changes the entire voice, including non-FM-LAB DX7 parameters.
-        Collection<String> guarded = factory ? parameters.keySet() : edits.keySet().stream().map(paths::get).toList();
-        for (String path : guarded) {
-            Object atom = BitwigPluginParameters.parameter(device, path);
-            Object lane = invoke(atom, "xgN");
-            require(lane == null || asList(invoke(invoke(invoke(lane, "eGv"), "Vgr"), "MFM")).isEmpty(),
-                "Arranger automation on " + raw.get(path).name());
-        }
-        require(!facade.phaz6WriteBlocked(), "Stop playback, recording and automation writing first");
-        for (var edit : edits.entrySet()) {
-            String key = edit.getKey();
-            String path = factory ? labels.get(FACTORY).getFirst() : paths.get(key);
-            invoke(parameters.get(path), "setValue", new Class<?>[]{Double.class},
-                edit.getValue());
-            sent.add(key);
-        }
+        Collection<String> guarded = factory ? raw.keySet() : switching ? List.of(view.path()) : edits.keySet().stream().map(paths::get).toList();
+        scan.write("phaz6", facade, guarded, edits, sent,
+            key -> factory ? scan.uniquePath(FACTORY) : switching ? viewPath : paths.get(key));
         return state;
     }
 }

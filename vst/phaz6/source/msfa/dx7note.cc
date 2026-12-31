@@ -57,6 +57,7 @@ int32_t Dx7Note::osc_freq(int midinote, int mode, int coarse, int fine, int detu
             logfreq = tuning_state_->midinote_to_logfreq(midinote);
         }
 
+        fundamental_=logfreq;
         // could use more precision, closer enough for now. those numbers comes from my DX7
         double detuneRatio = 0.0209 * exp(-0.396 * (((float)logfreq)/(1<<24))) / 7;
         logfreq += detuneRatio * logfreq * (detune - 7);
@@ -166,6 +167,7 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int cha
     int rates[4];
     int levels[4];
     playingMidiNote = midinote;
+    fundamental_=tuning_state_->midinote_to_logfreq(midinote);
     midiChannel = channel;
 
     for (int op = 0; op < 6; op++) {
@@ -268,6 +270,7 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
     
     int32_t pitch_base = pb + ctrls->masterTune;
     pitch_mod += pitch_base;
+    pitchOffset_=pitch_mod;
     
     // ==== AMP MOD ====
     lfo_val = (1<<24) - lfo_val;
@@ -291,6 +294,7 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
     }
 
     // ==== OP RENDER ====
+    bool trackingGlide=false;
     for (int op = 0; op < 6; op++) {
         if ( ! (opSwitch_ & (1U << op) ) ) {
             env_[op].getsample(); // advance the envelop even if it is not playing
@@ -306,6 +310,10 @@ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Co
                     if (ctrls->portamento_gliss_cc)
                         basepitch = logfreq_round2semi(basepitch);
 
+                    if(!trackingGlide) {
+                        pitchOffset_+=basepitch-basepitch_[op];
+                        trackingGlide=true;
+                    }
                     int32_t cur = porta_curpitch_[op];
                     int32_t dst = basepitch_[op];
 
@@ -365,6 +373,7 @@ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int c
     int rates[4];
     int levels[4];
     playingMidiNote = midinote;
+    fundamental_=tuning_state_->midinote_to_logfreq(midinote);
     midiChannel = channel;
     
     for (int op = 0; op < 6; op++) {

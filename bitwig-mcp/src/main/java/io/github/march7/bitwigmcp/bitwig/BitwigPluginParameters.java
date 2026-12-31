@@ -52,6 +52,8 @@ public final class BitwigPluginParameters {
                 }
                 Object parameter = wrapper.newInstance(atom);
                 if (value != null) {
+                    if (Dens8Bridge.reserved(Objects.toString(invoke(atom, "aG_"), "").trim()))
+                        throw invalid("Use the dedicated DENS8 view or route tools");
                     modifyProject(project, () -> {
                         invoke(parameter, "setValue", new Class<?>[]{Double.class}, value);
                         return null;

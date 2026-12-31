@@ -41,6 +41,7 @@ class DexedAudioProcessorEditor  : public AudioProcessorEditor, public ComboBox:
 
     GlobalEditor global;
     std::unique_ptr<OperatorEditor> operators[6];
+    std::unique_ptr<class ExpertMacros> expertMacros;
     Colour background;
 
     CartManager cartManager;

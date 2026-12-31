@@ -2,6 +2,129 @@
 
 ## Bitwig Production Tools
 
+### 2027-01-01 DENS8 Compact・v0.7 再起動後の音源とEXPERTの確認
+- New 1から新規のNew 2に移り、空の先頭トラックを照合しdevice_insert。MCP list --schemaでDENS8の8ツールとplugin_status・plugin_set_checkedを確認。専用SwiftツールのcaptureでEXPERT 862×456。check_bitwig_inspect.py 13項目一致。Dens8Edge 0→100%でMIDI48、velocity80、550ms、ピーク69/67、両方note_off_sent、変更はEDGEのみで復元成功。37.5%の読み返し、使い回し拒否、50%での競合拒否と復元も成功。
+- check_synth.py dens8 "New 2" 0 --round-trip --audition は4ノブ往復、ピーク72/69、110項目誤差0。導入先diff -qr一致、obxf-tests '[compact],[edge]' 4件1182 assertions成功。実機LABとMCP非公開項目はPROGRESS.mdに継続。ソース・設定変更なし。
+
+
+### 2027-01-01 DENS8 コンパクト表示 実装・配置完了
+- Dens8LabLayout / AnalogLab / Dens8MacroPanel / ObxfEditor / Utils と tests/state.cpp、DENS8 README、操作ガイド、設計案を更新。保存済み既定倍率を優先し未指定時75%。Compact は EDGE を含む13項目、4レベル、8行を維持する。
+- cmake --build ignore/dens8 --parallel 6 --target OB-Xf_VST3 obxf-tests 成功。obxf-tests [compact] 281 assertions、全158件成功。75/85/100%の画像で配置、候補名、マクロ操作を確認。check_dens8.py は621音色、145公開項目、44.1/48 kHz成功。codesign --verify --strict と配置先 diff -qr、git diff --check 成功。
+- 旧版 ~/.bitwig-mcp/before-dens8-compact.C5zhoB に退避。実機確認は PROGRESS.md を参照。
+
+### 2027-01-01 DENS8 v0.7 EDGE 実装・配置完了
+- GroupRows / Motherboard / Voice / OscillatorBlock で各声の飽和と乱数条件を管理。Dens8Macros、ParameterCoordinator、ObxfProcessor、AnalogLab、LabRender、tests/state、検証スクリプト、ガイド、BitwigDens8 / Dens8Bridge / SynthTool / Dens8EditsTest 更新。マクロ版2にEDGEを保存し版1を移行。
+- cmake --build ignore/dens8 --parallel 6 --target obxf-tests OB-Xf_VST3、obxf-tests 157件、[engine-golden] 旧111件完全一致。急変時の期待値を直前の実効値から20 msの線形補間へ修正。check_dens8.py 621音色・145項目、check_edge.py 32音・6条件、[edge] 3音色のRMS差最大0.0722 dB。Gradle test bwextension 171件、test_check_synth 7件成功。LAB画像、codesign --verify --strict、diff -qr、cmp、git diff --check 確認。
+- 退避先 ~/.bitwig-mcp/before-dens8-07.oUbdxI。起動中のMCPは旧版。再起動後の実機確認を PROGRESS.md に継続。
+
+### 2027-01-01 DENS8 v0.6.2・v0.6.3 実装・配置完了
+- Dens8Macros、AnalogLab、ObxfEditor に選択・表示状態・経路出力を追加。PluginGuard 診断、Dens8Bridge、BitwigDens8、MCP登録、汎用書き込み制限、check_synth.py、テストとガイドを更新。PHAZ6 と SynthEdits の表示確認処理を共有。保存形式と旧ノブ順を維持。
+- cmake --build ignore/dens8 --target obxf-tests OB-Xf_VST3、obxf-tests 154件、check_dens8.py 621音色・44.1/48 kHz、Gradle test bwextension 170件、python3 -m unittest test_check_synth 7件成功。旧108件固定テストを総数と既存ノブ位置検証に改訂。codesign --verify --strict、配置先のdiff -qrとcmp、git diff --check 成功。
+- 退避先 ~/.bitwig-mcp/before-dens8-063.RXeuZC。起動中の拡張は旧版。Bitwig再起動後の照合は PROGRESS.md に継続。
+
+### 2027-01-01 PHAZ6 v0.9.14 PLUCK実機比較完了
+- New 1先頭にPHAZ6を追加。SnapBass>4 65、FmRhodes18 74、PIANO 3 80、Glockensp 86で個別OFF→ONのピーク58/57、51/53、51/47、54/53。SynLead.39とL.A.Pad 4Bは42から0を確認。各完了ペアの基準へ303値一致。
+- 初回ピアノでNew 2へ切替、ノート停止確認失敗、戻った後restore timeout。起動音色Say Again.と初期FXを手動復旧し後半再試験成功。中断前後の303値直接比較は未実施。New 2のDENS8選択・エンジン有効に戻した。保存なし。
+
+### 2027-01-01 PHAZ6 v0.9.14 プリセット別PLUCK設定、配置完了
+- vst/phaz6 CMakeLists、README、scripts/design_factory_fx.py、source/FactoryEffects.h・inc、PluginData.cpp、parameter/ParametersMapper.cpp、tests/browser_test.cpp・check_factory_fx.py。低高2音の時間特性と音色種別から減衰を設計し、初回に3dB超低下した12件を調整。従来のFX13値は全件不変。
+- ./build.sh、./test-browser.sh、旧版と新版のPHAZ6_RENDER、check_factory_fx.py成功。全1056枠の選択・音声、手動値復元、543枠のPLUCK有効（旧版比RMS中央値−0.71dB、最大低下2.80dB）、513枠のOFFは旧版とサンプル一致。compare.py 192条件一致。旧版はvst/phaz6/build-backups/pre-0914.BuQqaw。ユーザーVST3配置後diff、署名、check_pluck.py成功。依頼範囲完了。Bitwig再起動後にFmRhodes18=74などを再選択して確認可能。
+
+### 2027-01-01 PHAZ6 0.9.13 PLUCK実機比較完了
+- New 1の空の先頭トラックにPHAZ6を配置。FmRhodes18をMIDI 64、強さ78、1900msで比較。PLUCK 0/20/35/50/75/100/20（個別バイパス）でピーク53/45/49/51/54/52/51。全7回の設定値とNote Offを確認し、復元verified、全303値最大差0。保存なし、配置維持。残作業なし。
+
+### 2027-01-01 PHAZ6 v0.9.13 配置完了
+- v0.9.12はvst/phaz6/build-backups/pre-0913.AG5Z9hに退避。ユーザーVST3のPHAZ6.vst3をv0.9.13に更新。diff -qr、codesign --verify --strict、配置先に対する tests/check_pluck.py（44.1/48/96kHz、再発音、全体・個別バイパス、マクロ）合格。ソース変更なし。導入の残作業なし。Bitwig再起動後、FX右下のPLUCKで試聴可能。
+
+### 2027-01-01 PHAZ6 v0.9.13 Pluck実装・検証完了
+- vst/phaz6 CMakeLists、README、docs/macros、source/Pluck.h・PluginProcessor.h/cpp・PluginData.cpp・Macros.h・Phaz6Effects.h・ui/EffectsPanel.h、tests/browser_test.cpp・check_pluck.py・check_macros.py・compare.py・check_bypass.py。各ボイスに2段の減衰LPFを追加。0は原音。個別・全体バイパスと4マクロ対応。
+- ./build.sh、./test-browser.sh、check_pluck、check_macros、compare、check_bypass合格。44.1/48/96kHz、全1056音色、52経路、旧版192条件一致。署名・ZIP検査成功。build/Pluck-AB.wav（0/35/75）とbuild/PHAZ6-0.9.13-macOS.zip作成。依頼範囲の残作業なし。配置先は0.9.12のまま。
+
+### 2027-01-01 PHAZ6 v0.9.12 個別FXバイパス実装・配置完了
+- vst/phaz6 の CMakeLists.txt、README.md、source/Phaz6Effects.h、source/ui/EffectsPanel.h、tests/browser_test.cpp、tests/check_bypass.py、tests/compare.py。8段の見出しから操作。EQは3バンド一括。全体スイッチと独立して保存。旧版では個別バイパス解除。
+- ./build.sh、./test-browser.sh、check_bypass.py、check_macros.py、compare.py合格。各段のみ中立化した音声と全段オフの原音一致、旧版192条件一致、全1056枠とUIを確認。v0.9.11をvst/phaz6/build-backups/pre-0912.517kZMに退避。ユーザーVST3でdiff、署名、8値復元合格。依頼範囲残作業なし。Bitwig再起動後は PHAZ6 Bypass Drive 等の8項目で実機試験可能。
+
+### 2027-01-01 PHAZ6 v0.9.11 実機比較完了
+- New 1の空の先頭トラックにPHAZ6を配置。Bitwig MCPで6音色をFX OFF→ON試聴。PIANO 3、FmRhodes18、SnapBass>4、Glockensp、SynLead.39、L.A.Pad 4Bのピーク47/48、55/53、56/57、56/53、68/65、55/55。全12回Note Off、切替時に他288値不変、全6回restore verified・全289値誤差0。保存なし、配置維持。残作業なし。
+
+### 2026-12-31 PHAZ6 v0.9.11 FX全体のバイパス実装・導入完了
+- vst/phaz6 の CMakeLists.txt、README.md、source/Phaz6Effects.h、source/ui/PresetBrowser.h、tests/browser_test.cpp、tests/check_bypass.py、tests/check_macros.py、tests/compare.py。末尾に PHAZ6 FX Bypass を追加。FM LAB、EXPERT、ブラウザーで状態共有、SYX選択時も保持。旧版状態はFX有効。
+- ./build.sh、./test-browser.sh、check_bypass、check_macros、compare.py 合格。原音一致、残響消去、解除後のマクロ復元、1056件選択、旧版192条件一致。v0.9.10はvst/phaz6/build-backups/pre-0911.BVC6zfへ退避。ユーザーVST3配置先でdiff、署名、check_bypass合格。依頼範囲の残作業なし。Bitwig実機では再起動後に同梱音色を選んでFX ON/OFFを切り替える。
+
+### 2026-12-31 PHAZ6 0.9.10 実機試聴完了
+- New 1の空のInst 1へPHAZ6を配置。Bitwig MCPでPIANO 3、FmRhodes18、SnapBass>4、Glockensp、SynLead.39、L.A.Pad 4BのFX13値がFactoryEffects.incと一致。phaz6_auditionのピーク47/54/57/52/65/52、全回Note Offとpreset_restore verified、全288値最大差0。配置維持、保存なし。残作業なし。
+
+### 2026-12-31 PHAZ6 v0.9.10 同梱全1,056枠のFX設定・配置完了
+- vst/phaz6 の CMakeLists、README、scripts/design_factory_fx.py、source/FactoryEffects.h・inc、Phaz6Effects.h、PluginData.cpp、PluginProcessor.cpp、parameter/ParametersMapper.cpp、tests/browser_test.cpp・render_factory.h・check_factory_fx.py。MIDI 48/72の音響特徴と名前で1051種類を調整し、Keys 85音色の既存4値を維持。12ノブとTypeを選択・取消・復元。
+- ./build.sh、./test-browser.sh、PHAZ6_RENDER=dry/wet、check_factory_fx.py合格。ピーク−4.88 dBFS。AT&T- RINGの72のみ原音・処理後とも無音、48発音。check_effects、check_harmonizer、check_macros、compare.py合格（192件サンプル一致）。旧版カスタムFXとマクロの比較はEQを整数dBの正規化値に合わせ、全290値とステレオ出力一致。
+- v0.9.9は vst/phaz6/build-backups/pre-0910.NmCTIi に保存。ユーザーVST3配置後diff・codesign・旧版状態・check_macros合格。git diff --check -- vst/phaz6 正常。比較用一時音声を削除。依頼範囲の残作業なし。Bitwig上で試す場合は保存・再起動後にプリセットを再選択。
+
+### 2026-12-31 PHAZ6 v0.9.9 Harmonizer実機試聴完了
+- 初回接続拒否後、未起動のBitwigを起動。New 1 の空の先頭トラックにPHAZ6を挿入。plugin_parameters で5モードと12深さを確認。FmRhodes18を選び、Shimmer、Width 55、Strength 65、Amount 0/20/50/0 を読み戻し、phaz6_audition でノート64、強さ78、1450 ms。4回のピーク54/55/55/52とノートオフを確認。聴感評価はしていない。
+- FXを戻し phaz6_preset_restore verified、全288項目最大差0。PHAZ6は配置したまま。保存なし。コード変更・残作業なし。
+
+### 2026-12-31 PHAZ6 v0.9.9 Harmonizer実装・配置完了
+- Harmonizer.h、msfa/dx7note、PluginProcessor、Macros.h、Phaz6Effects.h、EffectsPanel.h、PresetBrowser.h、CMakeLists、README、docs/macros.md、browser_test.cpp、check_harmonizer.py、check_macros.py、compare.py を更新。各ノートに最大4部分音を付加。5モードと3ノブ、ドラッグ、元音・追加音の周波数表示。旧パラメーター順を維持。
+- ./build.sh、./test-browser.sh 230件、check_harmonizer.py の5モード・ベンド・3レート和音・マクロ、check_macros.py の48接続保存が成功。Keys85音色、compare.py 192条件、旧FX全36接続の保存状態で音声完全一致。48 kHz/256、4和音10秒のオフライン処理5回中央値はOFF 36.15 ms、Amount 50% Width 100% 42.57 ms。旧版は vst/phaz6/build-backups/pre-099.KwKmU9 に退避。導入後の署名・差分・Shimmer発音確認成功。Bitwigの再起動・実機試聴は未実施。障害なし。
+
+### 2026-12-31 PHAZ6 v0.9.8 FXマクロ完了
+- Macros.h、Phaz6Effects.h、PluginProcessor.cpp、State.cpp、EffectsPanel.h、PresetBrowser.h、MacroPanel.h、PluginEditor.cpp、CMakeLists、README、docs/macros.md、browser_test.cpp、compare.py、check_macros.py を更新。旧40マクロ項目のID・範囲を維持し、9ノブ×4マクロの深さを末尾に追加。FM LAB・EXPERTからドラッグ可能。
+- ./build.sh、./test-browser.sh 215件（両画面72通り、取消と復元）、Keys85件のcmp、tests/compare.py 192条件、0.9.7のOP割り当てとEQ・リバーブ状態の音声完全一致。署名と配置差分確認、導入後の tests/check_macros.py で36接続の保存、9ノブの直接設定との音声一致と解除を確認。v0.9.7は vst/phaz6/build-backups/pre-098.V2WgfI に退避。障害なし。実機でのGUI操作はBitwig再起動後に可能。
+
+### 2026-12-31 PHAZ6 v0.9.7 軽量FX追加・導入完了
+- ToneEffects.h、Phaz6Effects.h、EffectsPanel.h、CMakeLists、README、browser_test.cpp、compare.py、check_effects.py を更新。3バンドEQ、並列コンプレッサー、4段フェイザーをコーラス前で処理。Keysの旧4値は保持、新5値は共通設定。
+- ./build.sh と ./test-browser.sh 190件成功。旧版との keys.f32 の cmp で85音色完全一致、tests/compare.py 192条件一致、tests/check_effects.py 44.1/48/96 kHz 合格。単音10秒48 kHz、256フレームのオフライン7回中央値は全オフ31 ms、新3種45 ms、全7種67 ms。v0.9.6 は vst/phaz6/build-backups/pre-097.QlaoJk に退避。導入後に署名、差分、9パラメーター、tests/check_macros.py を確認。障害なし。Bitwigは再起動せず、実機試聴は再起動後に可能。
+
+### 2026-12-31 PHAZ6 v0.9.6 Keys FX 完了
+- KeysEffects.h に同梱Keys 85音色の個別設定を追加。Phaz6Effects、PluginData、PluginProcessor.h、ParametersMapper、State、PresetBrowser、browser_test.cpp、README、CMakeLists を更新。Keys以外では従来のFXを維持。手動編集とKeys選択前の設定を保存・復元。
+- ./build.sh、./test-browser.sh 169件（全85件で単音のステレオ出力、971件の維持、取消と工場音色要求の復元）、ZIP照合で85通り、tests/compare.py 187値復元と192条件完全一致。旧版は vst/phaz6/build-backups/pre-096.nzdpcr 。導入後の署名・差分照合成功。障害なし。Bitwig実機の試聴は再起動後に可能。
+
+### 2026-12-31 PHAZ6 v0.9.5 軽量FX 完了
+- Phaz6Effects.h、EffectsPanel.h、PluginProcessor、State.cpp、PresetBrowser.h、CMakeLists.txt、README、browser_test.cpp、check_effects.py、compare.py を更新。歪み→コーラス→ディレイ→リバーブ。各1ノブ、ゼロで省略、設定はホスト状態に保存。
+- ./build.sh、./test-browser.sh 156件、tests/check_effects.py 44.1/48/96 kHz、tests/compare.py 187値復元・192条件一致、配置後 tests/check_macros.py、署名と差分確認成功。Pedalboard はステレオ、モノはJUCE直接試験。48kHz・256フレーム単音10秒オフライン処理の中央値は全オフ28ms、全50%で45ms（各5回）。旧版は vst/phaz6/build-backups/pre-095.0ONZmA。導入済み、障害なし。Bitwig上の表示と試聴は再起動後に確認可能。
+
+### 2026-12-31 PHAZ6 v0.9.4 表示制御のMCP実機確認完了
+- 再起動後の CLI list に両ツールあり。停止中の New 1 の空の先頭トラックに PHAZ6 を配置。tests/check_bitwig_view.py "New 1" 0 が初期状態とマクロ適用中の両方で成功。FM LAB → EXPERT → FM LAB で他の226値が完全一致。
+- phaz6_inspect で86項目と4マクロの一致を確認。M1 Glass 50%、OP2 Level 52、深さ+18、実効61。phaz6_revert 後に全227値の最大差0。FM LABで配置を維持、保存なし。目視は対象外。記録のみ変更、残作業なし。
+
+### 2026-12-31 PHAZ6 v0.9.4 表示制御の実装・配置完了
+- PluginProcessor、PluginEditor、PresetBrowser、CMakeLists、BitwigPhaz6、Phaz6Session、Phaz6Tool、McpServerManager と各テスト・README・docs/bitwig-mcp.md を更新。表示パラメーターを音色照合から分離。
+- ./build.sh、./test-browser.sh 133件、compare.py 187値復元・192条件完全一致、Gradle test bwextension 148件、導入後 check_macros.py、codesign、diff・cmp 合格。旧版2点は vst/phaz6/build-backups/pre-094.0MFIJ9 に退避。起動中の CLI list は旧版。実機試験は再起動後。
+
+### 2026-12-31 PHAZ6 v0.9.3 プリセット5段階評価完了
+- vst/phaz6 の CMakeLists.txt、source/ui/PresetBrowser.h、tests/browser_test.cpp、README.md を更新。旧お気に入りは★5。ヘッダーと一覧から評価・解除、最低評価で検索できるようにした。
+- ./build.sh、ブラウザー試験131件、tests/compare.py（187値復元・192通りの音声完全一致）、配置後の tests/check_macros.py、diff -qr、codesign --verify --strict 合格。旧版は vst/phaz6/build-backups/pre-093.BXTRLl に退避しユーザーVST3に導入。障害なし。Bitwig上の表示は未確認。作業保存・再起動後にプリセット一覧で確認可能。
+
+### 2026-12-31 PHAZ6 v0.9.2 Bitwig 実機確認完了
+- 旧記録の未確認項目を検証。lsof・stat・diff・codesign で稼働中の実体を照合。空トラックに挿入、M4の正負の操作・復元は全226値一致。EXPERTでAssign M1→OP2 Rate2、ユーザー協力でM1→OP2 Levelを確認。M1 43%の画面上の水色64→80(+16)、ピンク79→66(-13)がphaz6_inspectと一致。
+- Star → Cancel → 再度開く → Favorites 1/1056 → 行の星で解除 → 再度開いて0件、Favorites.txt 空。途中で調整されたM1と基準値を維持、プロジェクト未保存。変更は進捗と .agents/bitwig-mcp.md のみ。残作業・障害なし。
+
+
+### 2026-12-31 PHAZ6 v0.9.2 EXPERT マクロ・差分表示・お気に入り完了
+- vst/phaz6 の CMakeLists.txt、OperatorEditor、PluginEditor、FmLab、MacroPanel、ExpertMacros、PresetBrowser、tests/browser_test.cpp、README.md、docs/macros.md を更新。全54ノブと FM LAB の相互編集、可動範囲と符号付き変化、EG輪郭、一覧の星と件数フィルターを追加。Favorites.txt 互換を維持。
+- ./build.sh、./test-browser.sh 116件、compare.py 旧187値・192音声の一致、check_macros.py、git diff --check 成功。描画画像と保存・再読込を検証。旧版は build-backups/pre-092.muojPH に退避。配置後の diff・署名・check_macros.py 成功。MCP変更なし。依頼範囲の残作業・障害なし。起動中のBitwig上のマウス操作は未確認。
+
+
+### 2026-12-31 PHAZ6 v0.9.1 ドラッグ割り当て完了
+- vst/phaz6 の CMakeLists.txt、source/ui/MacroPanel.h・FmLab.h、tests/browser_test.cpp、README.md、docs/macros.md を更新。常設 M1〜M4 と Assign から Level と EG へドラッグ可能。深さの初期値、Shift、既存接続、満杯時、Esc の仕様を文書化。
+- ./build.sh と ./test-browser.sh 83件成功。全54変調先へのマウスイベント試験、重複・満杯・解除・範囲外の保護と表示画像を確認。compare.py 旧187値と192音声一致。旧版を build-backups/pre-091.2N5rK9 へ退避、VST3配置後の diff、署名、check_macros.py、git diff --check 成功。MCP変更なし。実装と配置に残作業・障害なし。起動中のBitwig画面での手動ドラッグは未確認。
+
+
+### 2026-12-31 PHAZ6 v0.9.0 実装・導入・Bitwig 実機確認完了
+- 4マクロ各8接続、54対象。VST3 は Macros.h、PluginProcessor、State、ParametersMapper、PluginData、MacroPanel、FmLab、PresetBrowser、CMakeLists、MCP は Phaz6Macros、BitwigPhaz6、Phaz6Session、Phaz6Tool を更新。両 README、docs/macros.md、docs/bitwig-mcp.md、テストと知見を更新。
+- ./build.sh、./test-browser.sh 71件、compare.py 旧187値・192音声、smoke.py、check_mcp_parameters.py、check_macros.py、JDK 21 の Gradle 環境の test bwextension 147件成功。試聴開始時の補間途中の固定を解消。pre-090.FhKkQh に旧版2点を退避し配置、署名・diff・cmp・配置先試験合格。
+- 再起動後の空プロジェクト先頭に挿入。check_bitwig_macros.py --play-and-revert で Glass 3接続、0/50/100%、正負の編集、3回のメーターとノートオフ、同梱音色経由の復元、全226値の復元を確認。試験用の本体は残しプロジェクト未保存。依頼範囲の残作業・障害なし。オートメーション記録とマクロ付き .bwpreset の再読込は別途未確認。
+
+
+### 2026-12-31 PHAZ6 マクロ設計完了
+- Bitwig標準機能とMCP・本体の制限を確認。vst/phaz6/docs/macros.md と同 README に4マクロの操作、保存互換、MCP差分と試験条件を記載。.agents/bitwig-mcp.md に知見を反映。python3 で相対リンク、JSON例、54対象、接続数と表示値を確認、git diff --check 成功。設計のみで残作業・障害なし。実装と実機試験は対象外。
+
+### PHAZ6 0.8.1 連続試聴の復元タイムアウト（2026-12-31）
+
+- 旧版の専用トラックで連続操作時に成功直後のパラメーター逆戻りを再現。初回の通知元は未確定。同じ選択を二重処理すると控えを上書きし、復元が履歴を消費する問題と、一時的な一致で成功になる判定を修正。PluginData.cpp、PluginProcessor.h、CMakeLists.txt、Phaz6Session.java、各テスト、両READMEとガイドを更新。
+- ./build.sh、./test-browser.sh 59件、smoke.py、compare.py の192音声・既存187値一致、Gradle test bwextension 145件、署名・配置比較成功。旧VST3は build-backups/pre-081.Hz6uou に退避。対応拡張と0.8.1を導入。
+- 再起動後 New 1 にて python3 vst/phaz6/tests/check_bitwig_factory.py 'New 1' 0 --bells 成功。5音色のメーターは63/55/51/70/56で編集音色へ各回復元。さらに無音3周15回、TineChimes重複選択でも同じ復元ID。1秒後に186項目の差分ゼロ。プロジェクト保存なし。残作業・障害なし。
+
 ### PHAZ6 v0.8 再起動後の実機確認（2026-12-31）
 
 - CLI list の9ツール、project_snapshot と device_chain_list で停止中の空の New 1 を照合。検証用PHAZ6を挿入し python3 vst/phaz6/tests/check_bitwig_factory.py 'New 1' 0 --select-and-play 成功。33バンク1056 ID、Bell 絞込35件、1・32・33・1056番の選択と編集音色への復元を検証。PIANO 3 と TopnTetrgl のメーター44・35、各650msでノートオフ。終了後の別取得でも全186項目の差分ゼロ、停止状態。プロジェクト保存なし。
@@ -1743,3 +1866,85 @@
 - D1の控えでJava計画とLua模擬受信を連結し、実編集後の42行と完全一致。トークン検証共通化・復元検査・再適用試験と文書を整備。全試験・ビルド開始。
 - 全試験Java128、Python16、Lua3、標準・個人版node、D1保存データ再照合とビルド成功。導入確認へ。
 - 完了。導入前の差分はSynthV関連3クラスのみ。~/.bitwig-mcp/before-rhythm.HT7D0Q に旧版を退避。拡張・Receiver v7両版のファイル一致確認。タイムライン初期表示はコントローラーの初期値のみ変更し、整理後の標準・個人版でnode再試験成功。実曲は未変更。
+
+## 2026-12-31 OB-Xf 拡張設計（完了）
+- vst/docs/obxf-plan.md に共通化範囲、実装順と合格条件を記載。git diff --stat と rg で PHAZ6 と上流 598d372 を照合。Python で ParameterList.h の初期12 ID が各1件と確認。設計の残件・障害なし。実装・ビルドは未実施。着手時は段階0の製品分離から。
+
+## 2026-12-31 DENS8 初回ビルド（完了）
+- vst/dens8 に OB-Xf 598d372 を展開。build.sh、.gitignore、UPSTREAM.md を整備。./build.sh で Release arm64 OB-Xf.vst3 を生成、obxf-tests 144件成功。codesign --verify --strict 成功、Pedalboard で106パラメーター、44.1/48 kHz のステレオ発音を確認。残件・障害なし。未導入。独自製品化時は識別子・保存先の分離から。
+
+## DENS8 製品分離（2026-12-31 完了）
+- vst/dens8 の CMake、build.sh、Utils、製品表示・ロゴ、CLAP情報、state.cpp、scripts/check_dens8.py、README・UPSTREAM を更新。PhAz/Dns8、audio.phaz6.dens8。macOS は通常 ~/Music/PHAZ6 Audio/DENS8 を使用。FXPと状態XMLの互換性を維持。
+- ./build.sh 145件、codesign --verify --strict、VST3ファクトリーの両CID比較、scripts/check_dens8.py で原版との同時ロード、106項目、621音色のファイル一致、設定分離、復元・44.1/48 kHz発音確認。依頼範囲の残件・障害なし。Bitwigへの導入・実画面確認は未実施。
+
+## DENS8 Bitwig導入（2026-12-31 完了）
+- ユーザー用VST3へditto、diff -qr・codesign --verify --strict成功。New 2にdevice_insert、Bitwig Plug-in Host ARM64でロゴ、Next/Prev、Cutoff変化・164.8 Hz復元を確認。track_send_midi 60/62でトラック・Masterの左右メーター発音と消音確認。New 2未保存でGUIを維持。残件・障害なし。
+
+## DENS8 v0.2 MCP 読み取り実装・配置（2026-12-31 完了）
+- SynthParameters と SynthTool に PHAZ6 と DENS8 の走査・ID照合・引数検査を集約。BitwigDens8、McpServerManager、Phaz6系、両テスト、両README、vst/dens8/docs/bitwig-mcp.md、scripts/check_bitwig_inspect.py を変更。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 全152件成功。旧版は ~/.bitwig-mcp/before-dens8-02.Xv58Re に退避、新版配置とcmp成功。plugin_parameters の実機データをビルドしたJavaに渡し現在値・最小・中央・最大48点の表示一致と全104値不変を確認。実機の新ツール呼び出しだけPROGRESS.mdに継続。
+
+## DENS8 v0.2 実機の最終確認（完了）
+- Bitwig再起動後にCLI listでdens8_inspect登録を確認。New 1の空のInst 1で未挿入時の拒否を確認し、DENS8をCID指定で挿入。python3 vst/dens8/scripts/check_bitwig_inspect.py 'New 1' 0 --device 0 成功。12項目の名前・パス・正規化値・表示値が一致し全104公開値不変。phaz6_inspectはDENS8をクラスID不一致で拒否。未保存のまま配置を維持。残件・障害なし。
+
+## DENS8 v0.3 編集・試聴・復元の実装（2026-12-31）
+- BitwigDens8、SynthTool、McpServerManager に12項目の plan/apply/audition/revert を追加。PHAZ6 のセッションから SynthEdits に計画、再送、競合検出、逆順復元を抽出。SynthParameters と BitwigApiFacade で安全確認と試聴処理を共有。両製品のアダプターとテスト、README、DENS8 の docs/bitwig-mcp.md、scripts/check_bitwig_{inspect,edits}.py を更新。
+- bitwig-mcp で JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功、160件合格。Pedalboard で導入済みVST3の12項目を変更し全106項目が復元一致。48kHz MIDI60 の発音で AmpEnvRelease 0.55→0.05→0.55 の残響区間RMSは約0.036→0→0.040。
+- 旧拡張を ~/.bitwig-mcp/before-dens8-03.rFzfSQ に退避し新版を配置、cmp一致。起動中は旧版。再起動後の実機試験は PROGRESS.md へ。
+
+## DENS8 v0.3 実機確認完了（2026-12-31）
+- 再起動後 list で5ツール確認。New 1 の空の先頭トラックにDENS8を挿入。python3 vst/dens8/scripts/check_bitwig_inspect.py 'New 1' 0 は挿入直後にパス不足、読み込み後と復元後に12項目照合・104値不変で成功。
+- python3 vst/dens8/scripts/check_bitwig_edits.py 'New 1' 0 --play-and-revert 成功。計画時不変、AmpEnvRelease 約1000→344 ms、再送結果一致、MIDI60/80/600msのピーク69・68とNote Off送信、全104値復元誤差0。再生・録音停止、DENS8は残し保存なし。変更は進捗と .agents/bitwig-mcp.md の知見のみ。残作業なし。
+
+## DENS8 v0.4 プリセットと ANALOG LAB 実装完了（2026-12-31）
+- 計画3。vst/common の PresetLibrary.h と LabAnalysis.h を PHAZ6 の PresetBrowser.h、FmLab.h と DENS8 の AnalogLab.h で共有。検索、評価、32件の履歴、波形と FFT。旧星なし行は5。設定と音色 ID は製品ごとに分離。
+- ObxfEditor、ObxfEditorMenus、ObxfProcessor、LabPreview、LabRender、tests/state.cpp、README と docs/analog-lab.md を更新。適用まで本体を変更せず、独立したエンジンで事前レンダー。試聴・取消前後のDAW状態、評価維持、明示適用と履歴、再生時抑止、processBlock出力、画面を検証。
+- ./build.sh と cmake --build ignore/dens8 --parallel 5 --target obxf-tests OB-Xf_VST3、全148件成功。追加 [lab] 3件74アサーション、ignore/dens8/lab.png 目視確認。scripts/check_dens8.py で621音色、106項目、44.1/48 kHzの発音と状態復元成功。PHAZ6 ./test-browser.sh と PHAZ6_VST3 ビルド・署名確認成功、PHAZ6は未配置。
+- 旧版は ~/.bitwig-mcp/before-dens8-04.XY9fnx に退避。DENS8 をユーザー VST3 に配置、diff -qr と codesign --verify --strict、導入先ペダルボード48 kHz発音成功。Bitwig上の再読込確認は PROGRESS.md。
+
+## DENS8 v0.4 Bitwig実機確認完了（2026-12-31）
+- New 1の空のInst 1に device_insert。EXPERT と ANALOG LAB v0.4 を往復。A/Bで波形・スペクトル変化、候補試聴でトラック・マスターメーター出力。Bouncing Phaser検索1件、星4を付け取消。Favorites 1件、履歴なし、plugin_parameters 104件全一致。
+- Apply preset で52項目変更、Recent 1件。python3 vst/dens8/scripts/check_bitwig_inspect.py 'New 1' 0 成功。元の A Modern Day Warrior を再適用し104値の最大誤差0。新規の試験用評価と履歴だけを一時退避。LABを開きプロジェクト未保存。変更は進捗と知見のみ。残作業なし。
+
+## DENS8 v0.5 マクロ実装・Bitwig実機確認完了（2027-01-01）
+- 共通 MacroRoutes.h、MacroControls.h を PHAZ6 Macros.h、MacroPanel.h と DENS8 で使用。符号付き深さ、重複排除、合算、空き行検索、ノブ・深さ・変化幅を共通化。PHAZ6 既存値とIDは維持。
+- Dens8Macros.h、Dens8MacroPanel.h、ParameterCoordinator、ObxfProcessor、Program、StateManager、Utils、configuration、LabRender、AnalogLab で4×8経路・12対象、20 ms補間、推奨経路、版付きXMLと旧版移行。tests/state.cpp、scripts/check_dens8.py、README、UPSTREAM、docs/macros.md 更新。
+- cmake --build ignore/dens8 --parallel 6 --target obxf-tests OB-Xf_VST3、全152件合格。Cutoff単独7 assertions後に拡張。比較用にノイズ乱数をテスト内で固定。変更前保存の [engine-golden] 111ケース一致。check_dens8.py と原版の同時ロード、621音色・44.1/48kHz・VST3状態往復成功。PHAZ6 ./test-browser.sh、PHAZ6_VST3、tests/check_macros.py 成功。PHAZ6は配置せず。
+- v0.4を ~/.bitwig-mcp/before-dens8-05.KT6ag0 に退避、ユーザーVST3に配置しcodesignとdiff一致。Bitwigの検証用New 2でGUIの推奨割り当て、4レーン0〜2拍の直線補間を実際に再生しM1〜4が20/40/60/80%へ追従、既存104値不変、先頭復帰後108値一致。New 2の保存確認後New 1のエンジン稼働を確認。選択がInst 1に変わったため以降操作せず。残作業なし。
+
+## 2027-01-01 DENS8 v0.6以降の計画策定（完了）
+
+- DENS8 v0.5 と PHAZ6 0.9.13 の作業ツリーを照合。vst/docs/dens8-plan.md に LAB 編集、MCP、EDGE、VOICE PRINT、ステレオ FX、v1.0 の合格条件と共有範囲を記載し、vst/docs/obxf-plan.md からリンク。
+- Python pathlib で両文書の相対リンク19件と末尾空白を検査し問題なし。git diff --check -- PROGRESS.md vst/docs も成功。計画のみのためビルド・実機変更なし。残作業・障害なし。実装依頼時は CURRENT の Cutoff 連携から開始する案。
+
+## DENS8 v0.6 LAB 実装・導入完了（2027-01-01）
+
+- vst/common/MacroHandle.h に PHAZ6 source/ui/MacroPanel.h のドラッグ、取消、座標判定を抽出。DENS8 src/AnalogLab.h、Dens8MacroPanel.h に12項目の直接編集、BASE/NOW、M1〜4割り当て・更新・取消、PREVIEW保護、試聴破棄を実装。DSP、ホストIDと状態形式は維持。src/tests/state.cpp、README、UPSTREAM、docs/analog-lab.md、docs/macros.md 更新。
+- テストで試聴レート初期化を追加。試聴停止とジェスチャー終了を分離し連続ドラッグを確認。cmake --build ignore/dens8 --parallel 6 --target obxf-tests OB-Xf_VST3 相当、[lab] 4件165 assertions、全153件合格。ignore/dens8/edit06.png、drop06.png を目視。scripts/check_dens8.py と原版同時ロード、621音色、44.1/48kHz、状態復元成功。PHAZ6 ./test-browser.sh、PHAZ6_VST3、tests/check_macros.py 成功。PHAZ6は未配置。
+- v0.5を ~/.bitwig-mcp/before-dens8-06.eGhGgz に退避しユーザーVST3を更新、codesign --verify --strict と diff -qr 成功。実装の残作業・障害なし。Bitwig内の操作は未検証。次の実機確認時は再起動後、検証用音色でCutoff、M1、PREVIEW取消とホスト追従を確認。MCP追加は別版0.6.1。
+
+## DENS8 v0.6 Bitwig実機確認完了（2027-01-01）
+
+- 検証用 New 2 の DENS8 で check_bitwig_inspect.py と check_bitwig_edits.py --play-and-revert 合格。Release 1000→344ms、ピーク64/64。4ノブを20/40/60/80%にして残る104値不変。
+- GUIで12項目をドラッグし plugin_parameters、dens8_inspect で照合。Cutoff 164.8→258.5Hz、M1深さ+40%・ノブ50%でNOW 1.0kHz、再ドロップの−45%を取消。PREVIEWで編集無効、Cancel後に1行だけ+40%保持。Clear後全108値を復元し誤差0。画像は vst/dens8/ignore/dens8/bitwig06-{lab,m1}.png。コード変更なし。
+- 検証タブを閉じNew 1のPHAZ6表示を確認後、Bitwigプロセスが切り替わった。旧エンジンexit 0、再接続後はNew 1のInst 1が選択、エンジン有効。切替理由不明。既存曲の保存や追加変更なし。DENS8検証の残作業なし。
+
+## DENS8 GUI操作とBitwig MCPの原因調査完了（2027-01-01）
+
+- BitwigStudio-previous-run.log、ホストのsample、SynthTool、BitwigDens8、BitwigPluginParameters と前回の操作結果を照合。画面取得の -10005 は画面操作ツールの応答。ramona-server 切断はエンジン切替・終了時。GUI失敗時もMCPで108値を取得でき、エディター再表示でGUI復帰。初回のタイムアウトの直接原因は未確定。今回 project_snapshot 3回成功（0.097〜0.113秒）。
+- Bitwig MCP 起因の証拠なし。製品コード、設定、プロジェクト変更なし。.agents/macos.md に再接続手順を記録。残作業なし。
+
+## DENS8・PHAZ6 の MCP 改善案（2027-01-01 完了）
+
+- v0.6実機記録と BitwigDens8、SynthParameters、ExternalDeviceTool、PHAZ6文書を照合。vst/docs/bitwig-mcp-improvements.md に4ノブ、共通検証、対象固定、画面診断と内部経路の段階案を記載。Pythonで相対リンク4件と末尾空白を検査し合格。提案のみで実装・実機変更なし。検討の残作業なし。
+
+## MCP安全性改善・DENS8 v0.6.1 実装と配置（2027-01-01 完了）
+- BitwigDens8、SynthEdits、SynthTool の include_macros で4ノブ＋基準値12個の一括操作。PluginGuard、SynthParameters、ExternalDeviceTool、McpServerManager で plugin_status と plugin_set_checked を追加。旧 API を維持。tools/check_synth.py と test_check_synth.py、BitwigDens8Test、Dens8EditsTest、PluginGuardTest、bitwig-mcp/README、vst/dens8/README と docs/bitwig-mcp.md を更新。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 165件、python3 -B tools/test_check_synth.py 5件合格。拡張ZIP全件CRC検査、旧版から削除エントリーなし。~/.bitwig-mcp/before-dens8-061.kM6iiQ に旧版を保存し、Extensionsに配置、cmp一致。実装と導入の残作業なし。再起動後の実機照合をPROGRESSに分離。
+
+## DENS8 v0.6.1 MCP マクロ操作の計画照合・回帰試験（2027-01-01 完了）
+- 既存のオプトイン4ノブと共通 SynthEdits・SynthParameters・SynthTool を確認。Dens8EditsTest はホストパスと編集キーを分け、実機で確認済みの4名称・パスと合成104項目で取得・計画・適用・再送・試聴・復元を検査。tools/test_check_synth.py で DENS8 / PHAZ6 の試聴失敗時の復元も検査。vst/dens8/docs/bitwig-mcp.md に実機確認手順を追加。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 166件、python3 -B tools/test_check_synth.py 6件合格。拡張は導入先とcmp一致、差し替え不要。起動中の list --schema は旧版。再起動後の確認だけ PROGRESS.md に継続。
+
+## DENS8 コンパクトUI設計（2027-01-01 完了）
+- 内蔵VectorThemeとZoom、LABの拡縮を照合。vst/docs/dens8-compact.md と dens8-compact.svg に75/85%時の配置案、既存設定の扱い、検証条件を記録。NSImageで864×432を描画し目視、PythonでXML、矩形境界、相対リンク検査合格。設計のみ。製品コード・ユーザー設定は未変更。残作業なし。

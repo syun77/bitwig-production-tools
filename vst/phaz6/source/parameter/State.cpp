@@ -8,6 +8,11 @@ void DexedAudioProcessor::getStateInformation(MemoryBlock& destData) {
     juce::ValueTree storage { IDs::root };
     storage.setProperty(IDs::version, DexedApvts::MODEL_VERSION, nullptr);
     storage.addChild(state, -1, nullptr);
+    ValueTree matrix("macros");
+    auto snapshot=macros.read();
+    for (int i=0;i<Phaz6Macros::count;++i) matrix.setProperty("p"+String(i),snapshot[i],nullptr);
+    storage.addChild(matrix,-1,nullptr);
+    storage.addChild(effects.save(),-1,nullptr);
     storage.addChild(parameters.rootVt.getChildWithName(IDs::profile).createCopy(), -1, nullptr);
 
     juce::ValueTree tuningVt("tuning");
@@ -47,6 +52,11 @@ void DexedAudioProcessor::setStateInformation(const void* source, int sizeInByte
                 return;
             }
 
+            auto matrix=storage.getChildWithName("macros");
+            Phaz6Macros::Snapshot snapshot{};
+            for (int i=0;i<Phaz6Macros::count;++i) snapshot[i]=(int)matrix.getProperty("p"+String(i),0);
+            macros.restore(snapshot,false);
+            effects.restore(storage.getChildWithName("effects"));
             parameters.replaceState(storage.getChildWithName(IDs::parameters));
             // replaceState() swaps the tree, keep rootVt pointing to the live one
             if (parameters.state.getParent() != parameters.rootVt) {
@@ -89,7 +99,9 @@ void DexedAudioProcessor::setStateInformation(const void* source, int sizeInByte
             }
         } else if ( xmlState->hasTagName("dexedState") ) {
             // Format is 1.0 legacy
+            macros.restore({},false);
             setStateInformation10(this, xmlState.get());
+            effects.restore({});
             // implement legacy loader
         } else {
             TRACE("No valid state found");

@@ -32,6 +32,10 @@
 #include "msfa/fm_core.h"
 #include "msfa/tuning.h"
 #include "PluginData.h"
+#include "Macros.h"
+#include "Phaz6Effects.h"
+#include "Harmonizer.h"
+#include "Pluck.h"
 #include "PluginFx.h"
 #include "midi/SysexComm.h"
 #include "midi/MpeState.h"
@@ -170,6 +174,13 @@ class DexedAudioProcessor  : public AudioProcessor, private juce::Timer, public 
     void valueTreeChildAdded(ValueTree& parentTree, ValueTree& childWhichHasBeenAdded);
 public :
     // FM Lab uses a dedicated voice. Never change host parameters for A/B playback.
+    Phaz6Macros macros;
+    Phaz6Effects effects;
+    std::array<PluckVoice,MAX_ACTIVE_NOTES+1> plucks{};
+    Harmonizer harmonizer;
+    std::array<Harmonizer::Voice,MAX_ACTIVE_NOTES+1> harmonicVoices{};
+    void reset() override { effects.reset(); harmonicVoices={}; plucks={}; }
+    juce::AudioParameterBool* expertView = nullptr;
     std::atomic<int> labRequest {0}; // signed MIDI note: negative bypasses FM
     std::unique_ptr<Dx7Note> labVoice;
     uint8_t labPatch[156]{};
@@ -317,11 +328,16 @@ public :
 private:
     void timerCallback() override { serviceFactoryRequest(); }
     juce::AudioParameterInt* factoryRequest = nullptr;
+    int pendingFactoryRequest = 0;
+    int factoryTicks = 0;
+    void applyFactoryRequest(int request);
     struct PreviousVoice {
         Cartridge bank;
         File file;
         Program voice;
         int slot;
+        Phaz6Macros::Snapshot macros;
+        Phaz6Effects::Snapshot fx;
     };
     std::unique_ptr<PreviousVoice> previousFactoryVoice;
     int32_t nextKeydownSeq;;

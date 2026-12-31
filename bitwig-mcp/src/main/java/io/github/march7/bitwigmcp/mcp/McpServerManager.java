@@ -37,6 +37,9 @@ import io.github.march7.bitwigmcp.features.samples.SampleIndex;
 import io.github.march7.bitwigmcp.mcp.tool.ExternalDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.Phaz6Tool;
 import io.github.march7.bitwigmcp.bitwig.BitwigPhaz6;
+import io.github.march7.bitwigmcp.bitwig.BitwigDens8;
+import io.github.march7.bitwigmcp.bitwig.PluginGuard;
+import io.github.march7.bitwigmcp.mcp.tool.SynthTool;
 import io.github.march7.bitwigmcp.bitwig.Phaz6Session;
 import io.github.march7.bitwigmcp.mcp.tool.PresetExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetAuditionTool;
@@ -121,6 +124,8 @@ public class McpServerManager {
     private AutomationController automationController;
     private ArrangementController arrangementController;
     private Phaz6Session phaz6;
+    private BitwigDens8 dens8;
+    private PluginGuard pluginGuard;
     private BitwigPresetExport presetExport;
     private BitwigPresetAudition presetAudition;
 
@@ -200,6 +205,8 @@ public class McpServerManager {
             arrangementController = new ArrangementController(arrangementReader, logger);
             presetExport = new BitwigPresetExport(arrangementReader);
             phaz6 = new Phaz6Session(new BitwigPhaz6(arrangementReader, bitwigApiFacade, presetExport));
+            dens8 = new BitwigDens8(arrangementReader, bitwigApiFacade);
+            pluginGuard = new PluginGuard(arrangementReader, bitwigApiFacade);
             presetAudition = new BitwigPresetAudition(arrangementReader, presetExport, bitwigApiFacade);
         } else {
             logger.info("McpServerManager: Reusing existing Bitwig API controllers");
@@ -274,7 +281,19 @@ public class McpServerManager {
                 UtilityDeviceTool.instances(arrangementController, structuredLogger),
                 UtilityDeviceTool.modulators(bitwigApiFacade, structuredLogger),
                 ExternalDeviceTool.parameters(arrangementController, structuredLogger),
+                ExternalDeviceTool.status(pluginGuard, structuredLogger),
+                ExternalDeviceTool.checkedSet(pluginGuard, structuredLogger),
+                SynthTool.dens8(dens8, structuredLogger),
+                SynthTool.getView(dens8, structuredLogger),
+                SynthTool.setView(dens8, structuredLogger),
+                SynthTool.routes(dens8, structuredLogger),
+                SynthTool.plan(dens8, structuredLogger),
+                SynthTool.apply(dens8, structuredLogger),
+                SynthTool.audition(dens8, structuredLogger),
+                SynthTool.revert(dens8, structuredLogger),
                 Phaz6Tool.inspect(phaz6, structuredLogger),
+                Phaz6Tool.getView(phaz6, structuredLogger),
+                Phaz6Tool.setView(phaz6, structuredLogger),
                 Phaz6Tool.search(structuredLogger),
                 Phaz6Tool.select(phaz6, structuredLogger),
                 Phaz6Tool.restore(phaz6, structuredLogger),

@@ -1,6 +1,16 @@
 # 作業進捗
-
 完了済みの記録は [アーカイブ](.agents/old/progress.md) を参照。
+
+## `vst` の `.gitignore` 候補調査（2027-01-01）
+- 状態：調査完了。`vst` 配下の未追跡・無視済みファイル、生成物らしい拡張子、既存の除外規則を確認した。
+- 結果：未除外の明らかなビルド生成物は見つからなかった。`vst/phaz6/build*`・依存ライブラリ・`tests/__pycache__`、`vst/dens8/ignore`・依存ライブラリ・`BUILD_VERSION`、`.DS_Store` は既存規則で除外済み。
+- 判定：`vst/dens8/assets/installer` のプリセット・テーマ、`vst/common`、`vst/dens8/src`、PHAZ6 の追加ソース・テスト・文書は開発／配布に必要な実体のため、現時点では除外しない。
+- 検証：`git status --short --ignored vst`、`git ls-files --others --exclude-standard vst`、`git check-ignore -v` を実行。`.gitignore` の変更、削除、コミットは未実施。
+
+## DENS8 Compact・EDGE 実機確認の残り
+- 2027-01-01 New 2 の検証用Inst 1にDENS8を挿入。停止中、先頭トラック・先頭デバイス。EXPERT 862×456、EDGE・4マクロ往復、変更競合・再使用拒否を確認。全110値復元。既存曲とユーザー設定に変更なし。
+- LAB手動表示またはアクセシビリティ許可後に専用ツールでIDを再取得し、75/85/100%・Browse・Analysis・Routing・ドラッグ・Compare EDGE・再表示を確認。実機負荷、聴感と再読込は未確認。
+- 新版のMCP登録済み。BitwigがDENS8 Editor Stateと経路32項目を公開せず、dens8_set_view拒否、get_routes取得不可。公開方法の見直し後に内部表示切替、PREVIEW・深さ確定待ちの保護と経路競合を再検証。PHAZ6の実機往復も別途残る。
 
 ## X-TOUCH MINI の統合
 
@@ -54,6 +64,3 @@
 
 ## sync_rhythm 実機確認
 - 実装・試験・配置は完了。起動中は list --schema で旧引数を確認。実行中の試験なし。作業保存後のBitwig再起動時にsynthv_copy_lyricsのsync_rhythm、Receiver v7を確認し、midi-copy/docs/manual-test.md の譜割りの同期を検証用コピーで確認する。
-
-## PHAZ6 復元タイムアウト
-- 目的はTineChimes後の失敗経路を特定し、連続試聴後の元バンクと編集内容の復元を検証。旧版は受信値を30msごとに処理し、選択のたびに履歴を上書き、復元時に消費。

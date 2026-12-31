@@ -19,6 +19,36 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ## 蓄積した知見
 
+- [DENS8 v0.7](../vst/dens8/docs/bitwig-mcp.md) は DENS8 Edge を追加。Java は edge_available と values.Dens8Edge で判定し、経路の復号は拡張前が2400段階、追加後が2600段階（いずれも空の0を別に持つ）。VST3 と MCP は一緒に更新する。Pedalboard は145項目。Bitwig実測は110項目（既存104＋4ノブ＋View＋Edge）。withAutomatable(false) の Editor State と経路32枠が plugin_parameters に存在せず、view_available と routes_available は false。dens8_get_view の view は選択値であり、実画面の証明にはならない。LAB の Compare EDGE では A がマクロ合算後もゼロ。
+
+- [DENS8 v0.6.3](../vst/dens8/docs/bitwig-mcp.md) の C++ は既存108項目＋表示2＋経路32。Pedalboard は144項目。Bitwig の数は実測し、名前の一意性で判定する。画面選択とエディターの状態は音色比較から除く。経路は 0 が空、1〜2400 が MacroRoutes の符号付き深さと対象。GUI権限は editor_visible から推定しない。
+
+- PHAZ6試聴中のプロジェクト切替でノートオフ確認が失敗し、戻してからもrestore_idが得られるのに復元がタイムアウトした例がある。実機比較では操作前の公開値をプロセス終了後も参照できる形で一時保管し、プロジェクト名とエンジンを再確認する。
+
+- PHAZ6 v0.9.13 は plugin_parameters の PHAZ6 Pluck にノブ値/100、PHAZ6 Bypass Pluck に1で個別バイパス。値変更後に phaz6_inspect で最新IDを取得して phaz6_audition。選択直後の値に戻し phaz6_preset_restore で全303値一致。
+
+- [DENS8 v0.5](../vst/dens8/docs/macros.md) は ANALOG LAB の MACROS → Add starter routes で旧音色に推奨経路を追加できる。plugin_parameters で従来104＋4ノブの108項目。arrangement_track_automation の list_parameters で4経路を確認し、0〜2拍を直線補間して全ノブの表示追従と基準値不変を確認済み。検証用レーンは最後の点を消しても0拍目が残ったため、空の別プロジェクトを使う。
+
+- PHAZ6 v0.9.11 の比較は plugin_parameters で PHAZ6 FX Bypass のみ1（原音）→0（FX有効）とし、各回 phaz6_inspect で最新IDを取得して同じ条件で phaz6_audition。選択直後のバイパス値に戻してから選択時のIDで復元。実機で全289値一致。
+
+- [DENS8 v0.4](../vst/dens8/docs/analog-lab.md) は Bitwig Plug-in Host ARM64-NEON の MENU → DENS8 / ANALOG LAB で開く。停止中の試聴はトラックとマスターのメーターで確認できる。plugin_parameters 全104値を比較し、Cancel・EXPERT後は不変、Apply preset 後はチェック対象の音色に変わり Recent に入る。評価は取消後も残る。
+
+- PHAZ6 v0.9.10 の同梱FXは phaz6_preset_select 後に plugin_parameters の名前で照合する。正規化値を EQ は round(24×値)−12、Type は round(4×値)、他は round(100×値) に戻すと FactoryEffects.inc の13値と比較できる。代表6音色で一致し、毎回 phaz6_preset_restore 後に全288値が元に戻った。
+
+- [DENS8 v0.3](../vst/dens8/docs/bitwig-mcp.md) と PHAZ6 は SynthEdits を共用し履歴は製品別。DENS8 は正規化値を許容差 1e-6 で照合。Pedalboard で12項目の書き込み誤差は 3e-9 未満、復元後は全106項目一致。Bitwig では list で5ツールの登録を確認し、停止中の選択トラックで check_bitwig_edits.py により試聴と全104値の完全復元を確認済み。device_insert 成功直後は plugin_parameters に必要なパスが揃わない場合がある。読み込み後に check_bitwig_inspect.py を再実行して照合する。
+
+- PHAZ6 0.9.9 の Harmonizer は plugin_parameters の PHAZ6 Harm Type（0/0.25/0.5/0.75/1）と Amount、Width、Strength で操作。値を変更したら phaz6_inspect で試聴用のIDを再取得する。変更した4項目を選択直後に戻し、選択時のIDで phaz6_preset_restore を実行すると実機で全288項目が完全一致した。
+
+- [DENS8 v0.2](../vst/dens8/docs/bitwig-mcp.md) は再起動後に dens8_inspect を確認。check_bitwig_inspect.py で12項目が一致し、Bitwig公開104項目が不変。plugin_parameters の display_values に [0,0.5,1] を渡すと音色を変更せず表示値を検証できる。Hz・msへの単位統一と表示桁の丸めを考慮する。
+
+- PHAZ6 0.9.4 の表示は phaz6_inspect の target_id で phaz6_get_view / phaz6_set_view（fm_lab、expert）を呼ぶ。表示は音色の revision と分離。エディター試験で双方向の切り替えと音色・マクロ維持、セッション試験でプランと復元の継続を確認。Bitwig 実機で vst/phaz6/tests/check_bitwig_view.py により初期状態とマクロ適用中の双方で往復し、表示以外の226値の一致を確認。
+
+- PHAZ6 0.9.2 の EXPERT 実機試験では Bitwig を前面にし、Bitwig Plug-in Host ARM64-NEON のフローティング画面で Assign M1 を EG にドラッグする。BASE / NOW (Δ) は phaz6_inspect の macros の levels と照合できる。Favorites はブラウザーを開き直して件数と選択音色を確認する。
+
+- [PHAZ6 0.9.0 内蔵マクロ](../vst/phaz6/docs/macros.md)は phaz6_inspect の macros_available を確認する。挿入直後は空のことがあり、読込後に再取得。Bitwig 公開226項目、4マクロ・54対象。route の未接続は null、編集は変更前の target と depth を渡す。check_bitwig_macros.py --play-and-revert で実機試験済み。複数 change_id は新しい順に復元する。
+
+- PHAZ6 0.8.1 の連続試聴は check_bitwig_factory.py の --bells で検証する。Bitwig の通知は一度一致した後に逆戻りすることがある。全公開値の安定を確認し、再送は元の全値に一致した場合のみ1回に限定。選択直後の同じ音色の重複指定は同じ restore_id を使う。タイムアウト時は次の候補を選ぶ前に再取得する。
+
 - PHAZ6 0.8.0 は VST3 と拡張が同じ builtin_pgm.zip を使用。phaz6_preset_search の preset_id は同梱のファイル名と0始まりのスロットで構成し、表示の slot は1始まり。v0.8 の選択には両方の更新が必要。旧187項目の順序・状態復元・192条件の音声は比較テストで一致した。Bitwig 6.2 Beta 3 実機では v0.8 が186項目を公開。選択結果の新しい revision で試聴し、次の候補を選ぶ前に restore_id で戻す。check_bitwig_factory.py で全186項目の復元を確認した。
 
 - [PHAZ6 の音色操作](../vst/phaz6/docs/bitwig-mcp.md) は phaz6_inspect → phaz6_plan → phaz6_apply → phaz6_revert の順。6.2 Beta 3 の PHAZ6 0.4.1 は plugin_parameters で185件、Pedalboard で187件。86項目が両方で一致。VST3 読込時の float と整数から再計算した double に微差が出るため、復元には読み取った元の正規化値を使う。修正版を再起動後に新規2台で検証し、初回読み込み直後の OP2/6 Rate2 を含む全185項目の厳密一致を確認済み。更新後は Bitwig を再起動する。
@@ -179,3 +209,7 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - Bitwig 6.2 Beta 3 のエディター選択トラックは document.yQw().hzB().gDu() とトラックの getTarget() を参照同一性で照合する。arrangement_selected_note_clips の selected_tracks=true で1件と複数件の取得を実機確認。クリップ選択とトラック選択は独立している。
 
 - Bitwig 6.2 Beta 3 の選択クリップの getColor は透明でも RGB が 0 になる。getAlpha255 が 0 なら color_rgb を省略する。今回の拡張差し替えでは Bitwig 本体の再起動なしで応答の変更を確認した。
+
+- DENS8 v0.6 の実機検証では、LAB の Cutoff をドラッグして plugin_parameters の Filter Cutoff と照合する。M1 深さ+40%・ノブ50%で BASE 258.5 Hz、NOW 1.0 kHz を確認。経路は公開108値に含まれないため、再ドロップの Update と MACROS の Target / Depth を別に確認する。試験後は経路を Clear してから元の公開値と比較する。
+
+- DENS8 v0.6.1 は MCP 拡張の更新のみ。include_macros が true の場合だけ M1〜4 を macros に出し、変更計画は最大16項目。PHAZ6 は整数0〜100、DENS8 は連続0〜1。共通の tools/check_synth.py は既定で読み取りのみ。--round-trip と --audition は検証用の停止中トラックで使用する。plugin_set_checked は plugin_status でパスを指定した際の1回限りの対象 ID と未丸めの from が必要。登録と実機での挙動は再起動後に確認する。

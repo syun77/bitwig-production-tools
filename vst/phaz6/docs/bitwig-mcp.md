@@ -1,6 +1,30 @@
 # PHAZ6 を Codex から操作する
 
-対象は PHAZ6 0.8.0 の VST3 と Bitwig MCP。v0.5 で取得・計画、v0.6 で適用・復元、v0.7 で単音試聴・プリセット保存を拡張側に実装した。v0.8 のバンク選択には VST3 0.8.0 と対応する拡張の両方が必要。「打鍵の瞬間だけもう少し明るく。音量設定はそのまま」といった依頼に対して、現在の音色を読み、変更箇所を絞って聴き比べ、元に戻せる。
+対象は PHAZ6 0.9.4 の VST3 と Bitwig MCP。v0.5 で取得・計画、v0.6 で適用・復元、v0.7 で単音試聴・プリセット保存を拡張側に実装した。連続試聴の復元修正は VST3 0.8.1 と対応する拡張の両方に含まれる。「打鍵の瞬間だけもう少し明るく。音量設定はそのまま」といった依頼に対して、現在の音色を読み、変更箇所を絞って聴き比べ、元に戻せる。
+
+## 表示モード（v0.9.4）
+
+`phaz6_inspect` に project_name と0始まりの track_index、device_index を渡し、`view_available` と `view` を確認する。以下の ID は返された target_id に置き換える。
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call phaz6_get_view '{"target_id":"ID"}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call phaz6_set_view '{"target_id":"ID","view":"expert"}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call phaz6_set_view '{"target_id":"ID","view":"fm_lab"}'
+```
+
+切り替えはオーディオエンジンを有効にし、再生・録音・オートメーション書き込みを停止して行う。対象の表示パラメーターにアレンジャーのオートメーションがある場合は変更しない。手動のボタンと同じ値を読み書きし、変更後はホストの値を再取得する。ウィンドウは自動で開かず、ブラウザーで試聴中なら閉じた後に指定した画面が見える。表示は音色の revision に含めない。マクロ適用後も同じ target_id で切り替えられ、復元には従来の change_id を使える。
+
+更新後は Bitwig を再起動し、検証用の PHAZ6 で `python3 vst/phaz6/tests/check_bitwig_view.py "プロジェクト名" 0` を実行する。表示を往復し、他の公開パラメーターが一致することを確認する。
+
+## 内蔵マクロ（v0.9）
+
+`phaz6_inspect` の `macros_available` を確認する。挿入直後に values が空なら読み込みを待ち、再取得する。基準値86項目と別に、`macros` に4ノブ、各8接続、実効値を返す。[変更例と対象一覧](macros.md)を参照。plan → apply → audition → revert の順で操作し、複数の change_id は新しい順に戻す。
+
+実機試験は未割り当ての PHAZ6 を検証用トラックの先頭に置いて選択し、停止状態で行う。次のコマンドは音を3回鳴らし、同梱音色を選択・復元し、最後に編集前と全公開値を照合する。
+
+```sh
+python3 vst/phaz6/tests/check_bitwig_macros.py 'New 1' 0 --play-and-revert
+```
 
 ## 使い方
 
@@ -26,6 +50,12 @@ Bitwig の設定 → コントローラーで **syun77 → Bitwig MCP Server** �
 5. 元に戻すには選択結果の `target_id`、`revision`、`restore_id` を `phaz6_preset_restore` に渡す。履歴はインスタンスごとに直前の選択1回分のみ。候補を聴き比べる場合は毎回復元してから次を選ぶ。後から変更した場合は復元を拒否する。履歴はプロジェクトに保存されない。
 
 対象は両方のビルドに同梱する `assets/builtin_pgm.zip`。ユーザーが Cartridges に追加・上書きした SYX、Favorites、Recent は検索に含まれない。VST3 の `PHAZ6 Factory Request` は一時的な制御用パラメーターで、自動化には使わない。選択時はメッセージスレッドでバンクを読み、Bitwig から86項目を再取得して照合する。
+
+### 連続試聴と復元（v0.8.1）
+
+選択直後に同じ音色を再指定した場合、編集がなければ同じ復元 ID を返す。VST3 は同じ選択の重複で元音色の控えを上書きせず、復元要求が重なっても同じ控えを使う。MCP は処理中の一時的な一致を除外するため、制御値が0で全公開値が360ミリ秒以上安定したことを確認する。復元時は選択前の全公開値と誤差 0.000001 未満で照合し、編集対象の86項目は整数で完全一致を求める。
+
+結果が戻らない場合、要求前の全公開値と完全一致し安定した場合に限って最大1回再送する。4秒以内に確認できなければ試聴を止め、再取得する。状態が不明なまま次の音色を選ぶと、1段階分の復元先が入れ替わる。編集した音を長く保持したい場合は事前に別名で保存する。
 
 ## 試聴と保存（v0.7）
 
@@ -156,4 +186,13 @@ python3 vst/phaz6/tests/check_bitwig_preview.py 'New 1' 0 --replace-scratch-trac
 
 ```sh
 python3 vst/phaz6/tests/check_bitwig_factory.py 'New 1' 0 --select-and-play
+```
+
+
+### v0.8.1 連続復元テスト
+
+停止中の検証用プロジェクトで選択中のトラックを指定する。glassbell、Glockensp、TineChimes、Lunar.Bell、Space*bell の順に試聴し、各回で元の編集音色への復元を確認する。最後にテスト用の編集自体も取り消す。
+
+```sh
+python3 vst/phaz6/tests/check_bitwig_factory.py 'New 1' 0 --bells
 ```

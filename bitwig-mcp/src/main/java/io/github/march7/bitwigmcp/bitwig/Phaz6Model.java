@@ -15,14 +15,8 @@ final class Phaz6Model {
 
     private static final tools.jackson.databind.JsonNode SCHEMA = JsonMapper.shared().readTree(
         Phaz6Model.class.getResourceAsStream("/phaz6/mcp-parameters.json"));
-    private static final String PLUGIN_ID = "vst3:" + SCHEMA.get("vst3_class_id").asString();
+    static final String PLUGIN_ID = "vst3:" + SCHEMA.get("vst3_class_id").asString();
     static final Map<String, Parameter> PARAMETERS = parameters();
-
-    static boolean matchesPlugin(String id) {
-        // Bitwig appends the version to the VST3 class ID. The display name can be a preset title.
-        int version = id.indexOf(':', "vst3:".length());
-        return PLUGIN_ID.equalsIgnoreCase(version < 0 ? id : id.substring(0, version));
-    }
 
     private static final int[][] FLAGS = JsonMapper.shared().readValue(
         Phaz6Model.class.getResourceAsStream("/phaz6/routing.json"), int[][].class);

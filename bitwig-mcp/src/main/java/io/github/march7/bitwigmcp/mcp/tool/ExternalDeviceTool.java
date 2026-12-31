@@ -1,6 +1,7 @@
 package io.github.march7.bitwigmcp.mcp.tool;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
+import io.github.march7.bitwigmcp.bitwig.PluginGuard;
 import io.github.march7.bitwigmcp.bitwig.BitwigPluginParameters;
 import io.github.march7.bitwigmcp.bitwig.BitwigDrumPadSample;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
@@ -22,10 +23,54 @@ import java.util.Set;
 import static io.github.march7.bitwigmcp.common.validation.ParameterValidator.*;
 
 public final class ExternalDeviceTool {
+    public static McpServerFeatures.SyncToolSpecification status(PluginGuard guard, StructuredLogger logger) {
+        String op = "plugin_status";
+        var tool = McpSchema.Tool.builder().name(op)
+            .description("Read external plug-in identity, engine and parameter count. Reports editor state if supported. GUI accessibility is independent. Supply a parameter path for a one-use, five-minute plugin_set_checked target.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "project_name":{"type":"string","minLength":1},
+                  "track_index":{"type":"integer","minimum":0},
+                  "device_index":{"type":"integer","minimum":0},
+                  "parameter":{"type":"string","minLength":1}
+                },"required":["project_name","track_index","device_index"]}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(op, logger, () -> {
+                var a = request.arguments();
+                if (a == null || !Set.of("project_name","track_index","device_index","parameter").containsAll(a.keySet()))
+                    throw invalid(op, "Invalid status arguments");
+                return guard.status(validateRequiredString(a,"project_name",op),
+                    integer(a,"track_index",0,Integer.MAX_VALUE,op), integer(a,"device_index",0,Integer.MAX_VALUE,op),
+                    a.containsKey("parameter") ? validateRequiredString(a,"parameter",op) : null);
+            })).build();
+    }
+
+    public static McpServerFeatures.SyncToolSpecification checkedSet(PluginGuard guard, StructuredLogger logger) {
+        String op = "plugin_set_checked";
+        var tool = McpSchema.Tool.builder().name(op)
+            .description("Set one normalized parameter while stopped. Use the target_id and exact value from plugin_status. Consumes the target. Reinspect on mismatch or lost response.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "target_id":{"type":"string","minLength":1},
+                  "from":{"type":"number","minimum":0,"maximum":1},
+                  "to":{"type":"number","minimum":0,"maximum":1}
+                },"required":["target_id","from","to"]}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(op, logger, () -> {
+                var a = request.arguments();
+                if (a == null || !a.keySet().equals(Set.of("target_id","from","to"))
+                        || !(a.get("from") instanceof Number from) || !(a.get("to") instanceof Number to))
+                    throw invalid(op, "Expected target_id, from and to");
+                return guard.set(validateRequiredString(a,"target_id",op), from.doubleValue(), to.doubleValue());
+            })).build();
+    }
+
     public static McpServerFeatures.SyncToolSpecification parameters(ArrangementController arranger, StructuredLogger logger) {
         String operation = BitwigPluginParameters.OPERATION;
         var tool = McpSchema.Tool.builder().name(operation)
-            .description("List, read or set parameters exposed by an external plug-in on an arranger track's main device chain. Values are normalized. Target one parameter to retrieve the plug-in display format and advertised choices when available.")
+            .description("List, read or set parameters exposed by an external plug-in on an arranger track's main device chain. Prefer plugin_status and plugin_set_checked for guarded writes. Values are normalized. Target one parameter to retrieve the plug-in display format and advertised choices when available.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "track_index":{"type":"integer","minimum":0},

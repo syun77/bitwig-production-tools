@@ -46,6 +46,20 @@ python3 tools/bitwig-mcp.py --wait 10 call device_preset_page_list '{"track_inde
 
 `--wait` は起動とツール登録を待つ上限秒数です。ツールの実行要求は自動で再送しません。引数に `-` を渡すと標準入力から JSON を読み込みます。接続先はループバックの `127.0.0.1` で、既定ポートは61169です。
 
+## 外部プラグインの診断と検証
+
+`plugin_status` に project_name、track_index、device_index を渡すと、プラグイン ID、エンジン状態、再生・録音・オートメーション書き込みによる制限、公開項目数を取得する。0件の場合はロード完了前や非公開の可能性がある。DENS8 v0.6.3 は editor_state と editor_visible を返す。未対応時の表示と macOS の GUI 操作可否は unknown。PHAZ6 の内部表示モードは phaz6_inspect で確認できる。
+
+単一項目の安全な書き込みには、plugin_parameters 一覧のパスを plugin_status の parameter に渡す。返された target_id と value を使い、plugin_set_checked に `{"target_id":"取得したID","from":0.25,"to":0.4}` のように指定する。from は丸めずに取得値を使う。ID は5分間、直近128件、1回限り。別インスタンス、値や名前の変更、対象のアレンジャーオートメーション、再生・録音・書き込み中は拒否する。通信断や readback_mismatch の場合は値を再取得する。変更済みの可能性があり自動復元はしない。複数項目や復元には製品別の plan / apply / revert を使う。既存の plugin_parameters への直接書き込みにはこの対象照合は付かない。
+
+以下は bitwig-mcp ディレクトリからの例。通常は読み取りのみ。検証用トラックを選択して停止し、変更を許可する場合だけ --round-trip を追加する。M1〜M4 を20/40/60/80%（同じ場合は0）へ動かし、他の公開値と復元後の全項目を比較する。--audition も指定すると変更前後の単音を鳴らす。プロジェクト切替などで中断した場合は標準エラーに出た change_id と対象を確認して復元する。内部経路や実際の GUI 操作はこの検証の対象外。
+
+```sh
+python3 tools/check_synth.py dens8 "New 2" 0
+python3 tools/check_synth.py phaz6 "New 1" 0 --device 0
+python3 tools/check_synth.py dens8 "New 2" 0 --round-trip --audition
+```
+
 ## 実装済み API
 
 このリポジトリの Bitwig MCP が `tools/list` で公開するツールです。
@@ -209,10 +223,15 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `fm4_velocity` | Expressions の Velocity を FM-4 の OP Mod に割り当て、深さの取得・更新・削除を行う。 |
 | `fm4_parameters` | FM-4 の基準値を一覧取得し、周波数比、レベル、ADSR などをまとめて設定する。 |
 | `fm4_matrix` | FM-4 の変調マトリクス20セルを一覧取得し、変調元と変調先を指定して個別に読み書きする。 |
-| `phaz6_inspect` / `phaz6_plan` | [PHAZ6 の音色操作](../vst/phaz6/docs/bitwig-mcp.md)。86項目の実値と6 OPの接続を読み、変更前後を確認する。 |
-| `phaz6_preset_search` / `phaz6_preset_select` / `phaz6_preset_restore` | [PHAZ6 0.8.0 の同梱1,056音色](../vst/phaz6/docs/bitwig-mcp.md)を検索して選択する。選択後は phaz6_audition で試聴し、直前の編集音色に戻せる。 |
+| `phaz6_get_view` / `phaz6_set_view` | [PHAZ6 0.9.4](../vst/phaz6/docs/bitwig-mcp.md) の表示を取得・切り替え。inspect の target_id を使い、view に fm_lab または expert を指定する。 |
+| `dens8_get_view` / `dens8_set_view` / `dens8_get_routes` | dens8_inspect の target_id で内部画面を確認・切替し、4×8行のマクロ経路と BASE / NOW を読み取る。 |
+| `dens8_inspect` / `dens8_plan` | [DENS8 v0.7](../vst/dens8/docs/bitwig-mcp.md) のEDGEを含む13項目と任意の4ノブ（include_macros）を取得し、正規化値で変更を計画する。Hz、ms、%、cents の変更前後も確認できる。 |
+| `dens8_apply` / `dens8_audition` / `dens8_revert` | 停止中に適用・再取得、単音試聴、競合を保護した復元を行う。試聴には最新の revision、復元には change_id を使用する。 |
+| `phaz6_inspect` / `phaz6_plan` | [PHAZ6 の音色操作](../vst/phaz6/docs/bitwig-mcp.md)。86項目の実値と6 OPの接続を読み、変更前後を確認する。v0.9 では[4マクロ](../vst/phaz6/docs/macros.md)の割り当て、名前、位置も編集できる。 |
+| `phaz6_preset_search` / `phaz6_preset_select` / `phaz6_preset_restore` | [PHAZ6 の同梱1,056音色](../vst/phaz6/docs/bitwig-mcp.md)を検索して選択する。選択後は phaz6_audition で試聴し、直前の編集音色に戻せる。 |
 | `phaz6_audition` / `phaz6_save_preset` | 最新の target_id と revision で現在の PHAZ6 を単音試聴し、新しい .bwpreset に保存する。[入力例と実機試験](../vst/phaz6/docs/bitwig-mcp.md) |
 | `phaz6_apply` / `phaz6_revert` | 停止中に計画を適用・再取得し、変更 ID で後続編集を保護しながら戻す。 |
+| `plugin_status` / `plugin_set_checked` | 外部音源の状態を読み、取得した対象と値が同じ場合だけ1項目を変更する。 |
 | `plugin_parameters` | 外部プラグインの公開パラメーターを一覧取得し、パスで個別の取得と設定を行う。リモートコントロールへの割り当ては不要。 |
 | `drum_pad_sample` | Drum Machine パッドの既存 Single Sampler が参照する素材の取得と差し替え。 |
 | `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |

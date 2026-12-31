@@ -8,6 +8,9 @@ import io.github.march7.bitwigmcp.mcp.tool.Phaz6Tool;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.Test;
 import java.util.*;
+import io.github.march7.bitwigmcp.bitwig.SynthEdits.Address;
+import io.github.march7.bitwigmcp.bitwig.SynthEdits.Identity;
+import io.github.march7.bitwigmcp.bitwig.SynthParameters.Raw;
 import static io.github.march7.bitwigmcp.bitwig.Phaz6Session.*;
 import static io.github.march7.bitwigmcp.bitwig.Phaz6Model.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -21,18 +24,23 @@ class Phaz6SessionTest {
         int failAt = -1;
         Map<String, Integer> previous;
         boolean factory = true;
+        View view = new View("v", false);
+        int revertAfterReads = -1;
+        boolean bounceRestore;
+        Map<String, Integer> lateValues;
         double lastWrite;
         Fake() { PARAMETERS.forEach((k, p) -> values.put(k, p.min())); }
         public State read(Address a, Identity expected) {
-            if (expected != null) expected.check(this, this, device);
+            if (expected != null) expected.check(this, this, device, "phaz6");
+            if (revertAfterReads > 0 && --revertAfterReads == 0) values = lateValues;
             var raw = new HashMap<String, Raw>();
             var paths = new HashMap<String, String>();
             if (factory) raw.put("factory", new Raw(FACTORY, 0));
             values.forEach((k, v) -> {
                 paths.put(k, "path/" + k);
-                raw.put("path/" + k, new Raw(k, (float) PARAMETERS.get(k).normalized(v)));
+                raw.put("path/" + k, new Raw(k, (float) Phaz6Macros.ALL.get(k).normalized(v)));
             });
-            return new State(a, new Identity(this, this, device), raw, paths, Map.copyOf(values));
+            return new State(a, new Identity(this, this, device), raw, paths, Map.copyOf(values), view);
         }
         public Map<String, Object> audition(State s, int note, int velocity, int durationMs) {
             return Map.of("note", note, "velocity", velocity, "duration_ms", durationMs);
@@ -49,14 +57,22 @@ class Phaz6SessionTest {
                 }
                 writes.add(k);
                 lastWrite = v;
-                if (FACTORY.equals(k)) {
+                if (VIEW.equals(k)) view = new View("v", v == 1);
+                else if (FACTORY.equals(k)) {
                     int number = (int) Math.round(v * Phaz6Catalog.RESTORE);
-                    if (number == Phaz6Catalog.RESTORE) values = previous;
+                    if (number == Phaz6Catalog.RESTORE) {
+                        if (bounceRestore) {
+                            lateValues = values;
+                            revertAfterReads = 2;
+                            bounceRestore = false;
+                        }
+                        values = previous;
+                    }
                     else {
                         previous = values;
-                        values = List.copyOf(Phaz6Catalog.VOICES.values()).get(number - 1).values();
+                        values = Phaz6Macros.factory(List.copyOf(Phaz6Catalog.VOICES.values()).get(number - 1).values(), previous);
                     }
-                } else values.put(k, PARAMETERS.get(k).decode(v));
+                } else values.put(k, Phaz6Macros.ALL.get(k).decode(v));
                 sent.add(k);
             });
         }
@@ -72,6 +88,27 @@ class Phaz6SessionTest {
         return Map.of("key", key, "from", host.values.get(key), "to", to);
     }
 
+    @Test void viewIsIndependentOfVoiceAndIdentityChecked() {
+        String t = (String) initial.get("target_id");
+        var planId = plan(edit("op1.level", 20));
+        var original = Map.copyOf(host.values);
+        assertEquals("fm_lab", session.getView(t).get("view"));
+        assertEquals(true, session.setView(t, "expert").get("changed"));
+        assertEquals(false, session.setView(t, "expert").get("changed"));
+        assertEquals(List.of(VIEW), host.writes);
+        assertEquals(original, host.values);
+        var change = session.apply(planId);
+        assertEquals("expert", session.getView(t).get("view"));
+        session.setView(t, "fm_lab");
+        session.revert((String) change.get("change_id"));
+        assertEquals(original, host.values);
+        assertThrows(BitwigApiException.class, () -> session.setView(t, "bad"));
+        host.view = null;
+        assertThrows(BitwigApiException.class, () -> session.setView(t, "expert"));
+        host.device = new Object();
+        assertThrows(BitwigApiException.class, () -> session.getView(t));
+    }
+
     @Test void selectAndRestoreWithConflicts() {
         String t = (String) initial.get("target_id"), r = (String) initial.get("revision");
         assertThrows(BitwigApiException.class, () -> session.select(t, r, "unknown"));
@@ -83,9 +120,25 @@ class Phaz6SessionTest {
         int level = host.values.put("op1.level", -1);
         assertThrows(BitwigApiException.class, () -> session.restore(t, rev, restore));
         host.values.put("op1.level", level);
+        session.setView(t, "expert");
         var undone = session.restore(t, rev, restore);
+        assertEquals("expert", session.getView(t).get("view"));
         assertEquals(initial.get("values"), undone.get("values"));
         assertThrows(BitwigApiException.class, () -> session.restore(t, (String) undone.get("revision"), restore));
+    }
+
+    @Test void duplicateSelectionAndTransientRestore() {
+        String t = (String) initial.get("target_id");
+        String voice = "SynprezFM_24.syx#14";
+        var selected = session.select(t, (String) initial.get("revision"), voice);
+        var revision = (String) selected.get("revision");
+        assertEquals(selected, session.select(t, revision, voice));
+        assertEquals(1, host.writes.size());
+        host.bounceRestore = true;
+        var restored = session.restore(t, revision, (String) selected.get("restore_id"));
+        assertEquals(3, host.writes.size());
+        assertEquals(initial.get("values"), restored.get("values"));
+        assertEquals(initial.get("values"), host.values);
     }
 
     @Test void oldPluginHasNoFactoryRequest() {
@@ -107,11 +160,11 @@ class Phaz6SessionTest {
 
     @Test void identifiesPluginByClassEvenWithPresetTitle() {
         String id = "vst3:ABCDEF019182FAEB5068417A50687A36";
-        assertTrue(matchesPlugin(id + ":0.4.1"));
-        assertTrue(matchesPlugin(id));
-        assertFalse(matchesPlugin(id + "F:0.4.1"));
-        assertFalse(matchesPlugin("PHAZ6"));
-        assertFalse(matchesPlugin("vst3:00000000000000000000000000000000:0.4.1"));
+        assertTrue(SynthParameters.matchesPlugin(PLUGIN_ID, id + ":0.4.1"));
+        assertTrue(SynthParameters.matchesPlugin(PLUGIN_ID, id));
+        assertFalse(SynthParameters.matchesPlugin(PLUGIN_ID, id + "F:0.4.1"));
+        assertFalse(SynthParameters.matchesPlugin(PLUGIN_ID, "PHAZ6"));
+        assertFalse(SynthParameters.matchesPlugin(PLUGIN_ID, "vst3:00000000000000000000000000000000:0.4.1"));
     }
 
     @Test void matchesLab() {
@@ -235,13 +288,70 @@ class Phaz6SessionTest {
         var tools = List.of(Phaz6Tool.inspect(session, logger), Phaz6Tool.plan(session, logger),
             Phaz6Tool.apply(session, logger), Phaz6Tool.revert(session, logger),
             Phaz6Tool.audition(session, logger), Phaz6Tool.save(session, logger),
-            Phaz6Tool.select(session, logger), Phaz6Tool.restore(session, logger), Phaz6Tool.search(logger));
+            Phaz6Tool.select(session, logger), Phaz6Tool.restore(session, logger), Phaz6Tool.search(logger),
+            Phaz6Tool.getView(session, logger), Phaz6Tool.setView(session, logger));
         for (var tool : tools) {
             var req = new McpSchema.CallToolRequest(tool.tool().name(), Map.of("extra", 1), null);
             assertTrue(tool.callHandler().apply(null, req).isError());
         }
+        var changeView = new McpSchema.CallToolRequest("phaz6_set_view",
+            Map.of("target_id", initial.get("target_id"), "view", "expert"), null);
+        assertFalse(Boolean.TRUE.equals(tools.getLast().callHandler().apply(null, changeView).isError()));
+        assertTrue(host.view.expert());
         var req = new McpSchema.CallToolRequest("phaz6_inspect",
             Map.of("project_name", "test", "track_index", 0, "device_index", 0), null);
         assertFalse(Boolean.TRUE.equals(tools.getFirst().callHandler().apply(null, req).isError()));
+    }
+
+    private Map<String,Object> route(int slot, String target, int depth) {
+        var row = new HashMap<String,Object>();
+        row.put("key", "macro1.route"+slot);
+        row.put("from", null);
+        row.put("to", Map.of("target", target, "depth", depth));
+        return row;
+    }
+
+    @Test void everyRouteRoundTrips() {
+        var p = Phaz6Macros.ALL.get("macro4.route8");
+        for (int i=1; i<=10692; i++) {
+            assertEquals(i,p.decode((float)p.normalized(i)));
+            assertEquals(i,Phaz6Macros.encode("macro4.route8",
+                Map.of("target",Phaz6Macros.target(i),"depth",Phaz6Macros.depth(i))));
+        }
+    }
+
+    @Test void macroContractAndRevert() {
+        assertEquals(false,initial.get("macros_available"));
+        Phaz6Macros.ALL.keySet().forEach(k -> host.values.putIfAbsent(k,0));
+        host.values.put("op2.level",52);
+        var state = session.inspect("test",0,0);
+        assertEquals(true,state.get("macros_available"));
+        assertEquals(86,((Map<?,?>)state.get("values")).size());
+        String target=(String)state.get("target_id"), rev=(String)state.get("revision");
+        for (var invalid : List.of(List.of(route(1,"algorithm",10)), List.of(route(1,"op2.level",0)),
+             List.of(route(1,"op2.level",100)), List.of(route(1,"op2.level",2),route(2,"op2.level",3))))
+            assertThrows(BitwigApiException.class, () -> session.plan(target,rev,invalid));
+        var rows=List.of(edit("macro1.value",50),route(1,"op2.level",18),route(2,"op3.rate1",-7),
+            Map.of("key","macro1.name","from","M1","to","Glass"));
+        var logger = new StructuredLogger(new Logger(mock(ControllerHost.class)), "phaz6");
+        var req = new McpSchema.CallToolRequest("phaz6_plan",
+            Map.of("target_id",target,"revision",rev,"changes",rows),null);
+        assertFalse(Boolean.TRUE.equals(Phaz6Tool.plan(session,logger).callHandler().apply(null,req).isError()));
+        var plan=session.plan(target,rev,rows);
+        var applied=session.apply((String)plan.get("plan_id"));
+        assertEquals("verified",applied.get("status"));
+        assertEquals("macro1.value",host.writes.getLast());
+        var macro = (Map<?,?>)((Map<?,?>)applied.get("macros")).get("macro1");
+        assertEquals("Glass",macro.get("name"));
+        assertEquals(Map.of("base",52,"effective",61),((Map<?,?>)macro.get("levels")).get("op2.level"));
+        String nextRev=(String)applied.get("revision");
+        assertEquals(70,session.audition(target,nextRev,70,60,300).get("note"));
+        var selected=session.select(target,nextRev,"SynprezFM_24.syx#14");
+        assertEquals(0,host.values.get("macro1.value"));
+        session.restore(target,(String)selected.get("revision"),(String)selected.get("restore_id"));
+        assertEquals(50,host.values.get("macro1.value"));
+        var reverted=session.revert((String)applied.get("change_id"));
+        assertEquals("verified",reverted.get("status"));
+        assertEquals(state.get("macros"),reverted.get("macros"));
     }
 }

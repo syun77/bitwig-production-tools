@@ -1,8 +1,9 @@
 // PHAZ6 FM Lab — GPL-3.0
 #pragma once
 #include "PluginProcessor.h"
+#include "MacroPanel.h"
 #include "parameter/Model.h"
-#include <juce_dsp/juce_dsp.h>
+#include "../../../common/LabAnalysis.h"
 
 // Display order is OP1..6. The DX engine evaluates OP6 first. An additive
 // intermediate bus can have multiple writers, or feed multiple readers.
@@ -23,10 +24,23 @@ struct LabRouting {
     bool carrier(int i) const { return (carriers & (1<<i)) != 0; }
 };
 
-class FmLab final : public Component, private Timer {
+class FmLab final : public MacroSurface, private Timer {
     using SA = AudioProcessorValueTreeState::SliderAttachment;
     using BA = AudioProcessorValueTreeState::ButtonAttachment;
     struct Fader : Slider {
+        MacroPanel* matrix=nullptr;
+        int op=0;
+        void mouseDown(const MouseEvent& e) override {
+            if(matrix && matrix->isVisible()) matrix->startLevel(op);
+            else Slider::mouseDown(e);
+        }
+        void mouseDrag(const MouseEvent& e) override {
+            if(matrix && matrix->isVisible()) matrix->dragLevel(op,-e.getDistanceFromDragStartY());
+            else Slider::mouseDrag(e);
+        }
+        void mouseUp(const MouseEvent& e) override {
+            if(!matrix || !matrix->isVisible()) Slider::mouseUp(e);
+        }
         std::unique_ptr<SA> link;
         void bind(DexedApvts& tree, const MetaParameterID& id) {
             link.reset();
@@ -40,6 +54,17 @@ class FmLab final : public Component, private Timer {
     DexedAudioProcessor& synth;
     DexedApvts& tree;
     LookAndFeel_V4 theme;
+    MacroHandle sources[4];
+    void eachDestination(const Visitor& visit) const override {
+        for(int op=0;op<6;++op)
+            visit(op*9,level[op].getBounds().expanded(1,4));
+        for(int j=0;j<4;++j) {
+            visit(selected*9+1+j,rates[j].getBounds().withTrimmedLeft(1).withTrimmedRight(1).expanded(0,3));
+            visit(selected*9+5+j,levels[j].getBounds().withTrimmedLeft(1).withTrimmedRight(1).expanded(0,3));
+        }
+    }
+    bool originalDown=false;
+    TextButton showMacros, original;
     TextButton reload, lessons[3], nodes[6], power[6], mode, dry, wet;
     ComboBox algo, key;
     Fader level[6], coarse, fine, detune, feedback, rates[4], levels[4];
@@ -48,9 +73,7 @@ class FmLab final : public Component, private Timer {
     int selected=1, lesson=0;
     LabRouting route{1};
     int lastAlgorithm=0;
-    juce::dsp::FFT fft{11};
-    std::array<float,4096> bins{};
-    std::array<float,2048> samples{};
+    LabAnalysis analysis;
     bool measured=false;
     int value(const MetaParameterID& id) const {
         return roundToInt(tree.getRawParameterValue(id.name)->load());
@@ -128,6 +151,8 @@ class FmLab final : public Component, private Timer {
 public:
     void refreshDisplay() {
         updateRouting();
+        if(matrix.isVisible()) matrix.refresh();
+        showMacros.setButtonText(matrix.isVisible() ? "Done" : "MACROS");
         for (int i=0;i<6;++i) power[i].setButtonText(power[i].getToggleState()?"ON":"OFF");
         mode.setButtonText(mode.getToggleState()?"FIXED":"RATIO");
         if (synth.labReady.load(std::memory_order_acquire)) {
@@ -138,11 +163,7 @@ public:
             synth.labReady.store(false,std::memory_order_release);
             if (FloatVectorOperations::findMinAndMax(frame.data(),2048).getLength()>0.0001f) {
                 measured=true;
-                samples=frame;
-                bins.fill(0);
-                for (int i=0;i<2048;++i)
-                    bins[i]=samples[i]*(.5f-.5f*std::cos(MathConstants<float>::twoPi*i/2047.f));
-                fft.performFrequencyOnlyForwardTransform(bins.data(),true);
+                analysis.analyse(frame.data());
             }
         }
         repaint();
@@ -222,26 +243,11 @@ private:
         double upper=jmin(12000.,sr*.49);
         label(g,"0 - "+String(upper/1000.,1)+" kHz",720,487,120,muted,12,Justification::centredRight);
         if(!measured) return;
-        Path wave;
-        float peak=jmax(.001f,FloatVectorOperations::findMinAndMax(samples.data(),2048).getLength()*.5f);
-        int start=1;
-        while(start<900 && !(samples[start-1]<=0 && samples[start]>0)) ++start;
-        for(int j=0;j<930;++j) {
-            float y=348-jlimit(-33.f,33.f,30*samples[start+j]/peak);
-            if(!j) wave.startNewSubPath(608,y); else wave.lineTo(608+j*.25f,y);
-        }
-        g.setColour(car);g.strokePath(wave,PathStrokeType(1.3f));
-        for(int j=0;j<77;++j) {
-            int lo=1+(int)(upper*2048/sr*std::pow(j/77.,2));
-            int hi=1+(int)(upper*2048/sr*std::pow((j+1)/77.,2));
-            float a=FloatVectorOperations::findMaximum(bins.data()+lo,jmax(1,hi-lo));
-            int h=roundToInt(jlimit(0.f,68.f,68+Decibels::gainToDecibels(a/512.f)));
-            g.setColour(mod);g.fillRect(609+3*j,482-h,2,h);
-        }
+        analysis.draw(g,{608,315,232.5f,66},{609,414,231,68},sr,car,mod);
     }
     float gain[6]{};
 public:
-    explicit FmLab(DexedAudioProcessor& p):synth(p),tree(p.parameters) {
+    explicit FmLab(DexedAudioProcessor& p):MacroSurface(p,false),synth(p),tree(p.parameters) {
         setOpaque(true);
         setLookAndFeel(&theme);
         theme.setColour(ComboBox::backgroundColourId,face);
@@ -265,6 +271,7 @@ public:
             power[i].setClickingTogglesState(true);
             switches[i]=std::make_unique<BA>(tree,IDs::on.op(i).name,power[i]);
             slider(level[i],x+5,186,124);
+            level[i].matrix=&matrix; level[i].op=i;
             level[i].bind(tree,IDs::outputLevel.op(i));
         }
         button(mode,"RATIO",132,284,80,26,[]{});
@@ -291,6 +298,27 @@ public:
         button(dry,jp("A   変調なし"),518,528,159,36,[this]{audition(false);});
         button(wet,jp("B   今の音"),685,528,170,36,[this]{audition(true);});
         wet.setColour(TextButton::buttonColourId,car);wet.setColour(TextButton::textColourOffId,base);
+        for(int m=0;m<4;++m) {
+            auto& source=sources[m];
+            addAndMakeVisible(source);
+            source.setButtonText("  M"+String(m+1));
+            source.setBounds(535+m*81,68,76,24);
+            source.setColour(TextButton::buttonColourId,face);
+            source.setColour(TextButton::textColourOffId,car);
+            connectSource(source,m);
+        }
+        addChildComponent(matrix);
+        matrix.setBounds(11,275,844,237);
+        button(showMacros,"MACROS",11,528,129,36,[this]{
+            if(matrix.isVisible()) matrix.setVisible(false);
+            else matrix.begin();
+        });
+        button(original,jp("元の音"),148,528,139,36,[]{});
+        original.onStateChange=[this]{
+            if(original.isDown()) synth.labRequest.store(256+33+key.getSelectedId()*12);
+            else if(originalDown) synth.labRequest.store(256);
+            originalDown=original.isDown();
+        };
         updateRouting();selectOp(1);lessonSelect(0);
         refreshDisplay();startTimerHz(24);
     }
@@ -314,8 +342,7 @@ public:
         label(g,tip,14,47,842,white,14);
         label(g,jp("緑  音を出す"),14,70,106,car,13);
         label(g,jp("オレンジ  音色を変える"),121,70,200,mod,13);
-        label(g,jp("各 OP のスライダー ＝ LEVEL"),320,70,230,muted,13);
-        label(g,jp("OP 番号で編集対象を選択"),551,71,300,muted,13,Justification::centredRight);
+        label(g,jp("LEVEL / EG にドラッグ  ←"),306,70,220,muted,13,Justification::centredRight);
         graph(g);
         box(g,11,275,212,237,face);
         label(g,"OP "+String(i+1)+"   /   "+(carrier?"OUT":"MOD"),22,287,108,c,14);
@@ -349,8 +376,33 @@ public:
             label(g,String((int)levels[j].getValue()),x+32,455,35,white,14,Justification::centredRight);
         }
         g.setColour(c);g.strokePath(path,PathStrokeType(1.8f));
+        // Overlay a second contour when the effective envelope differs.
+        MacroDisplay display(synth);
+        const auto* op=display.data+9*i;
+        bool moved=false;
+        total=0;
+        for(int j=0;j<4;++j) {
+            moved |= op[1+j].delta()!=0 || op[5+j].delta()!=0;
+            widths[j]=121-op[1+j].now;
+            total+=widths[j];
+        }
+        if(moved) {
+            Path effective;
+            xpos=252;
+            effective.startNewSubPath(xpos,385-.68f*op[8].now);
+            g.setColour(Colour(0xff55e6ff));
+            for(int j=0;j<4;++j) {
+                xpos+=310*widths[j]/total;
+                float y=385-.68f*op[5+j].now;
+                effective.lineTo(xpos,y);
+                g.fillEllipse(xpos-2.5f,y-2.5f,5,5);
+            }
+            g.strokePath(effective,PathStrokeType(1.7f));
+        }
         scope(g);
-        label(g,jp("同じ音程で聴き比べ"),14,526,280,white,15);
-        label(g,jp("A はキャリアのみ。設定は変わりません。"),14,549,284,muted,12);
+    }
+    void paintOverChildren(Graphics& g) override {
+        if(draggingMacro>=0) drawDestinations(g);
+        else drawModulation(g);
     }
 };

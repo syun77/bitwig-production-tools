@@ -69,6 +69,9 @@ public:
     std::shared_ptr<TuningState> tuning_state_;
 
     // Per-note expression, reset by init()
+    int32_t harmonizerPitch() const {
+        return fundamental_ + pitchOffset_;
+    }
     int32_t noteBend = 0;  // log frequency, Q24/octave
     int notePressure = 0;  // 0-127
     int noteTimbre = 0;    // 0-127
@@ -98,7 +101,8 @@ private:
     int32_t porta_curpitch_[6];
 
     //int32_t noteLogFreq;
-    double mtsFreq;
+    int32_t fundamental_=0, pitchOffset_=0;
+    double mtsFreq=0;
     static const int32_t mtsLogFreqToNoteLogFreq;
     MTSClient *mtsClient;
     int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune, int channel);

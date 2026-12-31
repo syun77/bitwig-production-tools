@@ -81,6 +81,7 @@ void DexedAudioProcessor::setupStartupCart() {
 }
 
 void DexedAudioProcessor::resetToInitVoice() {
+    effects.recall({FactoryEffects::neutral});
     applyProgram(Program::initialProgram());
 }
 
@@ -230,13 +231,33 @@ void DexedAudioProcessor::resolvAppDir() {
 // same-named user cartridge in place of an immutable factory voice.
 void DexedAudioProcessor::serviceFactoryRequest() {
     const int request = factoryRequest->get();
-    if (request == 0) return;
+    // VST3 can deliver the same change on the controller and audio paths.
+    // Keep it nonzero across the host round trip so it cannot be re-armed
+    // while the resulting voice parameter changes are still being delivered.
+    if (request != pendingFactoryRequest) {
+        pendingFactoryRequest = request;
+        factoryTicks = 0;
+    }
+    if (!request) return;
+    if (++factoryTicks == 4) applyFactoryRequest(request);
+    if (factoryTicks < 9) return;
+    pendingFactoryRequest = factoryTicks = 0;
+    factoryRequest->beginChangeGesture();
+    factoryRequest->setValueNotifyingHost(0.0f);
+    factoryRequest->endChangeGesture();
+}
+
+void DexedAudioProcessor::applyFactoryRequest(int request) {
     if (request == 1057) {
-        if (auto saved = std::move(previousFactoryVoice)) {
+        // Keep the snapshot until the next selection. Re-delivery of a restore
+        // must restore the same bank, not consume an empty history slot.
+        if (const auto& saved = previousFactoryVoice) {
             loadCartridge(saved->bank);
             activeFileCartridge = saved->file;
             currentProgram = saved->slot;
             applyProgram(saved->voice);
+            macros.restore(saved->macros);
+            effects.recall(saved->fx);
         }
     } else {
         const int bank = (request - 1) / 32;
@@ -248,15 +269,20 @@ void DexedAudioProcessor::serviceFactoryRequest() {
         std::unique_ptr<InputStream> stream(entry >= 0 ? zip.createStreamForEntry(entry) : nullptr);
         Cartridge cart;
         if (stream && cart.load(*stream) == 0) {
-            previousFactoryVoice = std::make_unique<PreviousVoice>(
-                PreviousVoice{currentCart, activeFileCartridge, activeProgram, currentProgram});
+            const int slot = (request - 1) % 32;
+            const auto requested = cart.unpackProgram(slot);
+            const auto* preset=FactoryEffects::lookup(cart.getRawVoice()+128*slot);
+            const auto fxState=effects.snapshot();
+            const bool unchanged = (!preset || (fxState.levels==preset->levels && fxState.decay==preset->decay)) && previousFactoryVoice && macros.read() == Phaz6Macros::Snapshot{} && currentProgram == slot
+                && std::memcmp(currentCart.getRawVoice(), cart.getRawVoice(), 4096) == 0
+                && std::memcmp(activeProgram.getRawData(), requested.getRawData(), Program::PROGRAM_SIZE + 1) == 0;
+            if (!unchanged)
+                previousFactoryVoice = std::make_unique<PreviousVoice>(
+                    PreviousVoice{currentCart, activeFileCartridge, activeProgram, currentProgram, macros.read(), fxState});
             loadCartridge(cart);
             activeFileCartridge = File();
             setCurrentProgram((request - 1) % 32);
         }
     }
     updateHostDisplay();
-    factoryRequest->beginChangeGesture();
-    factoryRequest->setValueNotifyingHost(0.0f);
-    factoryRequest->endChangeGesture();
 }

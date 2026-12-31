@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864" height="432" viewBox="0 0 864 432" role="img" aria-labelledby="title desc"><title id="title">DENS8 Compact — ANALOG LAB</title><desc id="desc">Layout proposal. Four sound controls, two envelopes and four macro levels. M1 modulates filter cutoff.</desc><g font-family="Helvetica Neue, Arial, sans-serif">
+<rect x="0" y="0" width="864" height="432" rx="9" fill="#101719" stroke="none"/>
+<text x="14" y="31" text-anchor="start" fill="#f4f2e9" font-size="22" font-weight="800">DENS</text>
+<text x="67" y="31" text-anchor="start" fill="#ffba69" font-size="22" font-weight="800">8</text>
+<path d="M102 13 L102 35" stroke="#3b4b4e" stroke-width="1" stroke-linecap="round"/>
+<text x="116" y="29" text-anchor="start" fill="#75e1ce" font-size="13" font-weight="700">ANALOG LAB</text>
+<rect x="220" y="9" width="32" height="30" rx="5" fill="#253236" stroke="#3b4b4e"/>
+<text x="236" y="28.5" text-anchor="middle" fill="#f4f2e9" font-size="13" font-weight="600">‹</text>
+<rect x="258" y="9" width="258" height="30" rx="5" fill="#253236" stroke="#3b4b4e"/>
+<text x="270" y="29" text-anchor="start" fill="#f4f2e9" font-size="14" font-weight="600">A Modern Day Warrior</text>
+<text x="492" y="29" text-anchor="start" fill="#75e1ce" font-size="15" font-weight="500">▾</text>
+<rect x="522" y="9" width="32" height="30" rx="5" fill="#253236" stroke="#3b4b4e"/>
+<text x="538" y="28.5" text-anchor="middle" fill="#f4f2e9" font-size="13" font-weight="600">›</text>
+<rect x="574" y="9" width="84" height="30" rx="5" fill="#253236" stroke="#3b4b4e"/>
+<text x="616" y="28.5" text-anchor="middle" fill="#f4f2e9" font-size="13" font-weight="600">Browse</text>
+<rect x="666" y="9" width="96" height="30" rx="5" fill="#23554f" stroke="#4e9286"/>
+<text x="714" y="28.5" text-anchor="middle" fill="#75e1ce" font-size="13" font-weight="600">Compact</text>
+<rect x="770" y="9" width="82" height="30" rx="5" fill="#253236" stroke="#3b4b4e"/>
+<text x="811" y="28.5" text-anchor="middle" fill="#f4f2e9" font-size="13" font-weight="600">Expert</text>
+<rect x="12" y="49" width="204" height="83" rx="5" fill="#1c2629" stroke="none"/>
+<text x="24" y="70" text-anchor="start" fill="#afc3c4" font-size="12" font-weight="600">OSC 2</text>
+<text x="24" y="97" text-anchor="start" fill="#f4f2e9" font-size="14" font-weight="500">Detune</text>
+<text x="204" y="97" text-anchor="end" fill="#f4f2e9" font-size="16" font-weight="600">4.9 cents</text>
+<path d="M26 116 L202 116" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M26 116 L40.432 116" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="40.432" cy="116" r="3.6" fill="#75e1ce"/>
+<rect x="224" y="49" width="204" height="83" rx="5" fill="#1c2629" stroke="none"/>
+<text x="236" y="70" text-anchor="start" fill="#afc3c4" font-size="12" font-weight="600">FILTER</text>
+<text x="416" y="70" text-anchor="end" fill="#ffba69" font-size="12" font-weight="600">M1   +40%</text>
+<text x="236" y="97" text-anchor="start" fill="#f4f2e9" font-size="14" font-weight="500">Cutoff</text>
+<text x="416" y="97" text-anchor="end" fill="#f4f2e9" font-size="16" font-weight="600">258.5 Hz</text>
+<path d="M238 116 L414 116" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M238 116 L290.448 116" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="290.448" cy="116" r="3.6" fill="#75e1ce"/>
+<path d="M294.448 116 L325.648 116" stroke="#ffba69" stroke-width="2" stroke-linecap="round"/>
+<circle cx="325.648" cy="116" r="4" fill="#ffba69"/>
+<rect x="436" y="49" width="204" height="83" rx="5" fill="#1c2629" stroke="none"/>
+<text x="448" y="70" text-anchor="start" fill="#afc3c4" font-size="12" font-weight="600">FILTER</text>
+<text x="448" y="97" text-anchor="start" fill="#f4f2e9" font-size="14" font-weight="500">Resonance</text>
+<text x="628" y="97" text-anchor="end" fill="#f4f2e9" font-size="16" font-weight="600">32%</text>
+<path d="M450 116 L626 116" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M450 116 L506.32 116" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="506.32" cy="116" r="3.6" fill="#75e1ce"/>
+<rect x="648" y="49" width="204" height="83" rx="5" fill="#1c2629" stroke="none"/>
+<text x="660" y="70" text-anchor="start" fill="#afc3c4" font-size="12" font-weight="600">FILTER ENV</text>
+<text x="660" y="97" text-anchor="start" fill="#f4f2e9" font-size="14" font-weight="500">Amount</text>
+<text x="840" y="97" text-anchor="end" fill="#f4f2e9" font-size="16" font-weight="600">56.5%</text>
+<path d="M662 116 L838 116" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M662 116 L761.44 116" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="761.44" cy="116" r="3.6" fill="#75e1ce"/>
+<rect x="12" y="140" width="416" height="130" rx="5" fill="#1c2629" stroke="none"/>
+<text x="25" y="163" text-anchor="start" fill="#75e1ce" font-size="13" font-weight="700">FILTER ENV</text>
+<path d="M26 211 L47.1 174 L107.2 197.68 H347.84 L414 211" fill="#75e1ce" fill-opacity=".08" stroke="#75e1ce" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="47.1" cy="174" r="3" fill="#75e1ce"/>
+<circle cx="107.2" cy="197.68" r="3" fill="#75e1ce"/>
+<circle cx="347.84" cy="197.68" r="3" fill="#75e1ce"/>
+<text x="26" y="239" text-anchor="start" fill="#75e1ce" font-size="13" font-weight="700">A</text>
+<text x="112" y="239" text-anchor="end" fill="#f4f2e9" font-size="14" font-weight="500">119 ms</text>
+<path d="M27 255 L111 255" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M27 255 L39.6 255" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="39.6" cy="255" r="3.6" fill="#75e1ce"/>
+<text x="126" y="239" text-anchor="start" fill="#75e1ce" font-size="13" font-weight="700">D</text>
+<text x="212" y="239" text-anchor="end" fill="#f4f2e9" font-size="14" font-weight="500">4.66 s</text>
+<path d="M127 255 L211 255" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M127 255 L179.92000000000002 255" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="179.92000000000002" cy="255" r="3.6" fill="#75e1ce"/>
+<text x="226" y="239" text-anchor="start" fill="#75e1ce" font-size="13" font-weight="700">S</text>
+<text x="312" y="239" text-anchor="end" fill="#f4f2e9" font-size="14" font-weight="500">36%</text>
+<path d="M227 255 L311 255" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M227 255 L257.24 255" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="257.24" cy="255" r="3.6" fill="#75e1ce"/>
+<text x="326" y="239" text-anchor="start" fill="#75e1ce" font-size="13" font-weight="700">R</text>
+<text x="412" y="239" text-anchor="end" fill="#f4f2e9" font-size="14" font-weight="500">12.4 s</text>
+<path d="M327 255 L411 255" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M327 255 L392.52 255" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="392.52" cy="255" r="3.6" fill="#75e1ce"/>
+<rect x="436" y="140" width="416" height="130" rx="5" fill="#1c2629" stroke="none"/>
+<text x="449" y="163" text-anchor="start" fill="#ffba69" font-size="13" font-weight="700">AMP ENV</text>
+<path d="M450 211 L469.99 174 L534.29 176.59 H789.12 L838 211" fill="#ffba69" fill-opacity=".08" stroke="#ffba69" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="469.99" cy="174" r="3" fill="#ffba69"/>
+<circle cx="534.29" cy="176.59" r="3" fill="#ffba69"/>
+<circle cx="789.12" cy="176.59" r="3" fill="#ffba69"/>
+<text x="450" y="239" text-anchor="start" fill="#ffba69" font-size="13" font-weight="700">A</text>
+<text x="536" y="239" text-anchor="end" fill="#f4f2e9" font-size="14" font-weight="500">104 ms</text>
+<path d="M451 255 L535 255" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M451 255 L462.34 255" stroke="#ffba69" stroke-width="3" stroke-linecap="round"/>
+<circle cx="462.34" cy="255" r="3.6" fill="#ffba69"/>
+<text x="550" y="239" text-anchor="start" fill="#ffba69" font-size="13" font-weight="700">D</text>
+<text x="636" y="239" text-anchor="end" fill="#f4f2e9" font-size="14" font-weight="500">7.38 s</text>
+<path d="M551 255 L635 255" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M551 255 L608.96 255" stroke="#ffba69" stroke-width="3" stroke-linecap="round"/>
+<circle cx="608.96" cy="255" r="3.6" fill="#ffba69"/>
+<text x="650" y="239" text-anchor="start" fill="#ffba69" font-size="13" font-weight="700">S</text>
+<text x="736" y="239" text-anchor="end" fill="#f4f2e9" font-size="14" font-weight="500">93%</text>
+<path d="M651 255 L735 255" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M651 255 L729.12 255" stroke="#ffba69" stroke-width="3" stroke-linecap="round"/>
+<circle cx="729.12" cy="255" r="3.6" fill="#ffba69"/>
+<text x="750" y="239" text-anchor="start" fill="#ffba69" font-size="13" font-weight="700">R</text>
+<text x="836" y="239" text-anchor="end" fill="#f4f2e9" font-size="14" font-weight="500">2.59 s</text>
+<path d="M751 255 L835 255" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M751 255 L796.36 255" stroke="#ffba69" stroke-width="3" stroke-linecap="round"/>
+<circle cx="796.36" cy="255" r="3.6" fill="#ffba69"/>
+<text x="14" y="294" text-anchor="start" fill="#f4f2e9" font-size="13" font-weight="700">MACROS</text>
+<circle cx="136" cy="289" r="3.5" fill="#75e1ce"/>
+<text x="146" y="294" text-anchor="start" fill="#afc3c4" font-size="13" font-weight="500">BASE  258.5 Hz</text>
+<circle cx="282" cy="289" r="3.5" fill="#ffba69"/>
+<text x="292" y="294" text-anchor="start" fill="#ffba69" font-size="13" font-weight="500">NOW  1.0 kHz</text>
+<text x="850" y="294" text-anchor="end" fill="#afc3c4" font-size="13" font-weight="500">Drag M1–M4 to assign</text>
+<rect x="12" y="304" width="204" height="64" rx="5" fill="#1d3736" stroke="none"/>
+<rect x="20" y="313" width="50" height="28" rx="5" fill="#27534f" stroke="#40756d"/>
+<circle cx="28" cy="323" r="1" fill="#75e1ce"/>
+<circle cx="28" cy="327" r="1" fill="#75e1ce"/>
+<circle cx="28" cy="331" r="1" fill="#75e1ce"/>
+<circle cx="32" cy="323" r="1" fill="#75e1ce"/>
+<circle cx="32" cy="327" r="1" fill="#75e1ce"/>
+<circle cx="32" cy="331" r="1" fill="#75e1ce"/>
+<text x="40" y="332" text-anchor="start" fill="#75e1ce" font-size="14" font-weight="700">M1</text>
+<text x="77" y="332" text-anchor="start" fill="#f4f2e9" font-size="13" font-weight="500">Brightness</text>
+<text x="205" y="332" text-anchor="end" fill="#75e1ce" font-size="14" font-weight="600">50%</text>
+<path d="M26 354 L202 354" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M26 354 L114 354" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="114" cy="354" r="3.6" fill="#75e1ce"/>
+<rect x="224" y="304" width="204" height="64" rx="5" fill="#1c2629" stroke="none"/>
+<rect x="232" y="313" width="50" height="28" rx="5" fill="#27534f" stroke="#40756d"/>
+<circle cx="240" cy="323" r="1" fill="#75e1ce"/>
+<circle cx="240" cy="327" r="1" fill="#75e1ce"/>
+<circle cx="240" cy="331" r="1" fill="#75e1ce"/>
+<circle cx="244" cy="323" r="1" fill="#75e1ce"/>
+<circle cx="244" cy="327" r="1" fill="#75e1ce"/>
+<circle cx="244" cy="331" r="1" fill="#75e1ce"/>
+<text x="252" y="332" text-anchor="start" fill="#75e1ce" font-size="14" font-weight="700">M2</text>
+<text x="289" y="332" text-anchor="start" fill="#f4f2e9" font-size="13" font-weight="500">Detune</text>
+<text x="417" y="332" text-anchor="end" fill="#afc3c4" font-size="14" font-weight="600">0%</text>
+<path d="M238 354 L414 354" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M238 354 L238 354" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="238" cy="354" r="3.6" fill="#75e1ce"/>
+<rect x="436" y="304" width="204" height="64" rx="5" fill="#1c2629" stroke="none"/>
+<rect x="444" y="313" width="50" height="28" rx="5" fill="#27534f" stroke="#40756d"/>
+<circle cx="452" cy="323" r="1" fill="#75e1ce"/>
+<circle cx="452" cy="327" r="1" fill="#75e1ce"/>
+<circle cx="452" cy="331" r="1" fill="#75e1ce"/>
+<circle cx="456" cy="323" r="1" fill="#75e1ce"/>
+<circle cx="456" cy="327" r="1" fill="#75e1ce"/>
+<circle cx="456" cy="331" r="1" fill="#75e1ce"/>
+<text x="464" y="332" text-anchor="start" fill="#75e1ce" font-size="14" font-weight="700">M3</text>
+<text x="501" y="332" text-anchor="start" fill="#f4f2e9" font-size="13" font-weight="500">Attack</text>
+<text x="629" y="332" text-anchor="end" fill="#afc3c4" font-size="14" font-weight="600">0%</text>
+<path d="M450 354 L626 354" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M450 354 L450 354" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="450" cy="354" r="3.6" fill="#75e1ce"/>
+<rect x="648" y="304" width="204" height="64" rx="5" fill="#1c2629" stroke="none"/>
+<rect x="656" y="313" width="50" height="28" rx="5" fill="#27534f" stroke="#40756d"/>
+<circle cx="664" cy="323" r="1" fill="#75e1ce"/>
+<circle cx="664" cy="327" r="1" fill="#75e1ce"/>
+<circle cx="664" cy="331" r="1" fill="#75e1ce"/>
+<circle cx="668" cy="323" r="1" fill="#75e1ce"/>
+<circle cx="668" cy="327" r="1" fill="#75e1ce"/>
+<circle cx="668" cy="331" r="1" fill="#75e1ce"/>
+<text x="676" y="332" text-anchor="start" fill="#75e1ce" font-size="14" font-weight="700">M4</text>
+<text x="713" y="332" text-anchor="start" fill="#f4f2e9" font-size="13" font-weight="500">Tail</text>
+<text x="841" y="332" text-anchor="end" fill="#afc3c4" font-size="14" font-weight="600">0%</text>
+<path d="M662 354 L838 354" stroke="#3b4b4e" stroke-width="3" stroke-linecap="round"/>
+<path d="M662 354 L662 354" stroke="#75e1ce" stroke-width="3" stroke-linecap="round"/>
+<circle cx="662" cy="354" r="3.6" fill="#75e1ce"/>
+<path d="M12 378 L852 378" stroke="#3b4b4e" stroke-width="1" stroke-linecap="round"/>
+<rect x="12" y="389" width="118" height="30" rx="5" fill="#253236" stroke="#3b4b4e"/>
+<text x="71" y="408.5" text-anchor="middle" fill="#f4f2e9" font-size="13" font-weight="600">A   ENV 0%</text>
+<rect x="138" y="389" width="118" height="30" rx="5" fill="#23554f" stroke="#4e9286"/>
+<text x="197" y="408.5" text-anchor="middle" fill="#75e1ce" font-size="13" font-weight="600">B   AS IS</text>
+<text x="273" y="409" text-anchor="start" fill="#afc3c4" font-size="13" font-weight="500">C4   /   600 ms</text>
+<rect x="456" y="389" width="113" height="30" rx="5" fill="#253236" stroke="#3b4b4e"/>
+<text x="512.5" y="408.5" text-anchor="middle" fill="#f4f2e9" font-size="13" font-weight="600">Analysis</text>
+<rect x="577" y="389" width="119" height="30" rx="5" fill="#253236" stroke="#3b4b4e"/>
+<text x="636.5" y="408.5" text-anchor="middle" fill="#f4f2e9" font-size="13" font-weight="600">Routing</text>
+<rect x="704" y="389" width="148" height="30" rx="5" fill="#253236" stroke="#3b4b4e"/>
+<text x="778" y="408.5" text-anchor="middle" fill="#f4f2e9" font-size="13" font-weight="600">Full size   ↗</text>
+</g></svg>

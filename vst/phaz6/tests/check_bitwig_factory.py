@@ -11,6 +11,7 @@ parser.add_argument("project")
 parser.add_argument("track", type=int)
 parser.add_argument("--device", type=int, default=0)
 parser.add_argument("--select-and-play", action="store_true")
+parser.add_argument("--bells", action="store_true", help="Repeat the five-bell restore regression with audio")
 args = parser.parse_args()
 cli = Path(__file__).resolve().parents[3] / "bitwig-mcp/tools/bitwig-mcp.py"
 address = dict(project_name=args.project, track_index=args.track, device_index=args.device)
@@ -51,7 +52,7 @@ assert call("phaz6_preset_search", query="bell", category="Bell")["total"] > 0
 print("PASS search, 33 banks, 1056 unique IDs, bank/category filters", flush=True)
 state = call("phaz6_inspect", **address)
 assert state["editable"] and state["factory_available"]
-if not args.select_and_play:
+if not (args.select_and_play or args.bells):
     sys.exit(0)
 if not __debug__:
     sys.exit("Do not use -O for live tests")
@@ -68,7 +69,11 @@ assert edit["status"] == "verified"
 try:
     state = edit
     baseline = raw()
-    for i in [31, 32, 1055, 0]:
+    indices = [31, 32, 1055, 0]
+    if args.bells:
+        names = ["glassbell", "Glockensp", "TineChimes", "Lunar.Bell", "Space*bell"]
+        indices = [next(i for i, v in enumerate(voices) if v["name"] == name) for name in names]
+    for i in indices:
         voice = voices[i]
         selected = call("phaz6_preset_select", **ids(state), preset_id=voice["preset_id"])
         print("Selected", voice, flush=True)
@@ -76,13 +81,19 @@ try:
             assert selected["status"] == "verified" and selected["preset"] == voice
             assert selected["values"]["algorithm"] == voice["algorithm"]
             assert call("phaz6_inspect", **address)["preset"] == voice
-            if i in [32, 1055]:
-                played = call("phaz6_audition", **ids(selected), note=60, velocity=64, duration_ms=650)
+            if args.bells or i in [32, 1055]:
+                note, velocity, duration = (72, 75, 1050) if args.bells else (60, 64, 650)
+                played = call("phaz6_audition", **ids(selected), note=note, velocity=velocity, duration_ms=duration)
+                if args.bells:
+                    time.sleep(2)
                 print("Audition", played, flush=True)
                 assert played["status"] == "note_off_sent" and played.get("track_meter_peak", 0) > 0
         finally:
             state = call("phaz6_preset_restore", **ids(selected), restore_id=selected["restore_id"])
         assert state["values"] == edit["values"]
+        if args.bells:
+            time.sleep(.5)
+            assert call("phaz6_inspect", **address)["values"] == edit["values"]
         after = raw()
         assert after.keys() == baseline.keys()
         assert all(abs(after[k] - v) < 1e-6 for k, v in baseline.items())
@@ -94,4 +105,4 @@ finally:
 assert call("phaz6_inspect", **address)["values"] == before
 after = raw()
 assert after.keys() == original.keys() and all(abs(after[k] - v) < 1e-6 for k, v in original.items())
-print("PASS boundary slots, audition, restore edited voice and all host values")
+print("PASS", "five bells" if args.bells else "boundary slots", "audition, restore edited voice and all host values")

@@ -5580,31 +5580,31 @@ public class BitwigApiFacade {
     private String auditionChannel;
     private int auditionPeak;
 
-    Map<String, Object> auditionPhaz6(Phaz6Session.Address a, List<String> names,
+    Map<String, Object> auditionSynth(String product, SynthEdits.Address a, List<String> names,
             int note, int velocity, int durationMs) {
-        String op = "phaz6_audition";
+        String op = product.toLowerCase(java.util.Locale.ROOT) + "_audition";
         var released = new CompletableFuture<Integer>();
         onActiveProject(a.project(), op, project -> {
-            Phaz6Session.require(!phaz6WriteBlocked() && isAudioEngineActive(),
+            SynthEdits.require(op, !synthWriteBlocked() && isAudioEngineActive(),
                 "Stop playback and recording, disable automation writing and activate the engine");
             var target = resolveDevice(a.track(), null, a.device(), null, op);
             Track track = target.track();
             for (int i = 0; i < names.size(); i++) {
                 Track row = trackBank.getItemAt(i);
-                Phaz6Session.require(row.exists().get() && names.get(i).equals(row.name().get()),
+                SynthEdits.require(op, row.exists().get() && names.get(i).equals(row.name().get()),
                     "Controller and arranger tracks do not match");
             }
             // The controller bank reports the product name even when the arranger shows the preset title.
-            Phaz6Session.require(track.isActivated().get() && !track.mute().get()
-                && target.device().isEnabled().get() && "PHAZ6".equalsIgnoreCase(target.device().name().get()),
-                "Expected active PHAZ6 on an unmuted track");
+            SynthEdits.require(op, track.isActivated().get() && !track.mute().get()
+                && target.device().isEnabled().get() && product.equalsIgnoreCase(target.device().name().get()),
+                "Expected active " + product + " on an unmuted track");
             for (int i = 0; i < a.device(); i++) {
                 Device device = trackDeviceBanks.get(a.track()).getItemAt(i);
-                Phaz6Session.require(!device.isEnabled().get() || "Note Effect".equalsIgnoreCase(device.deviceType().get()),
-                    "Another device may intercept the note before PHAZ6");
+                SynthEdits.require(op, !device.isEnabled().get() || "Note Effect".equalsIgnoreCase(device.deviceType().get()),
+                    "Another device may intercept the note before " + product);
             }
             String channel = track.channelId().get();
-            Phaz6Session.require(channel != null && !channel.isBlank() && auditionChannel == null,
+            SynthEdits.require(op, channel != null && !channel.isBlank() && auditionChannel == null,
                 "Channel unavailable or another audition is active");
             auditionChannel = channel;
             auditionPeak = channel.equals(cursorTrack.channelId().get()) ? 0 : -1;
@@ -5653,7 +5653,7 @@ public class BitwigApiFacade {
         }
     }
 
-    public boolean phaz6WriteBlocked() {
+    public boolean synthWriteBlocked() {
         return transport.isPlaying().get() || transport.isArrangerRecordEnabled().get()
             || transport.isArrangerAutomationWriteEnabled().get() || transport.isClipLauncherAutomationWriteEnabled().get();
     }

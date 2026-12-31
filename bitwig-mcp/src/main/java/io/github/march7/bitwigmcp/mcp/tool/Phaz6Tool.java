@@ -1,61 +1,37 @@
 package io.github.march7.bitwigmcp.mcp.tool;
 
 import io.github.march7.bitwigmcp.bitwig.Phaz6Session;
-import io.github.march7.bitwigmcp.common.error.BitwigApiException;
-import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
 import io.github.march7.bitwigmcp.mcp.McpErrorHandler;
 import io.github.march7.bitwigmcp.mcp.McpJson;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.*;
-import java.util.function.Function;
+import static io.github.march7.bitwigmcp.mcp.tool.SynthTool.*;
 
 public final class Phaz6Tool {
-    private static final String STRING = "{\"type\":\"string\",\"minLength\":1}";
-    private static final String INDEX = "{\"type\":\"integer\",\"minimum\":0}";
-
-    private static SyncToolSpecification tool(String op, StructuredLogger logger, String description,
-            Map<String, String> properties, Function<Map<String, Object>, Object> action) {
-        var fields = new StringJoiner(",");
-        var required = new StringJoiner(",");
-        properties.forEach((key, schema) -> {
-            fields.add("\"" + key + "\":" + schema);
-            required.add("\"" + key + "\"");
-        });
-        String schema = """
-            {"type":"object","additionalProperties":false,"properties":{%s},"required":[%s]}
-            """.formatted(fields, required);
-        var tool = McpSchema.Tool.builder().name(op).description(description).inputSchema(McpJson.MAPPER, schema).build();
-        return SyncToolSpecification.builder().tool(tool).callHandler((exchange, request) ->
-            McpErrorHandler.executeWithErrorHandling(op, logger, () -> {
-                var args = request.arguments();
-                if (args == null || !args.keySet().equals(properties.keySet())) throw invalid(op);
-                properties.forEach((key, type) -> {
-                    Object value = args.get(key);
-                    if (type.equals(STRING) ? !(value instanceof String s && !s.isBlank())
-                        : type.startsWith("{\"type\":\"integer\"") ? !(value instanceof Integer i && i >= 0)
-                        : !(value instanceof List<?>)) throw invalid(op);
-                });
-                return action.apply(args);
-            })).build();
-    }
-
-    private static BitwigApiException invalid(String op) {
-        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, op, "Invalid PHAZ6 arguments. Check the tool schema.");
-    }
-
     public static SyncToolSpecification inspect(Phaz6Session session, StructuredLogger logger) {
-        return tool("phaz6_inspect", logger, "Read PHAZ6 FM LAB integer values, paths and routing on a zero-based arranger main chain.",
-            Map.of("project_name", STRING, "track_index", INDEX, "device_index", INDEX),
-            a -> session.inspect((String) a.get("project_name"), (int) a.get("track_index"), (int) a.get("device_index")));
+        return inspectTool("phaz6_inspect", logger, "Read PHAZ6 0.9 macro assignments, effective values, FM LAB integer values, paths and routing on a zero-based arranger main chain.",
+            session::inspect);
+    }
+
+    public static SyncToolSpecification getView(Phaz6Session session, StructuredLogger logger) {
+        return tool("phaz6_get_view", logger, "Read the PHAZ6 editor mode using target_id from phaz6_inspect. Requires 0.9.4+.",
+            Map.of("target_id", STRING), a -> session.getView((String) a.get("target_id")));
+    }
+
+    public static SyncToolSpecification setView(Phaz6Session session, StructuredLogger logger) {
+        return tool("phaz6_set_view", logger, "Switch only the PHAZ6 editor mode while stopped. Use target_id from phaz6_inspect. Does not open the window or change the voice revision.",
+            Map.of("target_id", STRING, "view", "{\"type\":\"string\",\"enum\":[\"fm_lab\",\"expert\"]}"),
+            a -> session.setView((String) a.get("target_id"), (String) a.get("view")));
     }
 
     public static SyncToolSpecification plan(Phaz6Session session, StructuredLogger logger) {
-        return tool("phaz6_plan", logger, "Preview edits using inspect keys and exact integer from/to values. No writes. Valid for five minutes.",
+        return tool("phaz6_plan", logger, "Preview FM integer edits or macro1..4.name (string), .value (0..100), .route1..8 (null or {target,depth}, signed 1..99). Use exact from/to. No writes. Valid for five minutes.",
             Map.of("target_id", STRING, "revision", STRING, "changes", """
-                {"type":"array","minItems":1,"maxItems":86,"items":{"type":"object","additionalProperties":false,
-                "properties":{"key":{"type":"string"},"from":{"type":"integer"},"to":{"type":"integer"}},
+                {"type":"array","minItems":1,"maxItems":126,"items":{"type":"object","additionalProperties":false,
+                "properties":{"key":{"type":"string"},"from":{"oneOf":[{"type":"integer"},{"type":"string"},{"type":"null"},{"type":"object","additionalProperties":false,"required":["target","depth"],"properties":{"target":{"type":"string"},"depth":{"type":"integer","minimum":-99,"maximum":99}}}]},
+                "to":{"oneOf":[{"type":"integer"},{"type":"string"},{"type":"null"},{"type":"object","additionalProperties":false,"required":["target","depth"],"properties":{"target":{"type":"string"},"depth":{"type":"integer","minimum":-99,"maximum":99}}}]}},
                 "required":["key","from","to"]}}
                 """), a -> session.plan((String) a.get("target_id"), (String) a.get("revision"), (List<?>) a.get("changes")));
     }
@@ -71,13 +47,7 @@ public final class Phaz6Tool {
     }
 
     public static SyncToolSpecification audition(Phaz6Session session, StructuredLogger logger) {
-        return tool("phaz6_audition", logger, "Play one live note through the stopped PHAZ6 track. Use the latest inspect/apply IDs. For A/B use the same note, velocity and duration_ms, e.g. 60, 80, 600.",
-            Map.of("target_id", STRING, "revision", STRING,
-                "note", "{\"type\":\"integer\",\"minimum\":0,\"maximum\":127}",
-                "velocity", "{\"type\":\"integer\",\"minimum\":1,\"maximum\":127}",
-                "duration_ms", "{\"type\":\"integer\",\"minimum\":50,\"maximum\":5000}"),
-            a -> session.audition((String) a.get("target_id"), (String) a.get("revision"),
-                (int) a.get("note"), (int) a.get("velocity"), (int) a.get("duration_ms")));
+        return auditionTool("phaz6_audition", "PHAZ6", logger, session::audition);
     }
 
     public static SyncToolSpecification save(Phaz6Session session, StructuredLogger logger) {

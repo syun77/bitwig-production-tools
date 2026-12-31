@@ -12,6 +12,12 @@ public:
     OperatorEditor (DexedAudioProcessor &processor, int num);
     ~OperatorEditor() override;
 
+    // Order matches Phaz6Macros: output, R1..4, L1..4.
+    DXSlider& macroControl(int field) const {
+        jassert(field>=0 && field<9);
+        if(field==0) return *outputControl;
+        return field<5 ? *egRateSliders[field-1] : *egLevelSliders[field-5];
+    }
     void updateGain(float v);
     void updateDisplay();
     void updateEnvPos(char pos);
@@ -30,6 +36,7 @@ private:
     Image light;
     Image background;
 
+    DXSlider* outputControl=nullptr; // owned by binder
     bool adsrMode = false;
     std::unique_ptr<DXSlider> egLevelSliders[4];
     std::unique_ptr<DXSlider> egRateSliders[4];
