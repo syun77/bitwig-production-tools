@@ -23,6 +23,7 @@ import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.error.BitwigMcpErrorHandler;
 import io.github.march7.bitwigmcp.common.validation.ParameterValidator;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeoutException;
@@ -155,6 +156,7 @@ public class BitwigApiFacade {
         transport.isMetronomeEnabled().markInterested();
         transport.automationWriteMode().markInterested();
         transport.isArrangerAutomationWriteEnabled().markInterested();
+        transport.isClipLauncherAutomationWriteEnabled().markInterested();
         transport.tempo().markInterested();
         transport.tempo().value().markInterested();
         transport.timeSignature().markInterested();
@@ -167,6 +169,11 @@ public class BitwigApiFacade {
 
         // Initialize device control - use CursorTrack.createCursorDevice() instead of deprecated host.createCursorDevice()
         this.cursorTrack = host.createCursorTrack(0, 0);
+        cursorTrack.channelId().markInterested();
+        cursorTrack.addVuMeterObserver(128, 0, false, value -> {
+            if (auditionChannel != null && auditionChannel.equals(cursorTrack.channelId().get()))
+                auditionPeak = Math.max(auditionPeak, value);
+        });
         this.presetTarget = new SelectedPresetTarget(cursorTrack);
         this.cursorDevice = cursorTrack.createCursorDevice();
         CursorDevice insertionCursor = cursorTrack.createCursorDevice("bitwig-mcp-insertion-device",
@@ -5567,5 +5574,87 @@ public class BitwigApiFacade {
         // Compare device name
         String selectedDeviceName = cursorDevice.name().get();
         return deviceName.equals(selectedDeviceName);
+    }
+
+    // Controller thread only. A single cursor meter avoids subscribing to every track.
+    private String auditionChannel;
+    private int auditionPeak;
+
+    Map<String, Object> auditionPhaz6(Phaz6Session.Address a, List<String> names,
+            int note, int velocity, int durationMs) {
+        String op = "phaz6_audition";
+        var released = new CompletableFuture<Integer>();
+        onActiveProject(a.project(), op, project -> {
+            Phaz6Session.require(!phaz6WriteBlocked() && isAudioEngineActive(),
+                "Stop playback and recording, disable automation writing and activate the engine");
+            var target = resolveDevice(a.track(), null, a.device(), null, op);
+            Track track = target.track();
+            for (int i = 0; i < names.size(); i++) {
+                Track row = trackBank.getItemAt(i);
+                Phaz6Session.require(row.exists().get() && names.get(i).equals(row.name().get()),
+                    "Controller and arranger tracks do not match");
+            }
+            // The controller bank reports the product name even when the arranger shows the preset title.
+            Phaz6Session.require(track.isActivated().get() && !track.mute().get()
+                && target.device().isEnabled().get() && "PHAZ6".equalsIgnoreCase(target.device().name().get()),
+                "Expected active PHAZ6 on an unmuted track");
+            for (int i = 0; i < a.device(); i++) {
+                Device device = trackDeviceBanks.get(a.track()).getItemAt(i);
+                Phaz6Session.require(!device.isEnabled().get() || "Note Effect".equalsIgnoreCase(device.deviceType().get()),
+                    "Another device may intercept the note before PHAZ6");
+            }
+            String channel = track.channelId().get();
+            Phaz6Session.require(channel != null && !channel.isBlank() && auditionChannel == null,
+                "Channel unavailable or another audition is active");
+            auditionChannel = channel;
+            auditionPeak = channel.equals(cursorTrack.channelId().get()) ? 0 : -1;
+            Runnable stop = () -> {
+                try {
+                    // Follow the original channel if a track was moved during the note.
+                    for (int i = 0; i < trackBank.getSizeOfBank(); i++) {
+                        Track row = trackBank.getItemAt(i);
+                        if (row.exists().get() && channel.equals(row.channelId().get())) {
+                            row.stopNote(note, 0);
+                            released.complete(auditionPeak);
+                            return;
+                        }
+                    }
+                    released.completeExceptionally(new IllegalStateException("Audition track disappeared"));
+                } catch (RuntimeException error) {
+                    released.completeExceptionally(error);
+                } finally {
+                    auditionChannel = null;
+                }
+            };
+            try {
+                track.startNote(note, velocity);
+                host.scheduleTask(stop, durationMs);
+            } catch (RuntimeException error) {
+                stop.run();
+                throw error;
+            }
+            return true;
+        });
+        // The release is scheduled independently of the MCP connection.
+        try {
+            int peak = released.get(durationMs + 5000L, TimeUnit.MILLISECONDS);
+            var result = new LinkedHashMap<String, Object>();
+            result.put("status", "note_off_sent");
+            result.put("track_index", a.track());
+            result.put("device_index", a.device());
+            result.put("note", note);
+            result.put("velocity", velocity);
+            result.put("duration_ms", durationMs);
+            if (peak >= 0) result.put("track_meter_peak", peak);
+            return result;
+        } catch (InterruptedException | ExecutionException | TimeoutException e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            throw new BitwigApiException(ErrorCode.OPERATION_FAILED, op, "Could not confirm note release", e);
+        }
+    }
+
+    public boolean phaz6WriteBlocked() {
+        return transport.isPlaying().get() || transport.isArrangerRecordEnabled().get()
+            || transport.isArrangerAutomationWriteEnabled().get() || transport.isClipLauncherAutomationWriteEnabled().get();
     }
 }

@@ -19,6 +19,12 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ## 蓄積した知見
 
+- PHAZ6 0.8.0 は VST3 と拡張が同じ builtin_pgm.zip を使用。phaz6_preset_search の preset_id は同梱のファイル名と0始まりのスロットで構成し、表示の slot は1始まり。v0.8 の選択には両方の更新が必要。旧187項目の順序・状態復元・192条件の音声は比較テストで一致した。Bitwig 6.2 Beta 3 実機では v0.8 が186項目を公開。選択結果の新しい revision で試聴し、次の候補を選ぶ前に restore_id で戻す。check_bitwig_factory.py で全186項目の復元を確認した。
+
+- [PHAZ6 の音色操作](../vst/phaz6/docs/bitwig-mcp.md) は phaz6_inspect → phaz6_plan → phaz6_apply → phaz6_revert の順。6.2 Beta 3 の PHAZ6 0.4.1 は plugin_parameters で185件、Pedalboard で187件。86項目が両方で一致。VST3 読込時の float と整数から再計算した double に微差が出るため、復元には読み取った元の正規化値を使う。修正版を再起動後に新規2台で検証し、初回読み込み直後の OP2/6 Rate2 を含む全185項目の厳密一致を確認済み。更新後は Bitwig を再起動する。
+- PHAZ6 v0.7 の試聴は phaz6_audition、保存は phaz6_save_preset。6.2 Beta 3 で .bwpreset を読み込むと device_chain_list のデバイス表示名はプリセット名に変わり、get_device_details は製品名 PHAZ6 のまま。文書側は OBw の VST3 クラス ID、コントローラー側は製品名で照合する。同名トラックでは project_snapshot が先頭を選択中として返すことがあるため、検証用トラックを別名にしてから選択位置とメーターを確認する。
+
+
 - Bitwig 6.2 Beta 3 では isUsingBetaAPI() を false にすると Launcher の進捗・周回数のほか、createBrowserPanel と PopupBrowser の clearAllFiltersAction、searchText も使用不可。起動障害は Java 一時ディレクトリの bitwig-mcp.log で例外の最初の API 呼び出しを確認する。Extension Loaded だけでは成功と判断せず Server started と CLI list を確認する。非ベータ設定で MCP の 61169 と X-TOUCH MINI 専用 TCP 61179 の待受を実機確認済み。
 
 - midi_copy_to_clipboard は API 26 の NoteStep.offset() をステップ単位で加算し、読み取り末尾の負の offset 用に1セル余分に監視する。MidiCopyTest で境界を検証。ビルドした拡張で MidiCopy.Payload を JsonMapper.shared() から JSON にし、Node で midi-copy/synthv/PasteBitwigMidi.js の validatePayload に渡して合成ノートの形式を確認できる。

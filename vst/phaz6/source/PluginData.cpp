@@ -225,3 +225,38 @@ void DexedAudioProcessor::resolvAppDir() {
         delete builtin_pgm;
     }
 }
+
+// The MCP catalog and the plug-in read the same embedded zip. Never load a
+// same-named user cartridge in place of an immutable factory voice.
+void DexedAudioProcessor::serviceFactoryRequest() {
+    const int request = factoryRequest->get();
+    if (request == 0) return;
+    if (request == 1057) {
+        if (auto saved = std::move(previousFactoryVoice)) {
+            loadCartridge(saved->bank);
+            activeFileCartridge = saved->file;
+            currentProgram = saved->slot;
+            applyProgram(saved->voice);
+        }
+    } else {
+        const int bank = (request - 1) / 32;
+        const String filename = bank == 0 ? String("Dexed_01.syx")
+            : "SynprezFM_" + String(bank).paddedLeft('0', 2) + ".syx";
+        MemoryInputStream input(BinaryData::builtin_pgm_zip, BinaryData::builtin_pgm_zipSize, false);
+        ZipFile zip(input);
+        const int entry = zip.getIndexOfFileName(filename);
+        std::unique_ptr<InputStream> stream(entry >= 0 ? zip.createStreamForEntry(entry) : nullptr);
+        Cartridge cart;
+        if (stream && cart.load(*stream) == 0) {
+            previousFactoryVoice = std::make_unique<PreviousVoice>(
+                PreviousVoice{currentCart, activeFileCartridge, activeProgram, currentProgram});
+            loadCartridge(cart);
+            activeFileCartridge = File();
+            setCurrentProgram((request - 1) % 32);
+        }
+    }
+    updateHostDisplay();
+    factoryRequest->beginChangeGesture();
+    factoryRequest->setValueNotifyingHost(0.0f);
+    factoryRequest->endChangeGesture();
+}

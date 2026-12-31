@@ -1,0 +1,19 @@
+{
+  "schema": "phaz6.fm-lab.v1",
+  "reference_version": "0.4.1",
+  "vst3_class_id": "ABCDEF019182FAEB5068417A50687A36",
+  "operators": [1, 2, 3, 4, 5, 6],
+  "stages": [1, 2, 3, 4],
+  "parameters": [
+    {"key":"algorithm", "juce":"algorithm", "label":"Algorithm", "min":1, "max":32},
+    {"key":"feedback", "juce":"feedback", "label":"Feedback", "min":0, "max":7},
+    {"key":"op{n}.enabled", "juce":"op{n}on", "label":"Op{n} switch", "min":0, "max":1, "choices":["off","on"]},
+    {"key":"op{n}.level", "juce":"op{n}outputLevel", "label":"OP{n} Output Level", "min":0, "max":99},
+    {"key":"op{n}.mode", "juce":"op{n}mode", "label":"OP{n} Mode", "min":0, "max":1, "choices":["ratio","fixed"]},
+    {"key":"op{n}.coarse", "juce":"op{n}frequencyCoarse", "label":"OP{n} Frequency Coarse", "min":0, "max":31},
+    {"key":"op{n}.fine", "juce":"op{n}frequencyFine", "label":"OP{n} Frequency Fine", "min":0, "max":99},
+    {"key":"op{n}.detune", "juce":"op{n}detune", "label":"OP{n} Detune", "min":-7, "max":7},
+    {"key":"op{n}.rate{s}", "juce":"op{n}egRate{s}", "label":"OP{n} Eg Rate{s}", "min":0, "max":99},
+    {"key":"op{n}.eg_level{s}", "juce":"op{n}egLevel{s}", "label":"OP{n} Eg Level{s}", "min":0, "max":99}
+  ]
+}

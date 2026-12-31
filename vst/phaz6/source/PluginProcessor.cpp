@@ -121,14 +121,20 @@ DexedAudioProcessor::DexedAudioProcessor()
         voices[note].dx7_note = NULL;
     }
 
+    // A momentary command, deliberately outside the persistent APVTS state.
+    factoryRequest = new juce::AudioParameterInt(juce::ParameterID{"phaz6FactoryRequest", 1},
+                                                  "PHAZ6 Factory Request", 0, 1057, 0);
+    addParameter(factoryRequest);
     setupStartupCart();
     setCurrentProgram(0);
 
     mtsClient = NULL;
     mtsClient = MTS_RegisterClient();
+    startTimer(30);
 }
 
 DexedAudioProcessor::~DexedAudioProcessor() {
+    stopTimer();
     TRACE("Bye");
     if (mtsClient) MTS_DeregisterClient(mtsClient);
 }

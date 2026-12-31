@@ -20,6 +20,34 @@ int main() {
     synth->setupStartupCart();
     synth->setCurrentProgram(31);
     synth->activeProgram.setName("TEST EDIT");
+    auto* factory = dynamic_cast<AudioParameterInt*>(synth->getParameters().getLast());
+    check(factory && factory->getName(64)=="PHAZ6 Factory Request", "factory parameter");
+    auto request = [&](int number) {
+        factory->setValueNotifyingHost(factory->convertTo0to1(static_cast<float>(number)));
+        synth->serviceFactoryRequest();
+        if (factory->get() != 0) throw std::runtime_error("factory request not acknowledged");
+    };
+    auto edited = synth->activeProgram;
+    request(1056);
+    request(1057);
+    check(synth->getCurrentProgram()==31 && !memcmp(edited.getRawData(),synth->activeProgram.getRawData(),156),
+          "restore edited program across banks");
+    for (int bank=0;bank<33;++bank) {
+        auto file = bank==0 ? String("Dexed_01.syx") : "SynprezFM_"+String(bank).paddedLeft('0',2)+".syx";
+        Cartridge expected;
+        if (expected.load(synth->dexedCartDir.getChildFile(file))!=0) throw std::runtime_error("bank missing");
+        for (int slot=0;slot<32;++slot) {
+            request(1+bank*32+slot);
+            auto voice=expected.unpackProgram(slot);
+            if (synth->getCurrentProgram()!=slot || memcmp(voice.getRawData(),synth->activeProgram.getRawData(),156)
+                || memcmp(expected.getRawVoice(),synth->currentCart.getRawVoice(),4096))
+                throw std::runtime_error("factory voice mismatch");
+        }
+    }
+    check(true, "all 1056 factory requests and complete bank contents");
+    synth->setupStartupCart();
+    synth->setCurrentProgram(31);
+    synth->activeProgram.setName("TEST EDIT");
     std::unique_ptr<AudioProcessorEditor> editor(synth->createEditor());
     PresetBrowser* browser = nullptr;
     for (auto* parent : editor->getChildren())

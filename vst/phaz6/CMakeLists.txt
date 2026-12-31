@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 #Minimum MacOS target, must be set before project()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum OS X deployment version")
 
-project(PHAZ6 VERSION 0.4.1)
+project(PHAZ6 VERSION 0.8.0)
 
 #Compile commands, useful for some IDEs like VS-Code
 set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)

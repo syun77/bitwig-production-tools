@@ -209,6 +209,10 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `fm4_velocity` | Expressions の Velocity を FM-4 の OP Mod に割り当て、深さの取得・更新・削除を行う。 |
 | `fm4_parameters` | FM-4 の基準値を一覧取得し、周波数比、レベル、ADSR などをまとめて設定する。 |
 | `fm4_matrix` | FM-4 の変調マトリクス20セルを一覧取得し、変調元と変調先を指定して個別に読み書きする。 |
+| `phaz6_inspect` / `phaz6_plan` | [PHAZ6 の音色操作](../vst/phaz6/docs/bitwig-mcp.md)。86項目の実値と6 OPの接続を読み、変更前後を確認する。 |
+| `phaz6_preset_search` / `phaz6_preset_select` / `phaz6_preset_restore` | [PHAZ6 0.8.0 の同梱1,056音色](../vst/phaz6/docs/bitwig-mcp.md)を検索して選択する。選択後は phaz6_audition で試聴し、直前の編集音色に戻せる。 |
+| `phaz6_audition` / `phaz6_save_preset` | 最新の target_id と revision で現在の PHAZ6 を単音試聴し、新しい .bwpreset に保存する。[入力例と実機試験](../vst/phaz6/docs/bitwig-mcp.md) |
+| `phaz6_apply` / `phaz6_revert` | 停止中に計画を適用・再取得し、変更 ID で後続編集を保護しながら戻す。 |
 | `plugin_parameters` | 外部プラグインの公開パラメーターを一覧取得し、パスで個別の取得と設定を行う。リモートコントロールへの割り当ては不要。 |
 | `drum_pad_sample` | Drum Machine パッドの既存 Single Sampler が参照する素材の取得と差し替え。 |
 | `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |

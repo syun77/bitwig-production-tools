@@ -78,7 +78,7 @@ class MidiCCHandler;
 //==============================================================================
 /**
 */
-class DexedAudioProcessor  : public AudioProcessor, public MidiInputCallback, public clap_juce_extensions::clap_properties
+class DexedAudioProcessor  : public AudioProcessor, private juce::Timer, public MidiInputCallback, public clap_juce_extensions::clap_properties
 {
     static const int MAX_ACTIVE_NOTES = 16;
     ProcessorVoice voices[MAX_ACTIVE_NOTES];
@@ -312,7 +312,18 @@ public :
     std::string currentSCLData = "";
     std::string currentKBMData = "";
     // TUNING STUFF ====================================================
+    // Called on the message thread, including when the editor is closed.
+    void serviceFactoryRequest();
 private:
+    void timerCallback() override { serviceFactoryRequest(); }
+    juce::AudioParameterInt* factoryRequest = nullptr;
+    struct PreviousVoice {
+        Cartridge bank;
+        File file;
+        Program voice;
+        int slot;
+    };
+    std::unique_ptr<PreviousVoice> previousFactoryVoice;
     int32_t nextKeydownSeq;;
     //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DexedAudioProcessor)

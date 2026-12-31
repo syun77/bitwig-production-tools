@@ -126,3 +126,25 @@ tasks.register<Copy>("installDevExtension") {
 tasks.named("build") {
     dependsOn("bwextension")
 }
+
+// Share the VST's parameter contract and FM LAB routing, including additive buses.
+val phaz6Routing = tasks.register("phaz6Routing") {
+    val source = file("../vst/phaz6/source/msfa/fm_core.cc")
+    val output = layout.buildDirectory.file("generated/phaz6/routing.json")
+    inputs.file(source)
+    outputs.file(output)
+    doLast {
+        val rows = source.readText().substringAfter("FmCore::algorithms[32] = {")
+            .substringBefore("};").lines().filter { it.contains("0x") }.map { line ->
+                Regex("0x([0-9a-fA-F]+)").findAll(line.substringBefore("//"))
+                    .map { it.groupValues[1].toInt(16) }.toList()
+            }
+        check(rows.size == 32 && rows.all { it.size == 6 })
+        output.get().asFile.writeText(rows.toString())
+    }
+}
+tasks.processResources {
+    from(phaz6Routing) { into("phaz6") }
+    from("../vst/phaz6/docs/mcp-parameters.json") { into("phaz6") }
+    from("../vst/phaz6/assets/builtin_pgm.zip") { into("phaz6") }
+}

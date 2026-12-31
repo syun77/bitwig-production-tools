@@ -30,6 +30,8 @@ void DexedAudioProcessor::getStateInformation(MemoryBlock& destData) {
 void DexedAudioProcessor::setStateInformation(const void* source, int sizeInBytes) {
     std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (source, sizeInBytes));
     if (xmlState != nullptr) {
+        previousFactoryVoice.reset();
+        if (factoryRequest) static_cast<AudioProcessorParameter*>(factoryRequest)->setValue(0.0f);
         if (xmlState->hasTagName(parameters.rootVt.getType())) {
             ValueTree storage = juce::ValueTree::fromXml(*xmlState);
 

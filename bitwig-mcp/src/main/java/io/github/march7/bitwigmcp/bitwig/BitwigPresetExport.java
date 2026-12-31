@@ -83,6 +83,16 @@ public final class BitwigPresetExport {
     }
 
     public Map<String, Object> saveDevice(String projectName, int trackIndex, int deviceIndex, Path destination) {
+        return saveDevice(projectName, trackIndex, deviceIndex, destination, null);
+    }
+
+    @FunctionalInterface
+    interface CaptureGuard {
+        void verify(Object project, Class<?> group) throws ReflectiveOperationException;
+    }
+
+    Map<String, Object> saveDevice(String projectName, int trackIndex, int deviceIndex, Path destination,
+            CaptureGuard guard) {
         if (!destination.isAbsolute() || !extension(destination).equals("bwpreset")
                 || !Files.isDirectory(destination.getParent())) {
             throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, SAVE_OPERATION,
@@ -111,10 +121,17 @@ public final class BitwigPresetExport {
                     throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, SAVE_OPERATION, "No main-chain device at device_index");
                 }
                 var nativeExport = new NativeExport(document.getClass().getClassLoader());
+                if (guard != null) guard.verify(project, group);
                 nativeExport.capture(devices.get(deviceIndex), captured);
                 return nativeExport;
             });
             Object preset = await(captured, "capture the device state");
+            if (guard != null) {
+                reader.readProject(SAVE_OPERATION, (project, note, group) -> {
+                    guard.verify(project, group);
+                    return true;
+                });
+            }
             writePreset(api, preset, presetName(destination), destination, true);
             return Map.of("path", destination.toString(), "track_index", trackIndex,
                 "device_index", deviceIndex, "embedded_samples_requested", true);

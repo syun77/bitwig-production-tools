@@ -2,6 +2,45 @@
 
 ## Bitwig Production Tools
 
+### PHAZ6 v0.8 再起動後の実機確認（2026-12-31）
+
+- CLI list の9ツール、project_snapshot と device_chain_list で停止中の空の New 1 を照合。検証用PHAZ6を挿入し python3 vst/phaz6/tests/check_bitwig_factory.py 'New 1' 0 --select-and-play 成功。33バンク1056 ID、Bell 絞込35件、1・32・33・1056番の選択と編集音色への復元を検証。PIANO 3 と TopnTetrgl のメーター44・35、各650msでノートオフ。終了後の別取得でも全186項目の差分ゼロ、停止状態。プロジェクト保存なし。
+- 変更は進捗と知見のみ。残作業・障害なし。
+
+### PHAZ6 v0.8 検索・選択・復元の実装と導入（2026-12-31）
+
+- vst/phaz6 の CMakeLists、PluginProcessor、PluginData、State、browser_test、compare、check_bitwig_factory.py、両 README と docs/bitwig-mcp.md を更新。VST3 0.8.0 に一時制御用の Factory Request を追加。bitwig-mcp の Gradle、Phaz6Catalog、Phaz6Session、BitwigPhaz6、Phaz6Tool、McpServerManager、専用テストを更新。両方とも同梱 ZIP の33バンクを使用。
+- ./build.sh、./test-browser.sh の54検査（全1056件の音色とバンク一致を含む）、smoke.py、check_mcp_parameters.py、compare.py の既存187値・192条件の音声が一致。Gradle test bwextension と追加テスト後の test 144件成功。git diff --check、py_compile、署名・配置比較成功。旧VST3は build-backups/pre-080.VtvYOT に退避。拡張も退避して配置。Bitwig 実機確認も完了。
+
+### PHAZ6 v0.7 試聴・保存・再読込の実機検証（2026-12-31）
+
+- BitwigPhaz6 と Phaz6Model で文書側の VST3 クラス ID を照合し、BitwigApiFacade は試聴時に製品名を確認。Phaz6SessionTest、check_bitwig_preview.py、docs/bitwig-mcp.md と知見を更新。JDK 21 test bwextension 139件成功。旧版退避・新版配置・cmp・再起動後の6ツール確認成功。
+- New 1 で python3 vst/phaz6/tests/check_bitwig_preview.py 'New 1' 1 --replace-scratch-track 0 が成功。MIDI 60・velocity 60・650 ms、元と編集後の選択トラックのピークは各57。11279バイトの一時プリセットを保存。古い版と上書きの拒否、元音色の復元、再読込86整数値完全一致、185正規化値の最大誤差1.27e-8未満、再試聴のノートオフを確認。検証プロジェクトは保存せず。残作業・阻害要因なし。
+
+### PHAZ6 v0.7 試聴・保存の実装と導入（2026-12-31）
+
+- BitwigApiFacade、BitwigPhaz6、BitwigPresetExport、Phaz6Session、Phaz6Tool、McpServerManager に phaz6_audition と phaz6_save_preset を追加。単音の時間指定、ノートオフ予約、選択トラックのメーター、状態の再照合、新規 .bwpreset 保存。VST3 自体は変更なし。
+- Phaz6SessionTest、両 README、vst/phaz6/docs/bitwig-mcp.md、tests/check_bitwig_preview.py を更新。JDK 21 の ./gradlew --settings-file local.settings.gradle.kts test bwextension 成功、ハンドラ試験追加後の test も138件成功。旧版を退避し配置、cmp 一致、py_compile と git diff --check 成功。再起動後の実機確認も完了。
+
+### PHAZ6 v0.6 復元精度の再起動後検証（2026-12-31）
+
+- 配置ファイルの cmp と再起動後の CLI list で4ツールを確認。停止中の空の New 1 に2台を配置。python3 vst/phaz6/tests/check_bitwig_mcp.py 'New 1' 0 0 --edit-and-revert --other-track 1 成功。初回の OP2/6 Rate2 は復元前後とも 0.6464646458625793。1秒後も両トラックの185項目が全件厳密一致。再送・競合保護・逆順復元も成功。
+- PROGRESS.md から完了記録を移動し .agents/bitwig-mcp.md を更新。プロジェクト保存なし。残作業・ブロッカーなし。
+
+### PHAZ6 MCP v0.5・v0.6 実装・配置（2026-12-31）
+
+- bitwig-mcp の Gradle、BitwigApiFacade、BitwigPhaz6、Phaz6Model、Phaz6Session、Phaz6Tool、McpServerManager、Phaz6SessionTest、両 README、vst/phaz6/docs・tests を更新。Java 21 と ./gradlew --settings-file local.settings.gradle.kts test bwextension で135件成功。拡張を退避・配置し cmp 一致。VST3 0.4.1 は変更なし。
+- check_mcp_parameters.py でインストール版全86項目の全整数値を往復し187値一致。再起動後 CLI list で4ツール、検証プロジェクトの2台で86/185取得、計画・複数編集・再送・実値復元と別個体の保護を確認。読込時 float の精度を保つ修正を追加し再配置。再起動後の再検証も完了。
+
+### PHAZ6 Bitwig MCP 制御設計（2026-12-31）
+
+- 設計完了。vst/phaz6/README.md、docs/bitwig-mcp.md、docs/mcp-parameters.json、tests/check_mcp_parameters.py に既存機能、専用ツール案、競合時の復元、試験条件を記録。build/testenv/bin/python tests/check_mcp_parameters.py で 0.4.1 の187件中86項目を照合。リンク・JSON検証成功。
+- 実装と導入は対象外。localhost:61169 は接続拒否。実装時は検証プロジェクトで device_chain_list と plugin_parameters の読み取りから開始する。
+
+### PHAZ6 0.4.1 導入（2026-12-31）
+
+- 完了。0.4.0 を vst/phaz6/build-backups/pre-041.zuAZsa に退避し、ユーザー用 VST3 を 0.4.1 に更新。diff -qr、codesign --verify --strict、plutil、build/installed041.py、tests/compare.py で導入先の署名、版、発音、187値の復元と192条件の出力一致を確認。残作業・障害なし。Bitwig 内の操作は未確認。
+
 ### PHAZ6 0.4.1 ソース独立化（2026-12-31）
 
 - 完了。vst/phaz6 の CMakeLists.txt、source、assets、libs、scripts、tests、build.sh、test-browser.sh、README.md、UPSTREAM.md、Git 設定を整理。Dexed 本体の取得と差分適用を廃止。旧版は build-backups にアーカイブして6,335ファイルを照合。外部5ライブラリと子2件の復元を空のディレクトリとローカル Git ミラーで検証。

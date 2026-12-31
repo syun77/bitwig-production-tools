@@ -35,6 +35,9 @@ import io.github.march7.bitwigmcp.mcp.tool.SampleIndexTool;
 import io.github.march7.bitwigmcp.mcp.tool.SampleLoadTool;
 import io.github.march7.bitwigmcp.features.samples.SampleIndex;
 import io.github.march7.bitwigmcp.mcp.tool.ExternalDeviceTool;
+import io.github.march7.bitwigmcp.mcp.tool.Phaz6Tool;
+import io.github.march7.bitwigmcp.bitwig.BitwigPhaz6;
+import io.github.march7.bitwigmcp.bitwig.Phaz6Session;
 import io.github.march7.bitwigmcp.mcp.tool.PresetExportTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetAuditionTool;
 import io.github.march7.bitwigmcp.mcp.tool.PresetDescriptionTool;
@@ -117,6 +120,7 @@ public class McpServerManager {
     private NoteController noteController;
     private AutomationController automationController;
     private ArrangementController arrangementController;
+    private Phaz6Session phaz6;
     private BitwigPresetExport presetExport;
     private BitwigPresetAudition presetAudition;
 
@@ -195,6 +199,7 @@ public class McpServerManager {
             var arrangementReader = new BitwigArrangementReader(getHost(), logger, bitwigApiFacade::getSceneName);
             arrangementController = new ArrangementController(arrangementReader, logger);
             presetExport = new BitwigPresetExport(arrangementReader);
+            phaz6 = new Phaz6Session(new BitwigPhaz6(arrangementReader, bitwigApiFacade, presetExport));
             presetAudition = new BitwigPresetAudition(arrangementReader, presetExport, bitwigApiFacade);
         } else {
             logger.info("McpServerManager: Reusing existing Bitwig API controllers");
@@ -269,6 +274,15 @@ public class McpServerManager {
                 UtilityDeviceTool.instances(arrangementController, structuredLogger),
                 UtilityDeviceTool.modulators(bitwigApiFacade, structuredLogger),
                 ExternalDeviceTool.parameters(arrangementController, structuredLogger),
+                Phaz6Tool.inspect(phaz6, structuredLogger),
+                Phaz6Tool.search(structuredLogger),
+                Phaz6Tool.select(phaz6, structuredLogger),
+                Phaz6Tool.restore(phaz6, structuredLogger),
+                Phaz6Tool.plan(phaz6, structuredLogger),
+                Phaz6Tool.apply(phaz6, structuredLogger),
+                Phaz6Tool.revert(phaz6, structuredLogger),
+                Phaz6Tool.audition(phaz6, structuredLogger),
+                Phaz6Tool.save(phaz6, structuredLogger),
                 ExternalDeviceTool.drumPadSample(arrangementController, structuredLogger),
                 PresetExportTool.specification(presetExport, bitwigApiFacade, structuredLogger),
                 PresetExportTool.saveSpecification(presetExport, bitwigApiFacade, structuredLogger),

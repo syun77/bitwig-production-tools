@@ -54,3 +54,6 @@
 
 ## sync_rhythm 実機確認
 - 実装・試験・配置は完了。起動中は list --schema で旧引数を確認。実行中の試験なし。作業保存後のBitwig再起動時にsynthv_copy_lyricsのsync_rhythm、Receiver v7を確認し、midi-copy/docs/manual-test.md の譜割りの同期を検証用コピーで確認する。
+
+## PHAZ6 復元タイムアウト
+- 目的はTineChimes後の失敗経路を特定し、連続試聴後の元バンクと編集内容の復元を検証。旧版は受信値を30msごとに処理し、選択のたびに履歴を上書き、復元時に消費。

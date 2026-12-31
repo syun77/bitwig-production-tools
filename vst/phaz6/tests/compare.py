@@ -17,7 +17,10 @@ DEFAULT = ROOT / "build/source/PHAZ6_artefacts/Release/VST3/PHAZ6.vst3"
 def render(bundle, dest, restore):
     plugin = load_plugin(str(bundle))
     assert plugin.name == "PHAZ6" and plugin.is_instrument
-    params = plugin.parameters
+    params = dict(plugin.parameters)
+    request = params.pop("phaz6_factory_request", None)
+    if request is not None:
+        assert request.raw_value == 0
     assert len(params) == 187
     (dest / "names.json").write_text(json.dumps(list(params)))
     # Use exact DX parameter steps so normalized float rounding is unambiguous.

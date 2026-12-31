@@ -1,6 +1,8 @@
-# PHAZ6 0.4.1
+# PHAZ6 0.8.0
 
 [Dexed](https://github.com/asb2m10/dexed/tree/1ed57437e4b59d86940e64422ee7c8cb2142958a) の6オペレーターFM音源を使う macOS 用 VST3。音源と SYX 形式を維持し、製品情報、設定、音色フォルダ、画面のロゴを分離した。開発用メーカー名は PHAZ6 Audio、メーカーコードは PhAz、製品コードは Phz6、Bundle ID は audio.phaz6.synth。既存プロジェクトでの識別に使うためコードは維持する。
+
+[Bitwig MCP 経由の音色操作](docs/bitwig-mcp.md) で、Codex から86項目の取得・変更計画（v0.5）、編集・復元（v0.6）、単音試聴・Bitwig プリセット保存（v0.7）、同梱33バンク・全1,056音色の検索・選択・選択前への復元（v0.8）ができる。
 
 ## FM LAB で音を作る
 
