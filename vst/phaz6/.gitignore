@@ -1,0 +1,5 @@
+/build*/
+/libs/*
+!/libs/CMakeLists.txt
+!/libs/dependencies.lock
+__pycache__/

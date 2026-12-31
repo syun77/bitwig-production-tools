@@ -2,6 +2,32 @@
 
 ## Bitwig Production Tools
 
+### PHAZ6 0.4.1 ソース独立化（2026-12-31）
+
+- 完了。vst/phaz6 の CMakeLists.txt、source、assets、libs、scripts、tests、build.sh、test-browser.sh、README.md、UPSTREAM.md、Git 設定を整理。Dexed 本体の取得と差分適用を廃止。旧版は build-backups にアーカイブして6,335ファイルを照合。外部5ライブラリと子2件の復元を空のディレクトリとローカル Git ミラーで検証。
+- ./build.sh で新規 arm64 ビルド・再ビルド・署名検証。build/testenv/bin/python tests/smoke.py と tests/compare.py build-backups/PHAZ6.vst3 成功。VST3 ID、187パラメーター、32アルゴリズム×3エンジン×2レートの192件の出力サンプル一致。./test-browser.sh 51項目、画像3件、33バンク1,056音色一致。macOS テスト保存先を build/PHAZ6 に分離して再試験成功。
+- 残作業・阻害要因なし。インストール先の0.4.0は変更せず Bitwig 実機操作なし。再開時は README 参照。コミット・プッシュなし。
+
+### PHAZ6 0.4.0 FM Lab（2026-12-31）
+
+- 完了。vst/phaz6/FmLab.h、PresetBrowser.h、phaz6.patch、browser_test.cpp、README.md。6 OP、32経路、3テーマ、専用A/Bボイス、波形・FFT、EXPERT切替。./build.sh と ./test-browser.sh の51項目、画面確認、上流へのパッチ再適用と比較、git diff --check 成功。
+- 0.3.0 を build/backup-0.3.0.ldOZ0c に退避後、ユーザー用VST3を更新。diff -qr、codesign --verify --strict、build/check_installed.py で44.1/48 kHz 発音とcutoff復元成功。build/lab_state.py で旧版の187項目が一致（整数パラメーターの正規化は README 参照）。実装・導入の残作業なし。Bitwig 内は未確認。再開時は FM LAB の ALGO 05 で A/B を比較。
+
+### PHAZ6 0.3.0 ブラウザー・導入（2026-12-31）
+
+- 完了。vst/phaz6/PresetBrowser.h、phaz6.patch、README.md、browser_test.cpp、test-browser.sh で常設バー、3列検索、名前による推定分類、試聴、履歴、スター、取消を実装。固定版から再適用後のソース一致、git diff --check、./build.sh、./test-browser.sh の全15チェックと画面確認に成功。
+- 0.2.0 は build/backup-0.2.0.LxfJS4 に退避。CID を維持してユーザー用 VST3 を更新。diff -qr、codesign --verify --strict、導入先への smoke.py（187パラメーター、44.1/48 kHz、cutoff復元）成功。実装・導入の残作業なし。Bitwig 内の操作は未確認。再開時は上部 Browse presets から確認。
+
+### PHAZ6 のユーザー用 VST3 導入（2026-12-31）
+
+- 完了。ditto で 0.2.0 arm64 を ~/Library/Audio/Plug-Ins/VST3/PHAZ6.vst3 に新規配置。diff -qr と codesign --verify --strict が成功。vst/phaz6/smoke.py の対象を導入先に替えて実行し、187 パラメーター、44.1/48 kHz の発音、cutoff 復元を確認。導入の残作業・障害なし。Bitwig 内の確認はユーザーが行う。
+
+### PHAZ6 0.2.0（2026-12-31）
+
+- 完了。vst/phaz6 に Dexed 1ed57437 の取得・差分適用とビルド用 build.sh、phaz6.patch、smoke.py、README.md、LICENSE、.gitignore を追加。製品 ID、保存先、ロゴを分離。DSP は維持した。
+- ./build.sh で arm64 VST3 を生成。JUCE の moduleinfo.json 生成後に再署名し codesign --verify --strict 成功。build/testenv/bin/python smoke.py で187パラメーター、44.1/48 kHz 発音、別インスタンスで cutoff 復元に成功。上流アーカイブに git apply し差分一致。git diff --check 成功。
+- 実装の残作業・ブロッカーなし。Bitwig への導入・実機共存確認は未実施。再開時は vst/phaz6/README.md を参照。コミット・プッシュなし。
+
 ### 非ベータ起動エラー解消と MIDI コピー開始通知
 
 - bitwig-mcp.log から createBrowserPanel と clearAllFiltersAction のベータ依存を確認。BitwigApiFacade、McpServerManager、BrowserInventoryTool、MidiCopyTool、XToutchMini.control.js、両 README、開発メモ、PopupSearchTest、MidiCopyToolTest と controller.cjs を更新。通常版ではサイドパネルを登録せず、挿入検索は wildcard と候補名照合に変更。SHIFT＋8 と MCP 直接呼び出しの開始通知を追加。
