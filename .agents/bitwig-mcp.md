@@ -271,3 +271,5 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 ### 仕上げとプロジェクト管理 15〜24
 - 複数のGradleテストが同時に同じbuild/test-resultsへ書くとXML出力で失敗し得る。専用の一時init.gradleに allprojects { layout.buildDirectory.set(file('/専用の絶対パス')) } を書き、-I で渡すとテスト・拡張出力を分離できる。導入時はそのbuildDirectory内のextensionsを照合する。
 - FinishingTest.audio はFFmpegがある環境で6秒の合成PCMに対し loudnorm 2パスと再測定、A/B、WAV・FLAC・MP3、音響推薦を実行する。CLAPのCFBundleIdentifierを挿入用のCLAP IDと推定しない。
+- マスターの未改名デバイスは getDisplayName が空文字になり得る。getTarget の aG_ を使うと EQ+、Tool、Peak Limiter の挿入順を照合できた。連続書き出しでは transport.setPosition が非同期で、次トラックの開始前に位置を再取得し復帰を確認する。
+- plugin_rescan の request_host=true は検証環境では host_rescan_unavailable。plugin_inspect のCLAPバンドル情報とホストの登録状況は取得可能。

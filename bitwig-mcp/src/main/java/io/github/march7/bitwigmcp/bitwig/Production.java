@@ -149,7 +149,11 @@ public final class Production {
             BitwigFm4.requireProject(p,name,"master_chain_list");
             var devices=asList(invoke(invoke(invoke(invoke(p,"getTrackGroup"),"masterTrack"),"deviceChain"),"getDevices"));
             var result=new ArrayList<String>();
-            for(Object d:devices) result.add(Objects.toString(invoke(d,"getDisplayName"),""));
+            for(Object d:devices) {
+                String title=Objects.toString(invoke(d,"getDisplayName"),"");
+                // Unrenamed native devices can have an empty display name.
+                result.add(title.isBlank()?String.valueOf(invoke(invoke(d,"getTarget"),"aG_")):title);
+            }
             return result;
         });
     }
@@ -213,7 +217,7 @@ public final class Production {
         try { Files.deleteIfExists(wav.getParent()); }
         catch(DirectoryNotEmptyException pending) { /* Host export may still own a staging folder. */ }
     }
-    private void bounce(String project,double[] range,Path wav,Integer track,String name) {
+    private void bounce(String project,double[] range,Path wav,Integer track,String name) throws InterruptedException {
         double beat=api.productionPosition(project,null);
         String selected=api.productionSelection(project,null);
         try {
@@ -221,8 +225,19 @@ public final class Production {
             if(track==null) reader.exportAudio(req);
             else reader.renderTrack(req,track,name);
         } finally {
+            // setPosition is asynchronous. The next stem must not capture the render start.
             api.productionPosition(project,beat);
             api.productionSelection(project,selected);
+            int stable=0;
+            for(int attempt=1;attempt<=32 && stable<2;attempt++) {
+                Thread.sleep(40);
+                if(Math.abs(api.productionPosition(project,null)-beat)<1e-5) stable++;
+                else {
+                    stable=0;
+                    if(attempt%8==0) api.productionPosition(project,beat);
+                }
+            }
+            require(stable==2,"Could not confirm return to beat "+beat);
         }
     }
     private Map<String,Object> render(ProjectAssets project,Map<String,Object> a,Job j,boolean check) throws Exception {

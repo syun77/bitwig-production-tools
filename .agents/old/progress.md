@@ -2168,3 +2168,12 @@
 - 前回の改善案の残項目を特定し、一括実装、テストと使用手順の確認を行う。並行中のPLUCK等の変更は維持。
 - 同スレッドのロードマップ15〜24を確認。ProductionToolに24 API定義、MasterAudioにFFmpeg二段処理・音量一致・3形式出力を追加。Bitwig本体のマスター挿入と操作に接続中。
 - FinishingTool、Production、MasterAudio、ProjectAssets、BitwigApiFacade、BitwigArrangementMidi、NativeDeviceParameters、SampleTargets、DeviceInventory、McpServerManager、CLI timeout、FinishingTestとREADME。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts -I <独立buildDirectory指定> test bwextension。219件成功。合成PCMの音量調整・A/B・形式変換・推薦、素材同名衝突、キャンセル判定、スキーマ確認。READMEは18例のJSON確認、git diff --check成功。実機検証はPROGRESSに継続。
+
+## Bitwig MCP 制作機能15〜24 実機検証完了
+- マスター実名補完を導入し3台の順序と設定変更成功。バンドルの3形式・MIDI・素材・別名保存を照合。3.25拍から別区間を2トラック連続で書き出すと開始位置が残り、復帰の非同期反映待ちを追加。
+- 24件登録、MIDI6クリップ複製と8音の移調、マーカー、2宛先Dynamics接続、キャッシュ3件・1件再生成・キャンセル確認。EQ+の表示名が空のため中断を再現し、実体名で補完。ホスト再スキャンは非公開。
+- 再起動後の24件を実機検証開始。専用プロジェクトの編集・出力・読み戻し・キャンセルと、発見した不具合の修正再確認が完了条件。
+- [15〜24 実装・導入済み](.agents/old/progress.md)。稼働中は旧版でMORPH検証と並行中。再起動後にFinishingToolの24件をtools/listで照合。専用プロジェクトでマスター挿入・値設定、ステムとキャッシュ再利用、ジョブ、複数サイドチェイン、曲構成、サンプル収集、バージョン保存、バンドル、再スキャン可否を実機確認する。
+- Production.java の master と bounce を修正。JDK21 Gradle --offline --settings-file local.settings.gradle.kts -I <独立出力用init> test bwextension 219件成功。旧版退避・導入cmp・Bitwig再起動。tools/list 204件中24件を専用FinishCheck24と-v2で実行。マスター3台・設定、Dynamics接続2件、キュー、MIDI複製移調、試聴3音源の順位、プラグイン情報と欠落検出を確認。
+- 目標−14 LUFSで実測−14.07 LUFS、−1 dBTP。A/Bは各−18.95 LUFS。project_export_bundle は5/5、cmpで保存版と素材一致、fileでMIDI 3トラック、ffprobeで3形式44.1 kHz stereo。再起動後にもチェーンとサイドチェイン一致。再生位置3.25拍の復帰は単体・2トラック・マスター・キャンセル・無音区間で確認。最後に先頭に戻して検証用を保存。git diff --check 成功。
+- 本体再スキャンの公開操作はなく host_rescan_unavailable を確認。ローカル再検出と区別する。素材はコピーのみで参照の自動更新は対象外。
