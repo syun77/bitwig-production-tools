@@ -149,6 +149,29 @@ public final class DeviceInventory {
         return ids;
     }
 
+    // A bundle identifier and a CLAP descriptor ID need not be the same.
+    static Map<String,Object> bundleInfo(Path bundle) {
+        var out=new LinkedHashMap<String,Object>();
+        out.put("path",bundle.toString());
+        Path info=bundle.resolve("Contents/Info.plist");
+        if(!Files.isRegularFile(info) || !Files.isExecutable(Path.of("/usr/bin/plutil"))) return out;
+        try {
+            if(Files.size(info)>1024*1024) return out;
+            Process proc=new ProcessBuilder("/usr/bin/plutil","-convert","json","-o","-","--",info.toString())
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            try(var input=proc.getInputStream()) {
+                byte[] data=input.readNBytes(2097152);
+                if(proc.waitFor(2,java.util.concurrent.TimeUnit.SECONDS) && proc.exitValue()==0) {
+                    var dict=JSON.readTree(data);
+                    for(String key:List.of("CFBundleIdentifier","CFBundleName","CFBundleShortVersionString","CFBundleExecutable"))
+                        if(dict.has(key)) out.put(key,dict.path(key).asString(""));
+                }
+            } finally { if(proc.isAlive()) proc.destroyForcibly(); }
+        } catch(IOException e) { out.put("error",e.getMessage()); }
+        catch(InterruptedException e) { Thread.currentThread().interrupt(); }
+        return out;
+    }
+
     boolean installed(String name) { return entries.stream().anyMatch(e->e.name().equalsIgnoreCase(name)); }
     public Entry resolve(String name, String format) {
         var matches = entries.stream().filter(e -> e.name().equalsIgnoreCase(name)

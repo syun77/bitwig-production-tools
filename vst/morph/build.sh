@@ -10,6 +10,7 @@ mkdir -p "$resources"/{Wavetables,Presets}
 cp upstream/LICENSE "$resources/Wavetable-LICENSE.txt"
 cp -R upstream/plugin/Resources/WavetablesFLAC/ "$resources/Wavetables/"
 find upstream/plugin/Resources/Presets -name '*.xml' -exec cp {} "$resources/Presets/" \;
+cp presets/*.xml "$resources/Presets/"
 codesign --force --sign - "$bundle"
 codesign --verify --strict "$bundle"
 echo "$PWD/$bundle"

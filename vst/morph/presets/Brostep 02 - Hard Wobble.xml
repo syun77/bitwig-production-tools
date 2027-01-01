@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<state name="Brostep 02 - Hard Wobble" author="MORPH" tags="Bass">
+  <state wt1="Growl 14" wt2="Analog PWM Saw 01" wt1Size="-1" wt2Size="-1" wt1Data="0." wt2Data="0.">
+    <MODMATRIX>
+      <MODITEM srcId="step" depth="0.21" enabled="1" dstId="fltfreq" />
+      <MODITEM srcId="step" depth="0.3" enabled="1" dstId="osc1pos" />
+      <MODITEM srcId="step" depth="0.1" enabled="1" dstId="morphVowelPos" />
+    </MODMATRIX>
+  </state>
+  <param uid="osc1enable" val="1" />
+  <param uid="osc1retrig" val="1" />
+  <param uid="osc1pos" val="42" />
+  <param uid="osc1formant" val="0.17" />
+  <param uid="osc1tune" val="12" />
+  <param uid="subenable" val="1" />
+  <param uid="subretrig" val="1" />
+  <param uid="sublevel" val="-15" />
+  <param uid="fltsub" val="0" />
+  <param uid="flttype" val="1" />
+  <param uid="fltfreq" val="84" />
+  <param uid="fltres" val="35" />
+  <param uid="slfoenable" val="1" />
+  <param uid="slfobeat" val="10" />
+  <param uid="slfolength" val="8" />
+  <param uid="slforetrig" val="1" />
+  <param uid="mono" val="1" />
+  <param uid="attack" val="0.004" />
+  <param uid="decay" val="0.12" />
+  <param uid="sustain" val="94" />
+  <param uid="release" val="0.07" />
+  <param uid="vel" val="0" />
+  <param uid="dsEnable" val="1" />
+  <param uid="dsAmount" val="0.29" />
+  <param uid="level" val="-3" />
+  <param uid="morphVowelPos" val="0.14" />
+  <param uid="morphVowelQ" val="4.2" />
+  <param uid="morphVowelMix" val="18" />
+  <param uid="morphStepGlide" val="0" />
+  <param uid="slfostep1" val="1" />
+  <param uid="slfostep2" val="-1" />
+  <param uid="slfostep3" val="0.62" />
+  <param uid="slfostep4" val="-1" />
+  <param uid="slfostep5" val="1" />
+  <param uid="slfostep6" val="-0.6" />
+  <param uid="slfostep7" val="0.25" />
+  <param uid="slfostep8" val="-1" />
+</state>

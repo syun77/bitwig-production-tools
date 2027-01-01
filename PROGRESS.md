@@ -90,14 +90,9 @@
 - [負荷調査に基づく改善候補](vst/prism%20xt/PLAN.md#負荷の原因調査) は GUI の不透明指定・部分更新、声ループの削減、96 kHz 再計測の順。製品への適用は未実施。
 - 旧版状態、倍率別表示、テンポ変更時の追従、連続操作ノイズは別途。
 
-## MORPH 0.3.0 の統合確認
-- 実装・CLAP・分離したMCPテストは[完了](.agents/old/progress.md)。並行作業中の Production.java が構文解析中に終端となり全体ビルド停止。完成後に bitwig-mcp で JDK21 `./gradlew --offline --settings-file local.settings.gradle.kts test bwextension` を再実行。実機確認時は導入済み0.2版を退避し、画面・変調割当・テンポ追従を検証する。
+## MORPH 0.3.0 の追加確認
+- [導入・3音色・Bitwig実機レンダー・全106値復元完了](.agents/old/progress.md)。未保存タブを残すため再起動はしていない。次回再起動後に morph_inspect の36項目と音源画面のVowel・Glide表示を確認する。稼働中の旧拡張は専用32項目。新4項目は plugin_status と plugin_set_checked で検証済み。
 
 ## Bitwig MCP 制作機能15以降
-- Production、ProjectAssets、BitwigArrangementMidi、DeviceInventoryを接続。既存ProductionToolと同名で初回ビルドに失敗、元のクラスを復元して新規FinishingToolに改名。全体ビルド再試行中。
-- 並行ビルドとテスト結果XMLが競合。出力先を独立させて再検証。
-- 前回の改善案の残項目を特定し、一括実装、テストと使用手順の確認を行う。並行中のPLUCK等の変更は維持。
-- 同スレッドのロードマップ15〜24を確認。ProductionToolに24 API定義、MasterAudioにFFmpeg二段処理・音量一致・3形式出力を追加。Bitwig本体のマスター挿入と操作に接続中。
-
-## MORPH 0.3 導入とBrostep音色
-- 旧版退避、3音色作成、独立ホストとBitwigで発音・新4値と復元を確認する。
+- 再起動後の24件を実機検証開始。専用プロジェクトの編集・出力・読み戻し・キャンセルと、発見した不具合の修正再確認が完了条件。
+- [15〜24 実装・導入済み](.agents/old/progress.md)。稼働中は旧版でMORPH検証と並行中。再起動後にFinishingToolの24件をtools/listで照合。専用プロジェクトでマスター挿入・値設定、ステムとキャッシュ再利用、ジョブ、複数サイドチェイン、曲構成、サンプル収集、バージョン保存、バンドル、再スキャン可否を実機確認する。

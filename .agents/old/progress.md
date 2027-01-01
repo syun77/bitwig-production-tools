@@ -2,6 +2,11 @@
 
 ## Bitwig Production Tools
 
+### 2027-01-01 MORPH 0.3.0 導入・Brostep 3音色
+- vst/morph/presets の3 XML と build.sh、README.md、BROSTEP.md を更新。ユーザー保存先が書き込み不可のため署名前に同梱。旧版を退避して導入し codesign --verify --strict と diff -qr 成功。
+- vst/morph/build.sh、vst/common/test-clap.sh morph、JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension、git diff --check 成功。Bitwig 実機で0.3.0を確認、plugin_set_checkedで新4値を変更・復元して全106値一致。
+- 3トラックでMIDI 29、velocity 100を140 BPMでtrack_render。ピークは順に−4.03、−4.83、−5.50 dBFS（モノ変換）。Hard Wobble は110/140 BPMで8分刻みの高域変化が一致。Bitwig保存の3プリセットと比較プロジェクトで波形と変調経路4/3/3件を確認。旧タブ維持のため再起動せず。残るUIと専用MCPの確認はPROGRESS.md。
+
 ### 2027-01-01 MORPH 0.3.0 Vowel Filter・Step Glide
 - vst/morph の Brostep.h、BrostepPanels.h、processor.py、CMakeLists.txt、controls.txt、tests/brostep.cpp と BROSTEP.md、README類、BitwigMorph / BitwigMorphTest / SynthTool を更新。PLUCK後に4値を追加。
 - vst/morph/build.sh、vst/common/test-clap.sh morph 成功。clang++ -std=c++20 -O2 vst/morph/tests/brostep.cpp で44.1/48/96 kHzの45ピーク、左右・復帰、2/8/32点補間を検証。一時CLAPホストで旧102項目のID・順序・既定・範囲一致、新4値保存復元と旧状態読込、決定的単音でバイパス時と旧版・Sub迂回の左ch一致、mono/poly変調差と再現性を確認。
@@ -2155,3 +2160,11 @@
 ## PLUCK 3台の実機導入
 - 旧2台と拡張を ~/Library/Audio/PLUCK-tshf1o_p にバックアップし、ユーザーCLAPフォルダにPHAZ6・Prism XT・MORPH 0.2.0、ExtensionsにBitwigMCP.bwextensionを導入。codesign --verify --strict 全台成功。並行開発中の0.3.0は使わず署名済み0.2.0を導入。
 - 再起動後に MCP tools/list、plugin_inventory、project_manage new、device_insert、専用 inspect/plan/apply/revert、plugin_parameters で New 2 の3台を検証。0→35→0、0→80→0 の全6回でPLUCKのみ変更、復元競合なし、303/898/102項目が完全一致。未保存の検証用タブを残した。残作業なし。
+
+## Bitwig MCP 制作機能15〜24 実装・導入
+- 独立Gradleビルド test bwextension 219件成功、CLAP情報追加後も219件成功。旧版退避・導入cmp成功。New 2未保存のため再起動待ち。FinishingToolの24件の登録と専用プロジェクトでの実機確認が残る。
+- Production、ProjectAssets、BitwigArrangementMidi、DeviceInventoryを接続。既存ProductionToolと同名で初回ビルドに失敗、元のクラスを復元して新規FinishingToolに改名。全体ビルド再試行中。
+- 並行ビルドとテスト結果XMLが競合。出力先を独立させて再検証。
+- 前回の改善案の残項目を特定し、一括実装、テストと使用手順の確認を行う。並行中のPLUCK等の変更は維持。
+- 同スレッドのロードマップ15〜24を確認。ProductionToolに24 API定義、MasterAudioにFFmpeg二段処理・音量一致・3形式出力を追加。Bitwig本体のマスター挿入と操作に接続中。
+- FinishingTool、Production、MasterAudio、ProjectAssets、BitwigApiFacade、BitwigArrangementMidi、NativeDeviceParameters、SampleTargets、DeviceInventory、McpServerManager、CLI timeout、FinishingTestとREADME。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts -I <独立buildDirectory指定> test bwextension。219件成功。合成PCMの音量調整・A/B・形式変換・推薦、素材同名衝突、キャンセル判定、スキーマ確認。READMEは18例のJSON確認、git diff --check成功。実機検証はPROGRESSに継続。

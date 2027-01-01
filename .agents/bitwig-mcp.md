@@ -250,6 +250,8 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ### MORPH CLAP
 
+- 0.3.0 の Brostep XML は CLAP 内 Presets に同梱。Bitwig のテスト用 .bwpreset で別の CLAP 状態を試す際は、各状態に個別の .clap-preset ファイル名を割り当てて参照先と ZIP 内の名称を一致させる。同名を再利用するとトラック名だけ変わり旧値が残る例を確認。plugin_parameters で実値を照合し、device_preset_save の結果に波形名と MODMATRIX が残ることも確認する。
+
 - 0.3.0 の CLAP は106項目、controls.txt は36項目。VowelPos・VowelQ・VowelMix・StepGlide は連続の正規化値。Q の表示値は 0.5 + 11.5 × 正規化値。旧版は4項目すべて欠けても編集できるが、部分的に欠けた場合は再取得する。旧版状態の読み込みで Mix と Glide が0に戻ることをCLAPホストで確認。
 - [MORPH](../vst/morph/README.md) は audio.phaz6.morph。v0.1.0 の CLAP 単体では101項目を公開。上流の Decay はリバーブとアンプで重複するため AMP を付けて分離。vst/common/test-clap.sh morph は controls.txt の31項目を一意に照合し、正規化値を変更・復元する。Bitwig 側では morph_inspect の editable と unsupported を確認する。
 
@@ -265,3 +267,7 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - [操作手順](../bitwig-mcp/README.md#pluck-の操作)。専用 plan の PHAZ6 は pluck に整数、Prism XT は PX FX Pluck、MORPH は Pluck に0〜1を渡す。Prism の123項目は tools/prism_catalog.cpp で再生成し、MORPH 0.2.0 は公開102項目中32項目を controls.txt と照合。vst/common/test-clap.sh の phaz6、prism、morph は値の保存復元と20・80の保持音を比較する。
 
 - 共通 PLUCK の Bitwig 実機確認では、新規プロジェクトに device_insert の name と format=clap で各音源を別トラックに挿入。PHAZ6 は values.pluck（整数）、Prism XT は values["PX FX Pluck"].normalized、MORPH は values.Pluck.normalized を使用。各製品の inspect → plan → apply → inspect → revert で35・80を各1回適用し、plugin_parameters の全値を照合。PHAZ6 303、Prism XT 898、MORPH 0.2.0 102項目で復元後の最大誤差0。
+
+### 仕上げとプロジェクト管理 15〜24
+- 複数のGradleテストが同時に同じbuild/test-resultsへ書くとXML出力で失敗し得る。専用の一時init.gradleに allprojects { layout.buildDirectory.set(file('/専用の絶対パス')) } を書き、-I で渡すとテスト・拡張出力を分離できる。導入時はそのbuildDirectory内のextensionsを照合する。
+- FinishingTest.audio はFFmpegがある環境で6秒の合成PCMに対し loudnorm 2パスと再測定、A/B、WAV・FLAC・MP3、音響推薦を実行する。CLAPのCFBundleIdentifierを挿入用のCLAP IDと推定しない。

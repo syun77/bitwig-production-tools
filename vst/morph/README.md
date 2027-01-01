@@ -4,6 +4,18 @@ macOS 用のウェーブテーブルシンセです。2基のオシレーター�
 
 [Brostep 向け拡張計画](BROSTEP.md) に既存の Growl 音色の仕組みと、母音フィルター・Step LFO 補間の設計をまとめています。
 
+## Brostep プリセット
+
+音源内の一覧で「Brostep」を探し、MIDI 29（F、約44 Hz）を4拍ほど伸ばすと違いを確認できます。3音色とも主音源は1オクターブ上、サブは原音程です。Step LFO は8分音符ごとに進み、8点で4拍を一周します。
+
+| 音色 | 波形 | Glide | 動き |
+| --- | --- | --- | --- |
+| Brostep 01 - Talking Growl | Growl 07 | 84% | 波形位置と母音を逆方向に動かし、Bend も変調 |
+| Brostep 02 - Hard Wobble | Growl 14 | 0% | カットオフを段階的に開閉し、強弱をつける |
+| Brostep 03 - Liquid Wobble | Growl 03 | 100% | 02 と同じ点列を滑らかにつなぎ、母音を逆方向に動かす |
+
+[音色の XML](presets/) は build.sh が署名前に CLAP の Contents/Resources/Presets へコピーします。ユーザープリセットの保存先が書き込めない環境でも読み込めます。
+
 ## Vowel と Step LFO
 
 **Growl** を試すには OSC1 で Growl 01 を選び、Filter の WT1 をオン、Sub をオフにします。Vowel の Mix を70%、Q を5にして Pos を回してください。Pos は 0、0.25、0.5、0.75、1 の順に A・I・U・E・O を通ります。LFO を Pos に割り当てると、音程を保ったまま母音が動きます。

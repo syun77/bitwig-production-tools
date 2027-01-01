@@ -96,6 +96,15 @@ public final class Production {
                 String request=op.endsWith("rescan") && flag(a,"request_host",false)?api.productionAction(name,op):"local_inventory";
                 var out=new LinkedHashMap<>(DeviceInventory.local().search((String)a.getOrDefault("query",""),null,0,1024,presets));
                 out.put("scan",request);
+                if(op.equals("plugin_inspect")) {
+                    var metadata=new ArrayList<Map<String,Object>>();
+                    for(Object item:(List<?>)out.get("devices")) {
+                        var row=(Map<?,?>)item;
+                        if(row.get("format").equals("clap") && metadata.size()<32)
+                            metadata.add(DeviceInventory.bundleInfo(Path.of((String)row.get("path"))));
+                    }
+                    out.put("clap_bundles",metadata);
+                }
                 return out;
             }
             case "arrangement_fit_view": return Map.of("action",api.productionAction(name,op));
@@ -170,7 +179,7 @@ public final class Production {
         for(var target:targets) {
             int i=index(target.get("track_index"));
             require(i!=source && !indices.containsKey(i),"Duplicate or self sidechain");
-            var state=model.access(name,i,null,Map.of(),false);
+            model.access(name,i,null,Map.of(),false);
             int device=target.containsKey("device_index")?index(target.get("device_index")):-1;
             if(device>=0) {
                 var plan=model.sidechain(name,i,device,source,pre,false,true);
@@ -184,8 +193,10 @@ public final class Production {
             if(!dry && device<0) {
                 var added=api.insertAtCursor(name,i,"bitwig",dynamics.id(),dynamics.name(),false,false,reader::deviceChains,"sidechain_auto_setup");
                 device=index(added.get("device_index"));
+                NativeDeviceParameters.execute(reader,name,i,device,
+                    Map.of("CONTENTS/HIGH_THRESHOLD",-22.0,"CONTENTS/HIGH_RATIO",.75),false);
             }
-            if(device<0) result.add(Map.of("track_index",i,"append","Dynamics"));
+            if(device<0) result.add(Map.of("track_index",i,"append","Dynamics","threshold_db",-22,"ratio",4));
             else result.add(model.sidechain(name,i,device,source,pre,false,dry));
         }
         return Map.of("dry_run",dry,"source_track_index",source,"targets",result);
@@ -199,7 +210,8 @@ public final class Production {
     }
     static void discard(Path wav) throws IOException {
         Files.deleteIfExists(wav);
-        Files.deleteIfExists(wav.getParent());
+        try { Files.deleteIfExists(wav.getParent()); }
+        catch(DirectoryNotEmptyException pending) { /* Host export may still own a staging folder. */ }
     }
     private void bounce(String project,double[] range,Path wav,Integer track,String name) {
         double beat=api.productionPosition(project,null);

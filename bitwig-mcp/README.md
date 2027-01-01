@@ -1388,3 +1388,87 @@ python3 bitwig-mcp/tools/bitwig-mcp.py call mix_auto_balance '{"project_name":"D
 ```
 
 trance（既定）/ house / techno / pop の目安と、指定区間の実測からフェーダー変更を提案する。役割は kick / bass / lead / snare / clap / drums / hats / arp / pad / fx / vocal。最大32トラック。target_lufs（−60〜−6）で個別に調整できる。増幅は最大6 dBで、ピークの余裕も考慮する。gain_limited は目標に届かない場合、predicted_lufs は変更後の予測値。提案を確認し、plan_id で batch_apply、change_id で batch_revert を実行する。
+
+## 仕上げとプロジェクト管理（15〜24）
+
+リポジトリ直下から `python3 bitwig-mcp/tools/bitwig-mcp.py call ツール名 'JSON'` で呼ぶ。利用中のプロジェクト名を project_name に指定する。トラックとデバイスは0始まり。Bitwig上の作業は再生、録音、オートメーション書き込みを停止して行う。出力は既存ディレクトリの下の新しい絶対パスを指定する。途中で停止すると一部のファイルや編集が残る場合があるため、再試行前に確認する。
+
+### 15　マスターのデバイス
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call master_chain_create '{"project_name":"Demo","devices":["EQ+","Tool","Peak Limiter"]}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call master_chain_list '{"project_name":"Demo"}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call master_device_parameters '{"project_name":"Demo","device_index":0}'
+```
+
+master_chain_create は dry_run=false で指定した内蔵デバイスを実際のマスター末尾に順に追加する。既存の同名デバイスも残る。各挿入後に順序を照合する。master_device_parameters は読み出したパスをキー、数値を値とする values と dry_run=false で設定する。display=true は表示単位を使う。オートメーションのあるパラメーターへの設定は拒否する。
+
+### 16　ラウドネスと形式変換
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call master_analyze '{"project_name":"Demo","start_beat":0,"end_beat":64}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call master_loudness_target '{"project_name":"Demo","wav_path":"/tmp/source.wav","output_path":"/tmp/result.wav","target_lufs":-14,"true_peak":-1,"highpass_hz":26,"width":1.05}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call master_export '{"project_name":"Demo","output_dir":"/tmp/FinalMix","formats":["wav","mp3","flac"],"background":true}'
+```
+
+- FFmpeg を /opt/homebrew/bin、/usr/local/bin、/usr/bin から検出する。音源はローカルの PCM WAV または現在のマスター出力。区間を省略するとアレンジャーのクリップの先頭〜末尾を使う。残響を含める場合は end_beat に余裕を持たせる。
+- master_analyze は Integrated LUFS、True Peak、LRA、帯域比、位相相関を返す。無音などで測れない値は null。master_loudness_target は FFmpeg loudnorm を2回使い、既定で −14 LUFS、−1 dBTP、LRA 11 を目安に24ビットWAVを作る。任意でハイパスとステレオ幅を指定できる。再測定の within_tolerance でラウドネス誤差±0.5 LUとピーク上限超過0.05 dB以内を確認する。トラック上のFX設定は変えない。
+- master_ab は wav_path、after_path、output_dir で、大きい側を減衰させた A.wav と B.wav を出力する。master_export は target_lufs 指定時のみ正規化する。MP3は320 kbps。圧縮後のピークは変化し得る。
+
+### 17・24　レンダー、キャッシュ、ジョブ
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call render_batch '{"project_name":"Demo","tracks":[0,1,2],"cache_key":"take1","refresh_tracks":[1],"output_dir":"/tmp/Stems01","background":true}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call job_status '{"job_id":"取得したID"}'
+```
+
+- 最大128トラックをホストで順に書き出す。指定区間とトラック単位の測定値を返す。output_dir を省略すると恒久的なWAVは作らない。各レンダー後に再生位置を戻し、バンク内の選択トラックの復帰を試みる。複数選択やエディターの選択は対象外。
+- cache_key を指定した場合だけ最大64件を一時保存。テンポ、MIDI、オーディオ配置、取得可能なデバイス値などを照合する。オートメーション、ルーティング、外部音源の内部状態、参照ファイルの内容などが変わった場合はキーを変更するか refresh_tracks に影響する全トラックを指定する。render_cache_clear はプロジェクト名で一時キャッシュを破棄する。
+- background=true 対応ツールは job_id を返す。job_status の completed / total は処理単位の進捗を表す。job_cancel に同じIDを渡すと、区切りでキャンセルする。実行中の単一レンダーや変換の完了を待つことがある。終了結果は result に入る。履歴はセッション内のみ。
+
+### 18　サイドチェイン
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call sidechain_auto_setup '{"project_name":"Demo","source_track_index":0,"targets":[{"track_index":1},{"track_index":2,"device_index":0}]}'
+```
+
+dry_run=false で接続。既定はプリフェーダー。device_index なしの宛先には Dynamics を追加して上側の閾値を −22 dB、圧縮比を4対1に設定する。既存デバイスを指定した場合は圧縮設定を維持する。他の入力が接続済みの場合は拒否する。
+
+### 19・20　素材の確認とプラグインの検出
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call project_validate '{"project_name":"Demo","plugins":["Prism XT","DENS8"]}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call project_collect_samples '{"project_name":"Demo","project_path":"/tmp/Demo/Demo.bwproject"}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call plugin_inspect '{"project_name":"Demo","query":"Prism XT"}'
+```
+
+- アレンジャーの音声、メインチェーンと Drum Machine パッドの単体 Sampler、追加指定の samples 配列を確認する。プラグインは明示した名前とデバイスの表示名から判定する。マルチサンプル、外部音源内の依存関係などは別途確認する。
+- project_collect_samples は dry_run=false で保存ファイルの隣に新しい Samples-… フォルダーを作り、同名ファイルを区別してコピーし manifest.json に対応を残す。参照先は書き換えない。移動前にBitwigで再リンクを確認する。
+- plugin_inspect はインストール先、Bitwigの索引、既知のIDとCLAPのバンドル情報を照合する。バンドルIDとCLAP IDは区別する。plugin_rescan はローカルの一覧を再構築する。request_host=true の場合はBitwigが再スキャンアクションを公開していれば呼び出す。host_rescan_unavailable の場合は本体の再スキャンが別途必要になる。
+
+### 21　試聴音による音色推薦
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call preset_recommend_audio '{"project_name":"Demo","role":"lead","candidates":[{"preset_id":"a","plugin":"PHAZ6","wav_path":"/tmp/a.wav","gate_seconds":1},{"preset_id":"b","plugin":"Prism XT","wav_path":"/tmp/b.wav","rating":4}]}'
+```
+
+preset_audition_batch などで同じノートを録音したステレオ整数PCM WAV（120秒以内）を渡す。gate_seconds は音を離した時刻で、省略時は全長の60%と仮定する。アタック、リリース、帯域比、倍音、左右の広がりから bass / lead / pad / pluck / chord の適性を推定する。reference_path を追加すると曲のWAVとの帯域類似度、rating は指定した0〜5の評価を加味する。試聴だけで評価を記録することはない。
+
+### 22　曲構成の編集
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call arrangement_duplicate_section '{"project_name":"Demo","tracks":[0,1],"start_beat":0,"end_beat":16,"destination_beat":32,"semitones":12,"transpose_tracks":[1]}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call arrangement_transpose '{"project_name":"Demo","tracks":[1],"start_beat":0,"end_beat":16,"semitones":-12}'
+```
+
+arrangement_structure はクリップとキューマーカーを一覧にし、action に add / update / delete、beat と name、必要に応じて new_beat と new_name を渡すとマーカーを編集できる。編集の適用は dry_run=false。複製は区間に完全に収まる単純なMIDIクリップのノートを再構築する。オーディオやループ、オフセット、ミュートを含む素材は拒否する。表情、確率、オートメーションは複製しない。移調は開始拍以上、終了拍未満に始まる音が対象。ループ、共有クリップは事前に展開する。arrangement_fit_view で全体表示を要求できる。
+
+### 23　完成チェックと保存
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call project_quality_check '{"project_name":"Demo","tracks":[0,1],"background":true}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call project_save_version '{"project_name":"Demo","output_path":"/tmp/Demo-v2.bwproject"}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call project_export_bundle '{"project_name":"Demo","project_path":"/tmp/Demo/Demo.bwproject","output_dir":"/tmp/Demo-export","background":true}'
+```
+
+project_quality_check は無音、クリッピングの疑い、逆相、サイド成分過多を検査する。project_save_version は dry_run=false で別名保存を要求し、新しい版に切り替わる。project_export_bundle は最後に保存したプロジェクトファイルと、現在のMIDI（存在する場合）、マスター音声、検出した素材と対応表をまとめる。直前に保存し、同名の別プロジェクトを混同しないよう project_path を照合する。プラグイン本体は含まない。
