@@ -1,0 +1,27 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+    phaz6) name=PHAZ6; id=audio.phaz6.synth; build=phaz6/build; target=PHAZ6; root="$build/source" ;;
+    dens8) name=DENS8; id=audio.phaz6.dens8; build=dens8/ignore/dens8; target=OB-Xf; root="$build" ;;
+    *) echo "Usage: $0 phaz6|dens8" >&2; exit 2 ;;
+esac
+
+targets="$build/CMakeFiles/TargetDirectories.txt"
+grep -Fq "/${target}_CLAP.dir" "$targets"
+if grep -E "/${target}_(VST3?|AU|AUv3|Standalone|LV2|AAX)\.dir$" "$targets"; then
+    echo "Unexpected plug-in target" >&2
+    exit 1
+fi
+bundle="$PWD/$root/${target}_artefacts/Release/CLAP/$name.clap"
+codesign --verify --strict "$bundle"
+if [[ $name == DENS8 ]]; then
+    diff -qr "dens8/assets/installer/Surge Synth Team/OB-Xf/Patches" "$bundle/Contents/Resources/DENS8/Patches"
+fi
+
+host="$PWD/$build/clap-test"
+mkdir -p "$host/home"
+clang++ -std=c++17 -I"$1/libs/clap-juce-extensions/clap-libs/clap/include" common/clap-smoke.cpp -o "$host/check"
+HOME="$host/home" CFFIXED_USER_HOME="$host/home" DENS8_DOCUMENT_FOLDER="$host/home" \
+    "$host/check" "$bundle" "$name" "$id"

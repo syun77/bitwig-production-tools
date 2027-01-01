@@ -5768,6 +5768,19 @@ public class BitwigApiFacade {
         }
     }
 
+    Map<String,Double> mixSwitches(String project,int index,String expected,Map<String,Double> changes) {
+        return onActiveProject(project,"mix",name->{
+            Track t=resolveTrack(index,null,null,"mix").track();
+            MixSession.require(expected.equals(t.name().get()),"Controller and arranger track names differ");
+            if(!changes.isEmpty()) {
+                MixSession.require(!synthWriteBlocked(),"Stop transport first");
+                if(changes.containsKey("solo")) t.solo().set(changes.get("solo")==1);
+                if(changes.containsKey("arm")) t.arm().set(changes.get("arm")==1);
+            }
+            return Map.of("solo",t.solo().get()?1.:0.,"arm",t.arm().get()?1.:0.);
+        });
+    }
+
     public boolean synthWriteBlocked() {
         return transport.isPlaying().get() || transport.isArrangerRecordEnabled().get()
             || transport.isArrangerAutomationWriteEnabled().get() || transport.isClipLauncherAutomationWriteEnabled().get();

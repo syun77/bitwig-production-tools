@@ -19,7 +19,7 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ## 蓄積した知見
 
-- CLAP 版の PHAZ6 と DENS8 は plugin_inventory で direct_insert が false でも device_insert に format=clap と明示 ID（audio.phaz6.synth / audio.phaz6.dens8）を指定して挿入可能。engine.log で形式を照合し、plugin_parameters で303件 / 143件を取得。phaz6_inspect は VST3 クラス ID を要求する。CLAP の発音確認には専用トラックに単音 MIDI を置き track_analyze を使える。
+- PHAZ6・DENS8 の CLAP は device_insert に name と format=clap を渡す。inspect の plugin_id は clap:audio.phaz6.synth / clap:audio.phaz6.dens8、plugin_status には版も付く。実測303 / 143項目。DENS8 CLAP は Editor State と32経路が公開され、3モードの切替と実効値の読取りが可能。VST3 との差は view_available と routes_available で判定する。
 
 - [DENS8 v0.7](../vst/dens8/docs/bitwig-mcp.md) は DENS8 Edge を追加。Java は edge_available と values.Dens8Edge で判定し、経路の復号は拡張前が2400段階、追加後が2600段階（いずれも空の0を別に持つ）。VST3 と MCP は一緒に更新する。Pedalboard は145項目。Bitwig実測は110項目（既存104＋4ノブ＋View＋Edge）。withAutomatable(false) の Editor State と経路32枠が plugin_parameters に存在せず、view_available と routes_available は false。dens8_get_view の view は選択値であり、実画面の証明にはならない。LAB の Compare EDGE では A がマクロ合算後もゼロ。
 

@@ -30,6 +30,8 @@ import io.github.march7.bitwigmcp.mcp.tool.TransportControlTool;
 import io.github.march7.bitwigmcp.mcp.tool.DeviceParamTool;
 import io.github.march7.bitwigmcp.mcp.tool.UtilityDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.ProductionTool;
+import io.github.march7.bitwigmcp.mcp.tool.MixTool;
+import io.github.march7.bitwigmcp.bitwig.MixSession;
 import io.github.march7.bitwigmcp.mcp.tool.DrumMachineTool;
 import io.github.march7.bitwigmcp.mcp.tool.BrowserInventoryTool;
 import io.github.march7.bitwigmcp.mcp.tool.SampleIndexTool;
@@ -127,6 +129,7 @@ public class McpServerManager {
     private Phaz6Session phaz6;
     private BitwigDens8 dens8;
     private PluginGuard pluginGuard;
+    private MixSession mixSession;
     private BitwigPresetExport presetExport;
     private BitwigPresetAudition presetAudition;
 
@@ -205,6 +208,7 @@ public class McpServerManager {
             var arrangementReader = new BitwigArrangementReader(getHost(), logger, bitwigApiFacade::getSceneName);
             arrangementController = new ArrangementController(arrangementReader, logger);
             presetExport = new BitwigPresetExport(arrangementReader);
+            mixSession = new MixSession(arrangementReader,bitwigApiFacade,presetExport);
             phaz6 = new Phaz6Session(new BitwigPhaz6(arrangementReader, bitwigApiFacade, presetExport));
             dens8 = new BitwigDens8(arrangementReader, bitwigApiFacade);
             pluginGuard = new PluginGuard(arrangementReader, bitwigApiFacade);
@@ -267,6 +271,19 @@ public class McpServerManager {
                 SampleLoadTool.specification(sampleIndex, bitwigApiFacade, arrangementController, structuredLogger),
                 BrowserInventoryTool.chains(arrangementController, structuredLogger),
                 DrumMachineTool.specification(bitwigApiFacade, structuredLogger),
+                MixTool.spec("track_snapshot", mixSession, structuredLogger),
+                MixTool.spec("track_restore", mixSession, structuredLogger),
+                MixTool.spec("batch_plan", mixSession, structuredLogger),
+                MixTool.spec("batch_apply", mixSession, structuredLogger),
+                MixTool.spec("batch_revert", mixSession, structuredLogger),
+                MixTool.spec("batch_ab", mixSession, structuredLogger),
+                MixTool.spec("device_chain_save", mixSession, structuredLogger),
+                MixTool.spec("device_chain_restore", mixSession, structuredLogger),
+                MixTool.spec("sidechain_configure", mixSession, structuredLogger),
+                MixTool.spec("mix_analyze", mixSession, structuredLogger),
+                MixTool.spec("mix_balance", mixSession, structuredLogger),
+                MixTool.spec("spectrum_analyze", mixSession, structuredLogger),
+                MixTool.spec("stereo_analyze", mixSession, structuredLogger),
                 ProductionTool.track(arrangementController,structuredLogger,false),
                 ProductionTool.track(arrangementController,structuredLogger,true),
                 ProductionTool.kit(sampleIndex,bitwigApiFacade,arrangementController,structuredLogger),

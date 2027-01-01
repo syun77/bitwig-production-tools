@@ -11,7 +11,7 @@
 ## DENS8 Compact・EDGE 実機確認の残り
 - 2027-01-01 New 2 の検証用Inst 1にDENS8を挿入。停止中、先頭トラック・先頭デバイス。EXPERT 862×456、EDGE・4マクロ往復、変更競合・再使用拒否を確認。全110値復元。既存曲とユーザー設定に変更なし。
 - LAB手動表示またはアクセシビリティ許可後に専用ツールでIDを再取得し、75/85/100%・Browse・Analysis・Routing・ドラッグ・Compare EDGE・再表示を確認。実機負荷、聴感と再読込は未確認。
-- 新版のMCP登録済み。BitwigがDENS8 Editor Stateと経路32項目を公開せず、dens8_set_view拒否、get_routes取得不可。公開方法の見直し後に内部表示切替、PREVIEW・深さ確定待ちの保護と経路競合を再検証。PHAZ6の実機往復も別途残る。
+- CLAP 版で両製品の表示切替・音色往復と DENS8 の32経路取得は確認済み。残りは PREVIEW・深さ確定待ちの保護と経路競合の再検証。
 
 ## X-TOUCH MINI の統合
 
@@ -87,15 +87,12 @@
 - [Phase 18 ステップ入力](.agents/old/progress.md)実装・導入完了。最終整理後に代替47件、AppKit、実機4音のクリップで下書き、署名と起動を確認。残りは検証用クリップで適用・Undoとキー入力による試聴を確認する。
 
 ## Prism XT の残る検証
-- VST3 専用中間物もゴミ箱へ移動。CMake ターゲット一覧で VST なし、./build.sh VST3 は終了2、CLAPリンクで tests/panel.py 成功。README 更新。CLAP再ビルド完了後に署名と発音を再確認。
-- Prism XT.vst3 3点を識別子確認後にゴミ箱へ移動。build.sh で VST3 を無効化、tests/panel.py をCLAPリンクへ変更。再構成検証中。
-- VST3版削除。インストール済み、ビルド済み、旧版の3点を削除し、CLAPの維持と再生成防止を確認する。
 - [負荷調査に基づく改善候補](vst/prism%20xt/PLAN.md#負荷の原因調査) は GUI の不透明指定・部分更新、声ループの削減、96 kHz 再計測の順。製品への適用は未実施。
 - 旧版状態、倍率別表示、テンポ変更時の追従、連続操作ノイズは別途。
 
-## PHAZ6・DENS8 MCP CLAP 対応
-- CLAP の同定、挿入と専用操作を両製品で有効化。既存VST3検証を維持し、テスト・導入・実機往復を確認する。
-
 ## Bitwig MCP 制作機能9〜10
 - 元ロードマップの9 サイドチェイン・ミックス支援、10 バッチ操作・状態復元を実装。競合検出、音量提案・適用、キック入力、変更前保存・復元、失敗時復旧とA/Bを検証し制約を記録する。既存差分は維持。まず経路と保存方法を調査。
-- New 2 の plugin_status で両 CLAP ID と版の接尾辞を確認。SynthPlugin に形式別ID照合を集約、SynthParameters・PluginGuard・両シンセ・DeviceInventoryとテストを更新。Gradle検証へ。
+- BitwigのSidechainComponent.setSourceと実機のDynamics／Compressor+のパラメーターを確認。専用MixCheck910を作成。チェーンは.bwpreset列として退避し、空トラックに復元する方針。
+- MixModel、MixSession、MixToolなどに13ツールを接続。スペクトル基音推定、チェーン退避と空トラック復元、A/Bと競合回避付き復元を実装。ビルド開始。
+- 別件CLAP変更の新しいreadExternal引数に対応。ビルド・導入（退避VbOJYE）と手動再起動後157件確認。DynamicsとCompressor+の経路、低域競合・−20 LUFS、A/Bと復元、DENS8、solo/mute、楽器arm、再生位置、音声arm失敗時の復元を確認。チェーン復元は順番・37項目一致も名前が連番となるため修正する。
+- chain.jsonに表示名・有効状態を保存し復元時に照合。MixSessionTest追加。失敗注入・重複・競合・基音・音量制限とスキーマを検証する。

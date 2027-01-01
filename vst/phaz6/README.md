@@ -1,6 +1,6 @@
 # PHAZ6 0.9.14
 
-[Dexed](https://github.com/asb2m10/dexed/tree/1ed57437e4b59d86940e64422ee7c8cb2142958a) の6オペレーターFM音源を使う macOS 用 VST3 / CLAP。音源と SYX 形式を維持し、製品情報、設定、音色フォルダ、画面のロゴを分離した。開発用メーカー名は PHAZ6 Audio、メーカーコードは PhAz、製品コードは Phz6、Bundle ID は audio.phaz6.synth。既存プロジェクトでの識別に使うためコードは維持する。
+[Dexed](https://github.com/asb2m10/dexed/tree/1ed57437e4b59d86940e64422ee7c8cb2142958a) の6オペレーターFM音源を使う macOS 用 CLAP。音源と SYX 形式を維持し、製品情報、設定、音色フォルダ、画面のロゴを分離した。開発用メーカー名は PHAZ6 Audio、メーカーコードは PhAz、製品コードは Phz6、Bundle ID は audio.phaz6.synth。既存プロジェクトでの識別に使うためコードは維持する。
 
 [Bitwig MCP 経由の音色操作](docs/bitwig-mcp.md) で、Codex から86項目の取得・変更計画（v0.5）、編集・復元（v0.6）、単音試聴・Bitwig プリセット保存（v0.7）、同梱33バンク・全1,056音色の検索・選択・選択前への復元（v0.8）ができる。
 
@@ -122,33 +122,23 @@ Git、CMake、Xcode Command Line Tools がある Mac で、このディレクト
 ./build.sh
 ```
 
-実行した Mac の CPU 向けにビルドする。出力先は `build/source/PHAZ6_artefacts/Release/VST3/PHAZ6.vst3` と `build/source/PHAZ6_artefacts/Release/CLAP/PHAZ6.clap`。CLAP ID は `audio.phaz6.synth`。両形式ともビルド後にローカル用のアドホック署名を行い、検証する。自動インストールは行わない。
+実行した Mac の CPU 向けにビルドする。プラグインは CLAP 版だけを生成する。出力先は `build/source/PHAZ6_artefacts/Release/CLAP/PHAZ6.clap`。CLAP ID は `audio.phaz6.synth`。ビルド後にローカル用のアドホック署名を行い、検証する。自動インストールは行わない。
 
-Bitwig Studio のプラグイン検索場所に使う形式の出力フォルダ（VST3 または CLAP）を追加し、PHAZ6 をインストゥルメントトラックに挿す。Dexed も入っている場合は別トラックに挿し、音色を変えて保存し、開き直してそれぞれの状態を確認する。通常の保存先は `~/Library/Application Support/PHAZ6 Audio/PHAZ6/`。設定は PHAZ6.xml、音色は Cartridges に保存する。
+Bitwig Studio のプラグイン検索場所にCLAP の出力フォルダを追加し、PHAZ6 をインストゥルメントトラックに挿す。Dexed も入っている場合は別トラックに挿し、音色を変えて保存し、開き直してそれぞれの状態を確認する。通常の保存先は `~/Library/Application Support/PHAZ6 Audio/PHAZ6/`。設定は PHAZ6.xml、音色は Cartridges に保存する。
 
 ## 検証
 
-macOS の Python 3.9 で確認。単音 MIDI で発音と有限値を確認し、別インスタンスでカットオフの保存値を検証する。
-
-```sh
-/usr/bin/python3 -m venv build/testenv
-build/testenv/bin/pip install pedalboard==0.9.17 mido==1.3.3 numpy==2.0.2
-build/testenv/bin/python tests/smoke.py
-```
+ビルド後に `../common/test-clap.sh phaz6` を実行する。CMake のターゲット、署名、CLAP ID、パラメーターの公開、44.1 kHz と 48 kHz での単音 MIDI の発音と有限値を確認する。
 
 ビルド後に `./test-browser.sh` で JUCE エディターの回帰テストを実行する。テスト用ライブラリと画面キャプチャは `build/test-library` に置く。macOS ではプロセッサーの初期化時に実行ファイルから3階層上の隣にある PHAZ6 フォルダを探すため、テストでは `build/PHAZ6` を用意し、プロジェクト直下や通常の設定フォルダへの展開を避ける。
 
-旧版と新版の VST3 は同じクラス ID を持つため、[比較テスト](tests/compare.py) は別々のプロセスに読み込む。旧版を第1引数に渡すと、新ビルドとのメタデータ（版番号を除く）、パラメーターの順序、旧版からの状態復元、単音の出力を照合する。第2引数で新版の場所も指定できる。
-
-```sh
-build/testenv/bin/python tests/compare.py "$HOME/Library/Audio/Plug-Ins/VST3/PHAZ6.vst3"
-```
+旧 VST3 専用の Pedalboard テストは過去の成果物を調べるために残している。`tests/compare.py` は比較する2つの VST3 のパスを明示して使う。
 
 ## 変更の管理
 
 - [source](source) と [assets](assets) を直接編集する。学習画面は [FmLab.h](source/ui/FmLab.h)、プリセット操作は [PresetBrowser.h](source/ui/PresetBrowser.h)、エディターの組み立ては [PluginEditor.cpp](source/ui/PluginEditor.cpp)。
 - ソースファイルの追加は [source/CMakeLists.txt](source/CMakeLists.txt)、埋め込み資材の追加は [assets/CMakeLists.txt](assets/CMakeLists.txt) に反映する。ビルド生成物と外部ライブラリの作業コピーは Git 管理外。
-- DSP、保存形式、UI を変更したら `./build.sh`、`./test-browser.sh`、発音テストを実行する。意図した音の変更がある場合は比較テストの差分を確認する。
+- DSP、保存形式、UI を変更したら `./build.sh`、`./test-browser.sh`、発音テストを実行する。意図した音の変更がある場合は同じ条件で新旧の出力を比較する。
 
 2026-12-31 に Dexed を改変。変更部分は [GPL v3](LICENSE) で提供する。上流の著作権表示を維持し、msfa は Apache 2.0、依存ライブラリは各ライセンスに従う。バイナリを配布する際は対応するソースとビルド手順も提供する。
 

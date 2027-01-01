@@ -2091,3 +2091,19 @@
 ## Prism XT 表示・音源負荷の原因調査（2027-01-01）
 - vst/prism xt の tests/panel.py --gui-load と tests/gui_load.cpp で同一プロセス2回開閉。前後とも毎秒24回描画、試験中のみ不透明指定で背面0、開いた直後の約30%から約14%に低下。python3 tests/panel.py も Panel OK。
 - clang++ -O3 -std=c++17 tests/dsp_load.cpp -o build/dsp-load && build/dsp-load で24音32声 Smart 無効は1560反復、48/96 kHz で64.88/125.30%。声ループ省略、オクターブ停止、診断用コピーのみexp2近似を比較。PLAN.md に詳細と再現手順を記録。git diff --check -- PLAN.md tests/panel.py 成功。製品変更なし。調査完了。
+
+## Prism XT VST3 版の削除（2027-01-01）
+- 識別子を確認してユーザー用プラグイン、Release、旧版の Prism XT.vst3 と VST3 専用中間物をゴミ箱へ移動。プロジェクトと設定は維持。
+- vst/prism xt の build.sh は SURGE_SKIP_VST3=ON、VST2 SDK 無効、CLAP のみ。tests/panel.py は CLAP リンクへ移行。README.md に旧版用の検証と専用 MCP の制限を明記。
+- ./build.sh 成功。./build.sh VST3 は終了2。find で標準プラグイン先と作業先に Prism XT.vst* がないこと、CMake に VST ターゲットがないことを確認。codesign --verify --strict、build/check-clap（122項目・保存復元・発音）、python3 tests/panel.py、git diff --check -- README.md build.sh tests/panel.py 成功。CLAP の新規インストールや既存曲の移行は行っていない。
+
+## PHAZ6・DENS8 MCP CLAP 対応（完了）
+- SynthPlugin、SynthParameters、PluginGuard、DeviceInventory、両音源の判定と応答・単体テストを更新。並行コミット680d79fに含まれた。Gradle test bwextension 194件成功。build/before-clap.X6cNgG に退避後 installDevExtension、cmp 一致。再起動なしで新版の反映を実測。
+- New 5 で両製品を名前と形式で挿入。plugin_status・inspect と別製品拒否、check_bitwig_edits.py、check_bitwig_mcp.py、check_bitwig_view.py、check_bitwig_factory.py 成功。303件と143件を復元。両方の試聴メーター、PHAZ6の1056音色検索と4音色往復、DENS8の105音色項目・4マクロ・32経路と実効値、3モード切替を確認。検証タブを閉じ直前のタブとエンジンを復帰。README、音源別 docs/bitwig-mcp.md、知見を更新。残作業なし。
+
+## PHAZ6・DENS8 CLAP 専用ビルド（完了）
+- 両 build.sh、PHAZ6 source/CMakeLists.txt、DENS8 CMakeLists.txt を変更しデスクトップは CLAP のみ。DENS8 iOS 独自設定は維持。従来の別形式出力と専用中間物は phaz6/build-backups/previous-formats.5fnSfF、dens8/ignore/previous-formats.go4PcE に退避。両 README と DENS8 UPSTREAM を更新。
+- bash -n、両 build.sh、cmake --build の _All と help、git diff --check 成功。Release 配下は CLAP のみ。DENS8 obxf-tests 158件成功。vst/common/test-clap.sh と clap-smoke.cpp を追加し、phaz6 / dens8 両方で署名、ID、303/143項目、44.1・48 kHzの発音を確認。DENS8音色も一致。インストール先変更なし。残作業なし。
+
+## ルート README のプラグイン案内（2027-01-01）
+- README.md に DENS8・PHAZ6・Prism XT の用途、macOS 向け CLAP 形式とビルド手順へのリンクを追加。python3 で追加リンク11件のパス・見出しを照合し、git diff --check -- README.md も成功。残作業・障害なし。

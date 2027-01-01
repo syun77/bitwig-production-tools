@@ -267,6 +267,82 @@ public final class BitwigPresetExport {
         });
     }
 
+    record ChainEntry(String name,boolean enabled) {}
+
+    Map<String,Object> restoreChain(String projectName,int track,Path directory,BitwigApiFacade facade) throws Exception {
+        Path marker=directory.resolve("chain.json");
+        if (!Files.isRegularFile(marker,LinkOption.NOFOLLOW_LINKS) || Files.size(marker)>262144)
+            throw invalid("Incomplete chain snapshot");
+        ChainEntry[] entries=tools.jackson.databind.json.JsonMapper.shared().readValue(Files.readString(marker),ChainEntry[].class);
+        for(var entry:entries) if(entry==null || entry.name()==null || entry.name().isBlank()) throw invalid("Missing device name");
+        int count=entries.length;
+        if(count<1 || count>64) throw invalid("Invalid device count");
+        var paths=new ArrayList<Path>();
+        for(int i=0;i<count;i++) {
+            Path path=directory.resolve("%03d.bwpreset".formatted(i));
+            if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS) || Files.size(path)==0)
+                throw invalid("Missing device preset "+i);
+            paths.add(path);
+        }
+        acquireScratch();
+        try {
+            var target=target(projectName,track,false);
+            var api=new NativeExport(target.document.getClass().getClassLoader());
+            var loaded=new ArrayList<Object>();
+            try {
+                // Each native insertion is at index zero, so restore in reverse order.
+                for(Path file:paths.reversed()) {
+                    Object path=api.pathType.getConstructor(File.class).newInstance(file.toFile());
+                    var inserted=new CompletableFuture<>();
+                    onTarget(target,project->{
+                        if(facade.synthWriteBlocked() || !devices(target).equals(loaded))
+                            throw invalid("Track changed or transport busy");
+                        api.insert(target.chain,path,inserted);
+                        return true;
+                    });
+                    await(inserted,"restore device");
+                    onTarget(target,project->{
+                        var now=devices(target);
+                        if(now.size()!=loaded.size()+1 || !now.subList(1,now.size()).equals(loaded))
+                            throw invalid("Unexpected chain after insertion");
+                        loaded.addFirst(now.getFirst());
+                        return true;
+                    });
+                }
+                reader.readProject(SAVE_OPERATION,(project,note,group)->{
+                    var tracks=MixModel.tracks(project,group,projectName);
+                    var chain=invoke(tracks.get(track),"deviceChain");
+                    if(invoke(chain,"getTarget")!=target.chain || !devices(target).equals(loaded) || facade.synthWriteBlocked())
+                        throw invalid("Destination changed during restore");
+                    var wrappers=asList(invoke(chain,"getDevices"));
+                    return modifyProject(project,()->{
+                        for(int i=0;i<count;i++) {
+                            Object device=wrappers.get(i);
+                            invoke(device,"setDisplayName",new Class<?>[]{String.class},entries[i].name());
+                            Object enabled=invoke(device,"getEnabled");
+                            if(!Boolean.valueOf(entries[i].enabled()).equals(invoke(enabled,"getValue")))
+                                invoke(enabled,"setValue",new Class<?>[]{Object.class},entries[i].enabled());
+                            if(!entries[i].name().equals(invoke(device,"getDisplayName")) ||
+                                    !Boolean.valueOf(entries[i].enabled()).equals(invoke(enabled,"getValue")))
+                                throw invalid("Device name or enabled state mismatch");
+                        }
+                        return true;
+                    });
+                });
+                return Map.of("track_index",track,"devices",loaded.size(),"order_verified",true);
+            } catch(Exception failure) {
+                boolean restored=onTarget(target,project->{
+                    if(facade.synthWriteBlocked() || !devices(target).equals(loaded)) return false;
+                    return modifyProject(project,()->{
+                        for(Object device:loaded) invoke(target.chain,"DkT",new Class<?>[]{api.deviceType},device);
+                        return devices(target).isEmpty();
+                    });
+                });
+                throw invalid("Chain restore failed, empty track verified="+restored+"; "+failure);
+            }
+        } finally { releaseScratch(); }
+    }
+
     Object loadBitwigPreset(Target target, Path source) throws Exception {
         var api = new NativeExport(target.document.getClass().getClassLoader());
         Object path = api.pathType.getConstructor(File.class).newInstance(source.toFile());

@@ -116,8 +116,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
 endif()
 
 if(OBXF_IS_IOS)
-    list(APPEND OBXF_JUCE_FORMATS AUv3 Standalone)
     list(APPEND OBXF_IOS_PLUGIN_ARGS
+        FORMATS AUv3 Standalone
         TARGETED_DEVICE_FAMILY "2"
         REQUIRES_FULL_SCREEN FALSE
         IPHONE_SCREEN_ORIENTATIONS
@@ -130,25 +130,13 @@ if(OBXF_IS_IOS)
             UIInterfaceOrientationPortraitUpsideDown
             UIInterfaceOrientationLandscapeLeft
             UIInterfaceOrientationLandscapeRight)
-else()
-    list(APPEND OBXF_JUCE_FORMATS VST3 Standalone)
-
-    if(APPLE)
-        list(APPEND OBXF_JUCE_FORMATS AU)
-    endif()
-
-    if(UNIX AND NOT APPLE)
-        list(APPEND OBXF_JUCE_FORMATS LV2)
-    endif()
 endif()
 
 juce_add_plugin(OB-Xf
     COMPANY_NAME "PHAZ6 Audio"
     BUNDLE_ID "audio.phaz6.dens8"
-    LV2URI "urn:audio.phaz6.dens8"
     PLUGIN_MANUFACTURER_CODE PhAz
     PLUGIN_CODE Dns8
-    FORMATS ${OBXF_JUCE_FORMATS}
     ICON_BIG "assets/binary/icon.svg"
     PRODUCT_NAME "DENS8"
     IS_SYNTH TRUE
@@ -156,8 +144,6 @@ juce_add_plugin(OB-Xf
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     COPY_PLUGIN_AFTER_BUILD ${COPY_PLUGIN_AFTER_BUILD}
-    JUCE_VST3_CAN_REPLACE_VST2 FALSE
-    VST3_AUTO_MANIFEST FALSE
     ${OBXF_IOS_PLUGIN_ARGS}
 )
 
@@ -263,7 +249,7 @@ target_link_libraries(obxf-engine-deps INTERFACE
 
 target_link_libraries(OB-Xf PRIVATE obxf-engine-deps)
 
-target_compile_definitions(OB-Xf PRIVATE JUCE_VST3_CAN_REPLACE_VST2=0 OBXF_VERSION_STR="${PROJECT_VERSION}")
+target_compile_definitions(OB-Xf PRIVATE OBXF_VERSION_STR="${PROJECT_VERSION}")
 
 if(MSVC)
     target_compile_options(OB-Xf PRIVATE /W2)
@@ -306,6 +292,7 @@ if(NOT OBXF_IS_IOS)
         CLAP_ID "audio.phaz6.dens8"
         CLAP_SUPPORTS_CUSTOM_FACTORY 1
         CLAP_FEATURES instrument synthesizer "virtual analog" analog)
+    add_dependencies(OB-Xf_All OB-Xf_CLAP)
     target_sources(OB-Xf PRIVATE ${CMAKE_SOURCE_DIR}/src/state/ClapPresetDiscovery.cpp)
 endif()
 
@@ -319,13 +306,11 @@ add_subdirectory(assets)
 
 # The upstream packager installs OB-Xf assets into its own vendor directory.
 if(APPLE AND NOT OBXF_IS_IOS)
-    foreach(pluginTarget IN ITEMS OB-Xf_VST3 OB-Xf_CLAP)
-        add_custom_command(TARGET ${pluginTarget} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${CMAKE_SOURCE_DIR}/assets/installer/Surge Synth Team/OB-Xf/Patches"
-                "$<TARGET_BUNDLE_DIR:${pluginTarget}>/Contents/Resources/DENS8/Patches"
-            VERBATIM)
-    endforeach()
+    add_custom_command(TARGET OB-Xf_CLAP POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/assets/installer/Surge Synth Team/OB-Xf/Patches"
+            "$<TARGET_BUNDLE_DIR:OB-Xf_CLAP>/Contents/Resources/DENS8/Patches"
+        VERBATIM)
 endif()
 
 option(OBXF_BUILD_TESTS "Build OB-Xf test suite" OFF)

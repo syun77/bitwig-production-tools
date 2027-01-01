@@ -441,7 +441,7 @@ python3 tools/bitwig-mcp.py call synthv_retake '{"track_name":"歌A","start_beat
 `plugin_inventory` はブラウザーを開かずに、macOS の標準インストール先にある Bitwig の内蔵デバイスと、ユーザー・システムの Audio/Plug-Ins 以下の VST3、VST2、CLAP を調べます。`query` は名前の部分一致、`format` は形式、`offset` は0起点、`limit` は1〜256（既定64）です。
 
 ```sh
-python3 tools/bitwig-mcp.py call plugin_inventory '{"query":"DENS8","format":"vst3"}'
+python3 tools/bitwig-mcp.py call plugin_inventory '{"query":"DENS8","format":"clap"}'
 python3 tools/bitwig-mcp.py call plugin_inventory '{"format":"bitwig","limit":256}'
 ```
 
@@ -1246,6 +1246,15 @@ Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Sin
 ループクリップの編集では、選択応答の `edit_loop_start` と `edit_loop_length` が丸め前の編集範囲です。`content_beat` はループ開始を含めたコンテンツ上の拍です。再生開始とループ開始がずれたクリップや、範囲外・境界をまたぐノートを含む場合は編集用の版を発行しません。編集は全反復に反映されます。
 
 ## DENS8・PHAZ6 の推薦と音色編集
+
+CLAP と VST3 の両方で同じ専用ツールを使えます。CLAP 版の挿入は、対象プロジェクト名と空の音源トラック番号を確認してから次のように指定します。
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call device_insert '{"project_name":"Test","track_index":0,"name":"PHAZ6","format":"clap"}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call device_insert '{"project_name":"Test","track_index":1,"name":"DENS8","format":"clap"}'
+```
+
+`phaz6_inspect` と `dens8_inspect` の `plugin_id` はそれぞれ `clap:audio.phaz6.synth` と `clap:audio.phaz6.dens8` です。`plugin_status` では末尾にバージョンが付きます。形式ごとにパラメーターのパスや公開数が異なるため、挿入後に取得し直してください。
 
 リポジトリ直下で次を実行すると、DENS8 の621音色と PHAZ6 の1,056音色から候補を返します。拡張のビルドには Python 3 と同じリポジトリの両シンセのソース、付属プリセットが必要です。
 

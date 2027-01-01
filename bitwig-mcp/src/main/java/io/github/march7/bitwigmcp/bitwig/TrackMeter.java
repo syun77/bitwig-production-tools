@@ -38,6 +38,7 @@ public final class TrackMeter {
         out.put("side_energy_ratio",total==0 ? null : Math.clamp(.5-cross/total,0,1));
         out.put("band_edges_hz",List.of(20,180,800,3500,rate/2));
         out.put("band_energy_ratios",spectrum.ratios());
+        out.put("estimated_fundamental_hz",spectrum.fundamental());
         return out;
     }
 }

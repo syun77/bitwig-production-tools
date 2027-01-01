@@ -1,17 +1,28 @@
 # Bitwig Production Tools
 
-Bitwig Studio で音色を探す、録音を MIDI に変換する、Synthesizer V にノートを送るといった制作作業を支援するツール集です。
+Bitwig Studio での音作りや音色探し、録音の MIDI 変換、Synthesizer V へのノート転送を支援するプラグインとツールの集まりです。
 
 ## 目的別ガイド
 
 | やりたいこと | 最初に読むページ | 関連する手順 |
 | --- | --- | --- |
+| シンセで音を作る | [シンセプラグインの選び方](#シンセプラグインの選び方) | [DENS8](vst/dens8/README.md)・[PHAZ6](vst/phaz6/README.md)・[Prism XT](vst/prism%20xt/README.md) |
 | プリセットやサンプルを探す | [検索と試聴の始め方](#音色を探して試聴する) | [プリセットの推薦](bitwig-mcp/README.md#ジャンルと役割によるプリセット推薦)・[サンプルの絞り込み](bitwig-mcp/tools/SAMPLE_SEARCH.md#利用例) |
 | 候補を聴き比べて Bitwig に挿入する | [X-TOUCH MINI Companion](X-TOUCH%20MINI%20Companion/README.md) | [プリセットの適用](X-TOUCH%20MINI%20Companion/README.md#選んだプリセットを-bitwig-へ反映)・[サンプルの挿入とドラッグ](X-TOUCH%20MINI%20Companion/SAMPLE_INSERT.md) |
 | 実機のノブやボタンで Bitwig を操作する | [X-TOUCH MINI の導入](x-touch-mini/README.md#インストール) | [操作一覧](x-touch-mini/README.md#操作一覧) |
 | クリップやデバイスの操作を自動化する | [Bitwig MCP](bitwig-mcp/README.md) | [API 一覧](bitwig-mcp/README.md#実装済み-api)・[MIDI ノート編集](bitwig-mcp/README.md#アレンジャーの-midi-ノート編集) |
 | 音声を MIDI に変換する | [手元の WAV を NeuralNote CLI で採譜](neuralnote-cli/README.md) | [Bitwig のトラックを区間指定で採譜](bitwig-mcp/README.md#トラックを区間指定で採譜) |
 | Synthesizer V Studio 2 Pro に MIDI を送る | [MIDI コピー](midi-copy/README.md) | [歌詞の編集](midi-copy/README.md#歌詞を-mcp-で編集する)・[AI リテイク](midi-copy/README.md#ai-リテイク) |
+
+## シンセプラグインの選び方
+
+[`vst/`](vst/) に収録した3つのシンセは、いずれも macOS 向けに CLAP 形式でビルドします。
+
+| シンセ | 音作りの特徴 | ビルド手順 |
+| --- | --- | --- |
+| [DENS8](vst/dens8/docs/analog-lab.md) | OB-Xf ベースのアナログモデリングシンセ。ANALOG LAB でデチューンやフィルターを調整し、EDGE の効果を聴き比べられます。 | [DENS8 のビルド](vst/dens8/UPSTREAM.md#ビルド) |
+| [PHAZ6](vst/phaz6/README.md#fm-lab-で音を作る) | Dexed ベースの6オペレーター FM シンセ。FM LAB で各オペレーターの音量とエンベロープを調整できます。 | [PHAZ6 のビルドと試聴](vst/phaz6/README.md#ビルドと試聴) |
+| [Prism XT](vst/prism%20xt/README.md#音色の作り方) | Surge XT ベースのシンセ。専用音源 Prism Saw で6つのレイヤーを重ね、音の厚みやステレオの広がりを調整できます。 | [Prism XT のビルド](vst/prism%20xt/README.md#ビルド) |
 
 ## 音色を探して試聴する
 

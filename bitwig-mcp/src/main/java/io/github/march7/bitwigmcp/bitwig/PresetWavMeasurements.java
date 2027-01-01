@@ -236,6 +236,7 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
 
     static final class Spectrum {
         final PresetAcoustics.Analyzer analyzer;
+        private final double[] accumulated = new double[FFT_SIZE/2+1];
         private final double[] stereoPower = new double[FFT_SIZE/2+1];
         private final double[] left = new double[FFT_SIZE];
         private final double[] right = new double[FFT_SIZE];
@@ -269,6 +270,31 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
             return Arrays.stream(power).map(value -> sum == 0 ? 0 : value / sum).boxed().toList();
         }
 
+        // Estimate a dominant pitch only for spectra with a distinct peak.
+        // Prefer a lower partial when multiple harmonics support it.
+        Double fundamental() {
+            int peak=1;
+            double total=0;
+            for(int i=1;i<accumulated.length;i++) {
+                total+=accumulated[i];
+                if(accumulated[i]>accumulated[peak]) peak=i;
+            }
+            if(total==0 || accumulated[peak]<total*.08 || peak>=accumulated.length-1) return null;
+            int bin=peak;
+            for(int divisor=4;divisor>=2;divisor--) {
+                int candidate=Math.round((float)peak/divisor);
+                if(candidate<2 || accumulated[candidate]<accumulated[peak]*.15) continue;
+                if(accumulated[candidate]>accumulated[candidate-1] && accumulated[candidate]>accumulated[candidate+1]) {
+                    bin=candidate;
+                    break;
+                }
+            }
+            double l=Math.log(accumulated[bin-1]+1e-30),m=Math.log(accumulated[bin]+1e-30),
+                r=Math.log(accumulated[bin+1]+1e-30);
+            double hz=(bin+(l+r<2*m ? Math.clamp(.5*(l-r)/(l-2*m+r),-.5,.5):0))*rate/FFT_SIZE;
+            return hz>=30 && hz<=4000 ? hz : null;
+        }
+
         private void flush() {
             Arrays.fill(stereoPower,0);
             accumulate(left);
@@ -286,6 +312,7 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
                     double value=real[i]*real[i]+imaginary[i]*imaginary[i];
                     power[band]+=value;
                     stereoPower[i]+=value;
+                    accumulated[i]+=value;
                 }
             }
         }

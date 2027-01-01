@@ -1,17 +1,5 @@
 set(BaseTargetName PHAZ6)
 
-set(DEXED_JUCE_FORMATS Standalone)
-
-if(NOT DEXED_SKIP_VST3)
-  list(APPEND DEXED_JUCE_FORMATS VST3)
-endif()
-
-if (APPLE)
-  list(APPEND DEXED_JUCE_FORMATS AU)
-endif()
-
-message(STATUS "Building PHAZ6 in formats: ${DEXED_JUCE_FORMATS}")
-
 juce_add_plugin("${BaseTargetName}"
         VERSION "${PROJECT_VERSION}"
         ICON_BIG "../assets/ui/dexedIcon.png"
@@ -24,7 +12,6 @@ juce_add_plugin("${BaseTargetName}"
         EDITOR_WANTS_KEYBOARD_FOCUS TRUE
         PLUGIN_MANUFACTURER_CODE PhAz
         PLUGIN_CODE Phz6
-        FORMATS ${DEXED_JUCE_FORMATS}
         PRODUCT_NAME "PHAZ6"
         DESCRIPTION "PHAZ6 FM Synth"
         BUNDLE_ID "audio.phaz6.synth"
@@ -34,6 +21,8 @@ juce_add_plugin("${BaseTargetName}"
 clap_juce_extensions_plugin(TARGET ${BaseTargetName}
         CLAP_ID "audio.phaz6.synth"
         CLAP_FEATURES instrument FM DX7)
+
+add_dependencies(${BaseTargetName}_All ${BaseTargetName}_CLAP)
 
 juce_generate_juce_header(${PROJECT_NAME})
 
@@ -104,7 +93,6 @@ find_package(Jack QUIET)
 target_compile_definitions(${BaseTargetName} PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_JACK=$<IF:$<BOOL:${Jack_FOUND}>,1,0>
     JUCE_ALSA=$<IF:$<BOOL:${DEXED_ALSA}>,1,0>
     JUCE_MODAL_LOOPS_PERMITTED=0 # needed for FileBrowser in CartManager

@@ -1,6 +1,6 @@
 # DENS8 の開発と互換性
 
-[OB-Xf 598d372](https://github.com/surge-synthesizer/OB-Xf/tree/598d372983d97c372123e60842346015eb87af8e) をベースにした macOS 用 VST3 / CLAP。ライセンスは [LICENSE](LICENSE) を参照。既存パラメーターの識別子を維持し、v0.5で4つのマクロノブとFXP・状態XMLの版付き追加要素を導入した。上流のプロジェクトを自動で置き換えない。
+[OB-Xf 598d372](https://github.com/surge-synthesizer/OB-Xf/tree/598d372983d97c372123e60842346015eb87af8e) をベースにした macOS 用 CLAP。ライセンスは [LICENSE](LICENSE) を参照。既存パラメーターの識別子を維持し、v0.5で4つのマクロノブとFXP・状態XMLの版付き追加要素を導入した。上流のプロジェクトを自動で置き換えない。
 
 | 項目 | DENS8 |
 |---|---|
@@ -14,13 +14,13 @@ Music 側がなく Documents 側に同名の製品フォルダが既にある場
 
 ## ビルド
 
-macOS で Xcode Command Line Tools、CMake、Git、rsync を用意し、このディレクトリで `./build.sh` を実行する。初回は上流が固定するサブモジュールを再帰取得し、依存ソースを libs 以下に配置する。上流の CMake ターゲット名 OB-Xf_VST3 と OB-Xf_CLAP は内部用に維持する。
+macOS で Xcode Command Line Tools、CMake、Git、rsync を用意し、このディレクトリで `./build.sh` を実行する。初回は上流が固定するサブモジュールを再帰取得し、依存ソースを libs 以下に配置する。デスクトップのプラグインは `OB-Xf_CLAP` だけをビルドする。
 
-Release 出力は `ignore/dens8/OB-Xf_artefacts/Release/VST3/DENS8.vst3` と `ignore/dens8/OB-Xf_artefacts/Release/CLAP/DENS8.clap`。ファクトリー音色は両形式ともバンドルの Contents/Resources/DENS8/Patches に同梱する。既定画面には内蔵ベクターテーマを使う。上流のインストーラーは使用しない。ビルド時にローカル署名を検証し、obxf-tests を実行する。プラグインのインストールは行わない。
+Release 出力は `ignore/dens8/OB-Xf_artefacts/Release/CLAP/DENS8.clap`。ファクトリー音色はバンドルの Contents/Resources/DENS8/Patches に同梱する。既定画面には内蔵ベクターテーマを使う。上流のインストーラーは使用しない。ビルド時にローカル署名を検証し、obxf-tests を実行する。プラグインのインストールは行わない。
 
 ## 動作確認
 
-numpy、mido、pedalboard がある環境で `python3 scripts/check_dens8.py` を実行する。旧ビルドがあれば引数に `ignore/build/OB-Xf_artefacts/Release/VST3/OB-Xf.vst3` を渡すと両方を同時に読み込む。ユーザーデータはテスト専用の一時フォルダに分ける。
+ビルド後に `../common/test-clap.sh dens8` を実行する。CMake のターゲット、署名、ファクトリー音色の一致、CLAP ID、パラメーターの公開、44.1 kHz と 48 kHz での MIDI 発音を確認する。`scripts/check_dens8.py` は旧 VST3 成果物専用のテスト。
 
 ## LAB の回帰確認
 

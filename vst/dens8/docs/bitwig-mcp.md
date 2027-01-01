@@ -6,7 +6,7 @@
 python3 bitwig-mcp/tools/bitwig-mcp.py call dens8_inspect '{"project_name":"New 2","track_index":0,"device_index":0}'
 ```
 
-DENS8 の VST3 クラス ID で照合する。デバイスの表示名を変えても検出できる。取得時に音色は変わらない。返された target_id と revision を次の操作で使う。対象プロジェクトやクラスが異なると失敗する。
+DENS8 の CLAP ID または VST3 クラス ID で照合する。CLAP 版では `plugin_id` が `clap:audio.phaz6.dens8` になる。デバイスの表示名を変えても検出できる。取得時に音色は変わらない。返された target_id と revision を次の操作で使う。対象プロジェクトやクラスが異なると失敗する。
 
 | values のキー | display_value の単位 |
 |---|---|
@@ -22,7 +22,7 @@ DENS8 の VST3 クラス ID で照合する。デバイスの表示名を変え�
 
 ## マクロのノブ位置を含める
 
-DENS8 v0.5 以降の VST3 と更新済みの Bitwig MCP で利用できる。表示切替と経路取得には v0.6.3 の本体も必要。
+更新済みの Bitwig MCP と DENS8 v0.5 以降で利用できる。表示切替と経路取得には v0.6.3 以降の本体とホスト側のパラメーター公開が必要。CLAP 版では Bitwig で表示3モードの切替と32枠の経路取得を確認済み。
 
 ```sh
 python3 bitwig-mcp/tools/bitwig-mcp.py call dens8_inspect '{"project_name":"New 2","track_index":0,"device_index":0,"include_macros":true}'

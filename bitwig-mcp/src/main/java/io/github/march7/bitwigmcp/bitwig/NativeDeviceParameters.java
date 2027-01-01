@@ -22,21 +22,7 @@ final class NativeDeviceParameters {
             ClassLoader loader = project.getClass().getClassLoader();
             if (!loader.loadClass("com.bitwig.flt.document.core.master.device.ahC").isInstance(device))
                 throw invalid("Expected a native Bitwig device");
-            var parameters = BitwigNativeParameter.read(device, loader);
-            Class<?> indexed = loader.loadClass("FSb");
-            for (String path : (String[]) invoke(device, "Yy1")) {
-                if (parameters.containsKey(path)) continue;
-                Object atom = invoke(device, "lmR", new Class<?>[]{String.class}, path);
-                if (indexed.isInstance(atom)) {
-                    // IDs need not be zero-based or consecutive (Delay-2 uses 1..16).
-                    var labels = new TreeMap<Integer,String>();
-                    for (Object choice : asList(invoke(invoke(atom, "apG"), "fab"))) {
-                        labels.put((Integer) invoke(choice, "DkT"), String.valueOf(invoke(choice, "gfE")));
-                    }
-                    if (!labels.isEmpty()) parameters.put(path, new BitwigNativeParameter(atom, false,
-                        labels.firstKey(), labels.lastKey(), labels));
-                }
-            }
+            var parameters = parameters(device,loader);
             var edits = new LinkedHashMap<String, Double>();
             for (var entry : values.entrySet()) {
                 String key = entry.getKey();
@@ -79,7 +65,26 @@ final class NativeDeviceParameters {
         });
     }
 
-    private static boolean automated(Object atom) throws ReflectiveOperationException {
+    static Map<String,BitwigNativeParameter> parameters(Object device,ClassLoader loader) throws ReflectiveOperationException {
+        var parameters = BitwigNativeParameter.read(device, loader);
+        Class<?> indexed = loader.loadClass("FSb");
+        for (String path : (String[]) invoke(device, "Yy1")) {
+            if (parameters.containsKey(path)) continue;
+            Object atom = invoke(device, "lmR", new Class<?>[]{String.class}, path);
+            if (indexed.isInstance(atom)) {
+                // IDs need not be zero-based or consecutive (Delay-2 uses 1..16).
+                var labels = new TreeMap<Integer,String>();
+                for (Object choice : asList(invoke(invoke(atom, "apG"), "fab"))) {
+                    labels.put((Integer) invoke(choice, "DkT"), String.valueOf(invoke(choice, "gfE")));
+                }
+                if (!labels.isEmpty()) parameters.put(path, new BitwigNativeParameter(atom, false,
+                    labels.firstKey(), labels.lastKey(), labels));
+            }
+        }
+        return parameters;
+    }
+
+    static boolean automated(Object atom) throws ReflectiveOperationException {
         Object lane = invoke(atom, "xgN");
         return lane != null && !asList(invoke(invoke(invoke(lane, "eGv"), "Vgr"), "MFM")).isEmpty();
     }
