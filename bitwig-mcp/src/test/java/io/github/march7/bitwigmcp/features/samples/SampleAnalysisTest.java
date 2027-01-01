@@ -125,4 +125,19 @@ class SampleAnalysisTest {
         assertFalse(response.isError());
         assertTrue(((McpSchema.TextContent) response.content().getFirst()).text().contains("Late.wav"));
     }
+
+    @Test void kitPreviewAndTrackMeasurement() throws Exception {
+        for (String role:List.of("Kick","Snare","Clap","OH","CH 1","Crash","Ride"))
+            wav("909 "+role,1,t->tone(440,t));
+        index.register(root,null);
+        var preview=DrumKit.build(index,null,null,Map.of("style","909","genre","Trance","key","Em","bpm",140));
+        assertEquals(true,preview.get("dry_run"));
+        var rows = (java.util.Collection<?>)preview.get("pads");
+        assertEquals(List.of(36,38,39,42,46,49,51),rows.stream().map(x->((Map<?,?>)x).get("note")).toList());
+        assertThrows(RuntimeException.class,()->DrumKit.build(index,null,null,Map.of("style","808")));
+        var audio=SampleAudio.measure(root.resolve("909 Kick.wav"));
+        assertEquals(-12.25,(Double)audio.get("peak_dbfs"),.02);
+        assertEquals(-15.26,(Double)audio.get("rms_dbfs"),.02);
+        assertTrue((Double)((List<?>)audio.get("band_energy_ratios")).get(1)>.99);
+    }
 }

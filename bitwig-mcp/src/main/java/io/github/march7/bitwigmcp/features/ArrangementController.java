@@ -122,6 +122,10 @@ public class ArrangementController {
         return BitwigTranscription.run(arrangementReader, request);
     }
 
+    public Map<String,Object> renderTrack(AudioExportRequest request,int index,String name) {
+        return arrangementReader.renderTrack(request,index,name);
+    }
+
     public Map<String, Object> exportAudio(AudioExportRequest request) {
         return arrangementReader.exportAudio(request);
     }
@@ -190,6 +194,11 @@ public class ArrangementController {
     public Map<String, Object> fm4Velocity(int track, int device, Integer modulator, Integer operator,
             Double amount, String projectName) {
         return arrangementReader.fm4Velocity(track, device, modulator, operator, amount, projectName);
+    }
+
+    public Map<String, Object> nativeParameters(String project, int track, int device,
+            Map<String, Double> values, boolean display) {
+        return arrangementReader.nativeParameters(project, track, device, values, display);
     }
 
     public Map<String, Object> fm4Parameters(int track, int device, Map<String, Double> values, String projectName) {

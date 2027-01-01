@@ -1,6 +1,8 @@
 package io.github.march7.bitwigmcp.mcp.tool;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
+import io.github.march7.bitwigmcp.bitwig.DeviceInventory;
+import io.github.march7.bitwigmcp.features.presets.PresetIndex;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
@@ -236,37 +238,143 @@ public final class UtilityDeviceTool {
             }, logger);
     }
 
+    public static McpServerFeatures.SyncToolSpecification inventory(PresetIndex presets, StructuredLogger logger) {
+        String op = "plugin_inventory";
+        return tool(op, "List local macOS factory devices and plug-ins, Bitwig index evidence, IDs and preset search support. No browser or plug-in loading.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "query":{"type":"string","maxLength":256},
+              "format":{"type":"string","enum":["bitwig","vst3","clap","vst2"]},
+              "offset":{"type":"integer","minimum":0},
+              "limit":{"type":"integer","minimum":1,"maximum":256}
+            }}
+            """, args -> {
+                int limit = args.containsKey("limit") ? index(args, "limit", op) : 64;
+                if (limit < 1 || limit > 256) throw invalid(op, "limit must be 1–256");
+                return DeviceInventory.local().search((String) args.getOrDefault("query", ""),
+                    (String) args.get("format"), args.containsKey("offset") ? index(args, "offset", op) : 0, limit, presets);
+            }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification selectTrack(BitwigApiFacade api, StructuredLogger logger) {
+        String op = "track_select";
+        return tool(op, "Select a list_tracks index in the editor and confirm its channel ID.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "project_name":{"type":"string","minLength":1},"track_index":{"type":"integer","minimum":0}
+            },"required":["track_index","project_name"]}
+            """, args -> api.selectTrack(validateRequiredString(args, "project_name", op), index(args, "track_index", op)), logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification nativeParameters(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        String op = "native_device_parameters";
+        return tool(op, "List Bitwig native main-chain parameters or edit base values in one verified undo step. Automated parameters are protected.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "action":{"type":"string","enum":["list","set"]},
+              "project_name":{"type":"string","minLength":1},
+              "track_index":{"type":"integer","minimum":0},"device_index":{"type":"integer","minimum":0},
+              "unit":{"type":"string","enum":["native","display"]},
+              "verify":{"type":"boolean","const":true},
+              "values":{"type":"object","minProperties":1,"maxProperties":64,"additionalProperties":{"type":"number"}}
+            },"required":["action","track_index","device_index"]}
+            """, args -> {
+                int track = index(args, "track_index", op);
+                int device = index(args, "device_index", op);
+                if ("list".equals(args.get("action"))) {
+                    fields(args, op, "action", "track_index", "device_index");
+                    return arranger.nativeParameters(null, track, device, Map.of(), false);
+                }
+                String project = validateRequiredString(args, "project_name", op);
+                if (!"set".equals(args.get("action")) || !(args.get("values") instanceof Map<?,?> raw)
+                        || raw.isEmpty() || raw.size() > 64 || !Set.of("native","display").contains(args.getOrDefault("unit","native"))
+                        || !Boolean.TRUE.equals(args.getOrDefault("verify",true))) throw invalid(op, "Invalid native edit");
+                Map<String,Double> values = new LinkedHashMap<>();
+                for (var entry : raw.entrySet()) {
+                    if (!(entry.getKey() instanceof String key) || key.isBlank() || !(entry.getValue() instanceof Number n)
+                            || !Double.isFinite(n.doubleValue())) throw invalid(op, "Supply finite values by path");
+                    values.put(key, n.doubleValue());
+                }
+                if (api.synthWriteBlocked()) throw invalid(op, "Stop transport, recording and automation write before editing");
+                return arranger.nativeParameters(project, track, device, values, "display".equals(args.get("unit")));
+            }, logger);
+    }
+
+    private record Insert(String format, String id, String name) {}
+
+    private static Insert resolveInsert(Map<?,?> args, DeviceInventory inventory) {
+        String op = "device_insert";
+        String format = args.get("format") instanceof String f ? f : null;
+        if (args.containsKey("name")) {
+            if (args.containsKey("id") || args.containsKey("expected_name") || !(args.get("name") instanceof String name))
+                throw invalid(op, "Use name or format/id/expected_name, not both");
+            var device = inventory.resolve(name, format);
+            return new Insert(device.format(), device.id(), device.name());
+        }
+        if (format == null || !(args.get("expected_name") instanceof String name) || name.isBlank()
+                || args.get("id") == null) throw invalid(op, "Supply name or format/id/expected_name");
+        String id = args.get("id").toString();
+        boolean valid = switch (format) {
+            case "bitwig" -> id.matches("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+            case "vst3" -> id.matches("(?i)[0-9a-f]{32}");
+            case "clap" -> id.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,254}");
+            case "vst2" -> id.matches("-?[0-9]{1,10}") && Long.parseLong(id) >= Integer.MIN_VALUE
+                && Long.parseLong(id) <= Integer.MAX_VALUE;
+            default -> false;
+        };
+        if (!valid) throw invalid(op, "The ID does not match the chosen device format");
+        return new Insert(format, id, name);
+    }
+
     public static McpServerFeatures.SyncToolSpecification deviceInsert(BitwigApiFacade api,
             ArrangementController arranger, StructuredLogger logger) {
-        String operation = "device_insert";
-        return tool(operation, "Insert a device by its exact ID at the start or end of the selected chain and verify the arranger result.", """
+        String op = "device_insert";
+        String spec = """
+            "format":{"type":"string","enum":["bitwig","vst3","clap","vst2"]},
+            "name":{"type":"string","minLength":1},
+            "id":{"type":["string","integer"]},"expected_name":{"type":"string","minLength":1}
+            """;
+        return tool(op, "Insert by exact name or format/id/expected_name on an arranger track without selecting it. Optional devices array preserves order. Default end.", """
             {"type":"object","additionalProperties":false,"properties":{
-              "track_index":{"type":"integer","minimum":0,"description":"Arranger index of the selected track"},
-              "project_name":{"type":"string","minLength":1},
-              "format":{"type":"string","enum":["bitwig","vst3","clap","vst2"]},
-              "id":{"type":["string","integer"],"description":"Native UUID, 32-digit VST3 hex ID, CLAP ID, or signed VST2 integer"},
-              "expected_name":{"type":"string","minLength":1,"description":"Expected device name from device_chain_list"},
-              "position":{"type":"string","enum":["start","end"]}
-            },"required":["track_index","project_name","format","id","expected_name","position"]}
-            """, args -> {
-                String format = validateRequiredString(args, "format", operation);
-                String position = validateRequiredString(args, "position", operation);
-                if (!Set.of("start", "end").contains(position)) throw invalid(operation, "Choose start or end");
-                Object rawId = args.get("id");
-                String id = rawId == null ? "" : rawId.toString();
-                boolean valid = switch (format) {
-                    case "bitwig" -> id.matches("(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
-                    case "vst3" -> id.matches("(?i)[0-9a-f]{32}");
-                    case "clap" -> id.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,254}");
-                    case "vst2" -> id.matches("-?[0-9]{1,10}") && Long.parseLong(id) >= Integer.MIN_VALUE
-                        && Long.parseLong(id) <= Integer.MAX_VALUE;
-                    default -> false;
-                };
-                if (!valid) throw invalid(operation, "The ID does not match the chosen device format");
-                return api.insertAtCursor(validateRequiredString(args, "project_name", operation),
-                    index(args, "track_index", operation), format, id,
-                    validateRequiredString(args, "expected_name", operation), position.equals("start"), false,
-                    arranger::deviceChains, operation);
+              "track_index":{"type":"integer","minimum":0},"project_name":{"type":"string","minLength":1},
+              "position":{"type":"string","enum":["start","end"]},%s,
+              "devices":{"type":"array","minItems":1,"maxItems":16,"items":{
+                "type":"object","additionalProperties":false,"properties":{%s}}}
+            },"required":["track_index","project_name"]}
+            """.formatted(spec, spec), args -> {
+                String project = validateRequiredString(args, "project_name", op);
+                int track = index(args, "track_index", op);
+                Object position = args.getOrDefault("position","end");
+                if (!Set.of("start","end").contains(position)) throw invalid(op,"Choose start or end");
+                boolean start = position.equals("start");
+                boolean batch = args.containsKey("devices");
+                if (batch && !Set.of("project_name","track_index","position","devices").containsAll(args.keySet()))
+                    throw invalid(op, "Cannot combine devices with single-device fields");
+                if (!(args.getOrDefault("devices",List.of(args)) instanceof List<?> list) || list.isEmpty() || list.size() > 16)
+                    throw invalid(op, "Supply 1–16 devices");
+                List<Insert> plan = new ArrayList<>();
+                DeviceInventory inventory = null;
+                for (Object item : list) {
+                    if (!(item instanceof Map<?,?> row)) throw invalid(op, "Expected a device object");
+                    if (row.containsKey("name") && inventory == null) inventory = DeviceInventory.local();
+                    plan.add(resolveInsert(row, inventory));
+                }
+                List<String> completed = new ArrayList<>();
+                Map<String,Object> last = Map.of();
+                synchronized (api) {
+                    for (var entry : start ? plan.reversed() : plan) {
+                        try {
+                            last = api.insertAtCursor(project, track, entry.format(), entry.id(), entry.name(),
+                                start, false, arranger::deviceChains, op);
+                            if (start) completed.addFirst(entry.name());
+                            else completed.add(entry.name());
+                        } catch (BitwigApiException failure) {
+                            if (!batch) throw failure;
+                            throw new BitwigApiException(failure.getErrorCode(), op,
+                                "Verified " + completed + ". Inspect device_chain_list before retrying " + entry.name()
+                                    + ": " + failure.getMessage());
+                        }
+                    }
+                }
+                return batch ? Map.of("track_index",track,"verified",true,"inserted",completed,"chain",last.get("chain")) : last;
             }, logger);
     }
 
@@ -455,7 +563,7 @@ public final class UtilityDeviceTool {
             }, logger);
     }
 
-    private static McpServerFeatures.SyncToolSpecification tool(String operation, String description, String schema,
+    static McpServerFeatures.SyncToolSpecification tool(String operation, String description, String schema,
             Function<Map<String, Object>, Map<String, Object>> handler, StructuredLogger logger) {
         var tool = McpSchema.Tool.builder().name(operation).description(description)
             .inputSchema(McpJson.MAPPER, schema).build();

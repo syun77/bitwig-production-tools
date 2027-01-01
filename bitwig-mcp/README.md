@@ -218,7 +218,10 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `device_preset_page_list` | デバイスページの名前、編集可否、スロットと割り当て先を取得する。 |
 | `device_preset_page_edit` | 既存のプリセットページで、指定したノブだけを追加・差し替えする。 |
 | `device_preset_page_create` | ネイティブデバイスにプリセット保存可能なリモートページを作成し、自身や子デバイスのパラメーターを最大8ノブに割り当てる。 |
-| `device_insert` | 選択中のトラックの先頭または末尾へ、Bitwig／VST3／CLAP／VST2 デバイスを ID 指定で追加し、読み戻す。 |
+| `plugin_inventory` | macOS の内蔵デバイスと外部音源・エフェクトを一覧し、索引の有無、挿入用 ID、プリセット検索への対応を調べる。 |
+| `device_insert` | 未選択のトラックにも名前または ID でデバイスを追加する。複数指定と読み戻しに対応。 |
+| `track_select` | エディターでトラックを選択し、チャンネル ID の一致を確認する。 |
+| `native_device_parameters` | 内蔵デバイスの基準値・範囲・表示値を取得し、複数の値をまとめて変更・検証する。 |
 | `fm4_insert` | 選択中の空インストゥルメントトラックに FM-4 を UUID で挿入し、チェーンの読み戻しで確認する。 |
 | `fm4_velocity` | Expressions の Velocity を FM-4 の OP Mod に割り当て、深さの取得・更新・削除を行う。 |
 | `fm4_parameters` | FM-4 の基準値を一覧取得し、周波数比、レベル、ADSR などをまとめて設定する。 |
@@ -433,11 +436,51 @@ python3 tools/bitwig-mcp.py call synthv_retake '{"track_name":"歌A","start_beat
 
 ### デバイスの挿入とリモートコントロール
 
-`device_insert` は、選択中のトラックにデバイスを直接追加します。`track_index` はアレンジャー番号で、`position` は `start` または `end` です。`format` と `id` には、`bitwig` の UUID、`vst3` の32桁16進 ID、`clap` の文字列 ID、または `vst2` の32ビット整数 ID を指定します。チェーン内のデバイス数が1つ増え、指定位置の表示名が `expected_name` と一致した場合に `verified: true` を返します。タイムアウト時は、再試行前に `device_chain_list` で挿入結果を確認してください。
+#### ローカル音源の確認と一括挿入
+
+`plugin_inventory` はブラウザーを開かずに、macOS の標準インストール先にある Bitwig の内蔵デバイスと、ユーザー・システムの Audio/Plug-Ins 以下の VST3、VST2、CLAP を調べます。`query` は名前の部分一致、`format` は形式、`offset` は0起点、`limit` は1〜256（既定64）です。
+
+```sh
+python3 tools/bitwig-mcp.py call plugin_inventory '{"query":"DENS8","format":"vst3"}'
+python3 tools/bitwig-mcp.py call plugin_inventory '{"format":"bitwig","limit":256}'
+```
+
+- `installed` は実ファイルの存在、`bitwig_indexed` はローカルの Bitwig 索引で名前を照合できたこと、`direct_insert` は挿入用 ID の取得可否を示します。読み込みの成功やライセンスの有効性は挿入時に確認してください。追加の検索フォルダー、他のOS、非標準のアプリ名は対象外です。
+- 内蔵 UUID は Bitwig のデバイス索引 v25、VST3 ID は moduleinfo.json の Audio Module Class または既知の DENS8 ID を使用します。未対応の索引や ID 不明の音源は `warnings` と `direct_insert` を確認し、必要に応じて ID を明示してください。
+- `preset_tools` は利用できる検索 API、`indexed_presets` は汎用プリセット索引での件数です。PHAZ6 の同梱音色は専用の `phaz6_preset_search` で調べます。
+
+`device_insert` は `track_index` のメインチェーンに直接挿入します。対象はアレンジャーとトラックバンクで番号・名前が一致する通常トラックです。グループ自体は対象外です。トラック選択が必要なときだけ `track_select` に `project_name` と `list_tracks` の `track_index` を渡します。
+
+```json
+{"project_name":"My Project","track_index":0,"devices":[{"name":"DENS8"},{"name":"Chorus+"},{"name":"Delay-2"},{"name":"Reverb"}]}
+```
+
+単体は `{"project_name":"My Project","track_index":0,"name":"Chorus+"}` の形式です。名前は大文字小文字を区別せず完全一致で1件に絞ります。同名候補がある場合は `format` または ID を指定します。`devices` は1〜16件で、全指定を事前検査してから順次挿入します。`position` は `start` または `end`（既定）で、どちらでも指定順を保ちます。途中で失敗した場合、既に追加したデバイスは残ります。再試行前に `device_chain_list` で確認してください。
+
+ID を直接指定する場合、`format` と `id` には、`bitwig` の UUID、`vst3` の32桁16進 ID、`clap` の文字列 ID、または `vst2` の32ビット整数 ID を指定します。チェーン内のデバイス数が1つ増え、指定位置の表示名が `expected_name` と一致した場合に `verified: true` を返します。タイムアウト時は、再試行前に `device_chain_list` で挿入結果を確認してください。
 
 ```json
 {"project_name":"My Project","track_index":0,"format":"bitwig","id":"0815cd9e-3a31-4429-a268-dabd952a3b68","expected_name":"Note Transpose","position":"start"}
 ```
+
+#### 内蔵デバイスの基準値とミキサー
+
+`native_device_parameters` の `list` でメインチェーン上のデバイスのパス、値、表示値、範囲、オートメーションの有無を確認します。`set` は停止中に1〜64項目を事前検査して一括変更し、実際の基準値を検証します。1回の Undo で戻せます。オートメーションポイントのある項目、録音中、オートメーション書き込み中、外部プラグインは拒否します。読み戻し不一致時は再取得して確認してください。
+
+```sh
+python3 tools/bitwig-mcp.py call native_device_parameters '{"action":"list","track_index":0,"device_index":3}'
+python3 tools/bitwig-mcp.py call native_device_parameters '{"action":"set","project_name":"My Project","track_index":0,"device_index":3,"unit":"display","values":{"CONTENTS/REVERB_TIME":2,"CONTENTS/PRE-DELAY":21,"CONTENTS/MIX":15.5}}'
+python3 tools/bitwig-mcp.py call native_device_parameters '{"action":"set","project_name":"My Project","track_index":0,"device_index":2,"values":{"CONTENTS/LBEATTIME":3,"CONTENTS/RBEATTIME":3,"CONTENTS/MIX":0.185}}'
+```
+
+- `unit: "native"`（既定）は `list` の `value` と同じ単位です。`unit: "display"` の連続値は Bitwig の数値入力規則で解釈します。上記 Reverb の設定は残響2秒、プリディレイ21 ms、Mix 15.5 %。画面で自動的に変わる単位には注意し、返却された `display_value` を確認してください。スイッチは0/1、選択式は `labels` のキーの数値を使います。Delay-2 の拍数は1〜16で、同期時の3は付点8分です。
+- `track_control` の `volume` と `pan` は0〜1の値を即時設定し、同じチャンネルで読み戻して `verified`、`value`、`display_value` を返します。タイムアウト時は対象トラックとオートメーションを確認してください。
+
+```json
+{"project_name":"My Project","track_index":0,"action":"volume","value":0.56}
+```
+
+#### プリセットページとリモートコントロール
 
 `device_preset_page_create` はメインチェーンのネイティブデバイスを `track_index` と `device_index` で指定し、`project_name`、`page_name`、`mappings` を受け取ります。各マッピングには0〜7の `slot`、表示用の `label`、ネイティブの `parameter` パスを指定します。子デバイスを指す場合は `target_device_uuid` を渡し、同じ UUID が子チェーンに1台だけある必要があります。同名のページが既にある場合はエラーになります。`device_manage/select_page` と `get_device_details` で確認でき、`device_preset_save` に含まれます。
 

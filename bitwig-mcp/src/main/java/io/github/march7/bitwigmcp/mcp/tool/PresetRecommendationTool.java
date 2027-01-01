@@ -50,17 +50,25 @@ public final class PresetRecommendationTool {
 
     public static McpServerFeatures.SyncToolSpecification specification(PresetIndex index,ClassLoader loader,StructuredLogger logger,PresetMidiTarget target) {
         var tool=McpSchema.Tool.builder().name(OP)
-            .description("Recommend measured Bitwig presets for genre + musical role. Read only. Use action=list for supported names. fit is acoustic target match (0-100), not probability. Use preset_search with preset_id=id for paths and measurements.")
+            .description("Use plugins=[DENS8,PHAZ6] for factory metadata ranking, otherwise recommend measured Bitwig presets for genre + musical role. Read only. Use action=list for supported names. fit is acoustic target match (0-100), not probability. Use preset_search with preset_id=id for paths and measurements.")
             .inputSchema(McpJson.MAPPER,SCHEMA).build();
         return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
-            .callHandler((exchange,request)->McpErrorHandler.executeWithErrorHandling(OP,logger,()->{
-                var args=request.arguments()==null?Map.<String,Object>of():request.arguments();
+            .callHandler((exchange,call)->McpErrorHandler.executeWithErrorHandling(OP,logger,()->{
+                var args=call.arguments()==null?Map.<String,Object>of():call.arguments();
                 if (args.equals(Map.of("action","list"))) {
                     var catalog=new LinkedHashMap<>(PresetRecommender.catalog());
+                    catalog.put("factory_plugins",List.of("DENS8","PHAZ6"));
                     catalog.put("audio_tags",new TreeSet<>(TAGS));
                     return catalog;
                 }
-                return PresetRecommender.recommend(index,loader,parse(args,target));
+                var request=parse(args,target);
+                if (!Collections.disjoint(request.plugins(),List.of("DENS8","PHAZ6"))) {
+                    if (!Set.of("DENS8","PHAZ6").containsAll(request.plugins()) ||
+                            !Set.of("action","genre","role","description","plugins","diverse","limit").containsAll(args.keySet()))
+                        throw invalid("Factory ranking accepts only DENS8/PHAZ6, genre, role, description, diverse and limit");
+                    return io.github.march7.bitwigmcp.bitwig.SynthFactory.recommend(request);
+                }
+                return PresetRecommender.recommend(index,loader,request);
             })).build();
     }
 
@@ -101,7 +109,7 @@ public final class PresetRecommendationTool {
                     || n.doubleValue()<20 || n.doubleValue()>400) throw invalid("Expected bpm 20..400");
             bpm=n.doubleValue();
         }
-        var plugins=strings(args,"plugins").stream().map(PresetSearch::plugin).distinct().toList();
+        var plugins=strings(args,"plugins").stream().map(s->Set.of("dens8","phaz6").contains(s.toLowerCase(Locale.ROOT)) ? s.toUpperCase(Locale.ROOT) : PresetSearch.plugin(s)).distinct().toList();
         if (plugins.contains("")) throw invalid("Supported plugins: "+PresetIndex.PLUGINS);
         var required=strings(args,"audio_tags");
         var avoid=strings(args,"avoid");

@@ -84,3 +84,21 @@
 - [Phase 16 強弱カーブ](.agents/old/progress.md)実装・導入完了。最終整理後に代替41件、AppKit、実機単音の適用防止、署名と起動を確認。残りは開始位置の異なる検証用複数音でカーブとVEL直線の書き込み、聴感、Undoの確認。
 - [Phase 17 フレーズ反復](.agents/old/progress.md)実装・導入完了。最終整理後に代替44件、AppKit、実機2件のプレビュー、署名と起動を確認。残りは検証用クリップで複数回の反復を適用し、複製の再取得・選択・Undoを実機確認する。
 - [Phase 18 ステップ入力](.agents/old/progress.md)実装・導入完了。最終整理後に代替47件、AppKit、実機4音のクリップで下書き、署名と起動を確認。残りは検証用クリップで適用・Undoとキー入力による試聴を確認する。
+
+## Prism XT 実機確認
+- tests/bitwig.py を作成。7ツール実機接続、4種類の変更・復元で896全値の誤差0。次は一時MIDIで発音確認。
+- prism.patch で自動manifest有効、build.sh 最後に再署名。build/previous.K58lFd に退避し更新。署名・diff一致、indexed=true、New 5 先頭に挿入。初回0→896項目、PX 122を取得。次はstdio往復。
+- ユーザー用VST3に新規配置、署名・diff一致。New 5 でID挿入タイムアウト。moduleinfo.json がなくMCPはID不明のため上流の自動生成を有効化して検証。
+- 導入と検証を開始。完了条件は個人用 VST3 への配置、Bitwig の認識・発音、検証専用トラックで MCP 操作と復元。
+- [開発計画](vst/prism%20xt/PLAN.md) の Phase 1〜10 初版は[完了履歴](.agents/old/progress.md)参照。外部ホストと JUCE 直接描画で検証。Bitwig への導入なし。
+- 次は検証用プロジェクトで従来状態の読込、GUI 操作、テンポ同期、負荷と聴感、保存再読込、MCP が公開する PX 項目数と停止中の1値変更・復帰を照合。MCP の分析は設定のみ。GUI 操作ツールはタイムアウトしたため実ホストでのマウス操作は未確認。
+
+## Bitwig MCP 制作機能5〜8（2027-01-01）
+- 着手。DENS8全公開音色パラメーター、単独レンダーと解析、PHAZ6・DENS8の推薦、ドラムキット自動配置を実装・テスト・ビルド・実機検証し使用例を残す。既存の1〜4、別件のPrism XTは維持。次は既存コードとの接続調査。
+- DENS8の104項目をヘッダーから抽出し、621件のFXPとPHAZ6を推薦に接続。New 4の検証用DENS8で公開ラベルを照合。次は解析とキット、テスト。
+- 解析は既存PresetAcousticsとFFTを全区間に適用。DrumKitとProductionToolを追加。インデックスで909の11候補を確認。初回コンパイルの変数衝突を修正し、テストと実機検証へ。
+- 初回 test bwextension 成功。旧版を before-device-tools.LEfIHr に退避、導入・cmp一致。別件のNew 5がアクティブのため再起動保留。合成WAV・全項目・推薦テストを追加。
+
+## PHAZ6・DENS8 CLAP
+- 両製品のCLAP対応を確認し、不足があれば補う。完了条件はビルドとホストからの認識確認。既存差分は維持。
+- CLAPターゲットは既存だが実体なし。両build.shに生成と署名、DENS8 CMakeLists.txtに音色同梱を追加。次は両build.shを検証。

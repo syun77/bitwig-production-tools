@@ -62,6 +62,22 @@ public final class BitwigDens8 {
         SynthEdits.require("dens8", condition, reason);
     }
 
+    private static List<Spec> controls(Address address, boolean edge) {
+        var base = address.includeMacros() ? (edge ? ALL_EDGE : ALL) : (edge ? BASE_EDGE : SPECS);
+        if (!address.allParameters()) return base;
+        var specs = new ArrayList<>(base);
+        SynthFactory.DENS.labels().forEach((id,label) -> {
+            if (base.stream().anyMatch(s -> s.id().equals(id))) return;
+            specs.add(switch (id) {
+                case "Polyphony", "UnisonVoices" -> new Spec(id,label,"voices",x->1+Math.round(x*31));
+                case "Osc1Pitch","Osc2Pitch","Transpose" -> new Spec(id,label,"semitones",x->48*x-24);
+                case "Tune" -> new Spec(id,label,"cents",x->200*x-100);
+                default -> new Spec(id,label,"normalized",x->x);
+            });
+        });
+        return specs;
+    }
+
     record State(Address address, Identity identity, Map<String, Raw> raw, Map<String,String> paths,
                  Map<String,Double> values, Dens8Bridge.View view, boolean edge) implements SynthEdits.Snapshot<Double> {
         public double normalized(String key, Double value) { return value; }
@@ -80,7 +96,7 @@ public final class BitwigDens8 {
             require(paths.equals(now.paths) && raw.equals(now.raw), "Stale revision. Inspect again.");
         }
         List<Spec> baseSpecs() { return edge ? BASE_EDGE : SPECS; }
-        List<Spec> specs() { return address.includeMacros() ? (edge ? ALL_EDGE : ALL) : baseSpecs(); }
+        List<Spec> specs() { return controls(address,edge); }
         boolean complete() { return values.size() == specs().size(); }
         public Map<String,Object> response() {
             var entries = new LinkedHashMap<String,Object>();
@@ -115,7 +131,7 @@ public final class BitwigDens8 {
         var paths = new LinkedHashMap<String,String>();
         var values = new LinkedHashMap<String,Double>();
         boolean edge = scan.labels().containsKey(EDGE.label());
-        for (Spec spec : address.includeMacros() ? (edge ? ALL_EDGE : ALL) : (edge ? BASE_EDGE : SPECS)) {
+        for (Spec spec : controls(address,edge)) {
             String path = scan.uniquePath(spec.label());
             if (path == null) continue;
             double x = scan.raw().get(path).value();
@@ -174,10 +190,15 @@ public final class BitwigDens8 {
     }
 
     public synchronized Map<String,Object> inspect(String project, int track, int device, boolean includeMacros) {
+        return inspect(project,track,device,includeMacros,false);
+    }
+
+    public synchronized Map<String,Object> inspect(String project,int track,int device,boolean includeMacros,boolean all) {
         require(project != null && !project.isBlank() && track >= 0 && device >= 0, "Invalid target");
-        State state = host.read(new Address(project, track, device, includeMacros), null);
+        State state = host.read(new Address(project, track, device, includeMacros, all), null);
         var result = new LinkedHashMap<>(state.response());
         String target = SynthEdits.id();
+        if (all) result.put("step_intervals", SynthFactory.DENS.steps());
         result.put("target_id", target);
         result.put("revision", session.remember(target, state));
         return result;
@@ -229,6 +250,34 @@ public final class BitwigDens8 {
         return x;
     }
 
+    public synchronized Map<String,Object> preset(String target,String revision,String id) {
+        State state = session.target(target,revision);
+        require(state.address.allParameters(),"Inspect with all_parameters=true first");
+        var patch = SynthFactory.patch(id);
+        require(patch != null,"Unknown DENS8 preset_id");
+        var values = new LinkedHashMap<>(patch);
+        values.putIfAbsent("VoiceReassign",0.);
+        values.putIfAbsent("Osc2Keytrack",1.);
+        var changes = new ArrayList<Map<String,Object>>();
+        values.forEach((key,to)-> {
+            Double from = state.values.get(key);
+            require(from!=null,"Missing "+key);
+            double value = quantize(key,to);
+            if (Math.abs(from-value)>2*EPSILON)
+                changes.add(Map.of("key",key,"from",from,"to",value));
+        });
+        if (changes.isEmpty()) {
+            state.check(session.reread(state));
+            return Map.of("status","unchanged","changes",changes);
+        }
+        return plan(target,revision,changes);
+    }
+
+    private static double quantize(String key,double x) {
+        Integer steps = SynthFactory.DENS.steps().get(key);
+        return steps == null ? x : Math.round(x*steps)/(double)steps;
+    }
+
     public synchronized Map<String,Object> plan(String target, String revision, List<?> rows) {
         State state = session.target(target, revision);
         require(state.complete(), "Incomplete DENS8 mapping");
@@ -243,6 +292,7 @@ public final class BitwigDens8 {
             String key = (String)row.get("key");
             require(state.values.containsKey(key) && !edits.containsKey(key), "Invalid or duplicate key: " + key);
             double from = normalized(row.get("from")), to = normalized(row.get("to"));
+            if (state.address.allParameters()) to = quantize(key,to);
             require(state.matches(key, from) && Math.abs(state.values.get(key) - to) > 2 * EPSILON,
                 "Incorrect from or unchanged to: " + key);
             edits.put(key, to);

@@ -14,11 +14,17 @@ import java.util.function.Function;
 public final class SynthTool {
     public static SyncToolSpecification dens8(BitwigDens8 synth, StructuredLogger logger) {
         return tool("dens8_inspect", logger,
-            "Read 12 DENS8 controls and Dens8Edge on v0.7. Set include_macros=true to also inspect and edit M1-M4 levels. Includes routes and effective values when available.",
+            "Set all_parameters=true for all synth controls. Default reads 12 DENS8 controls and Dens8Edge on v0.7. Set include_macros=true to also inspect and edit M1-M4 levels. Includes routes and effective values when available.",
             Map.of("project_name", STRING, "track_index", INDEX, "device_index", INDEX,
-                "include_macros", "{\"type\":\"boolean\"}"), a -> synth.inspect((String)a.get("project_name"),
-                (int)a.get("track_index"), (int)a.get("device_index"), Boolean.TRUE.equals(a.get("include_macros"))),
-            Set.of("include_macros"));
+                "all_parameters", "{\"type\":\"boolean\"}", "include_macros", "{\"type\":\"boolean\"}"), a -> synth.inspect((String)a.get("project_name"),
+                (int)a.get("track_index"), (int)a.get("device_index"), Boolean.TRUE.equals(a.get("include_macros")), Boolean.TRUE.equals(a.get("all_parameters"))),
+            Set.of("include_macros","all_parameters"));
+    }
+
+    public static SyncToolSpecification preset(BitwigDens8 synth, StructuredLogger logger) {
+        return tool("dens8_preset_plan",logger,"Preview factory preset from preset_recommend or template:supersaw. Requires all_parameters. Leaves macros and Edge unchanged.",
+            Map.of("target_id",STRING,"revision",STRING,"preset_id",STRING),
+            a->synth.preset((String)a.get("target_id"),(String)a.get("revision"),(String)a.get("preset_id")));
     }
 
     public static SyncToolSpecification getView(BitwigDens8 synth, StructuredLogger logger) {
@@ -40,9 +46,9 @@ public final class SynthTool {
 
     public static SyncToolSpecification plan(BitwigDens8 session, StructuredLogger logger) {
         return tool("dens8_plan", logger,
-            "Preview up to 13 controls plus M1-M4 if inspected with include_macros. Use normalized from/to (0..1), not display units. No writes.",
+            "Preview inspected controls plus M1-M4 if inspected with include_macros. Use normalized from/to (0..1), not display units. No writes.",
             Map.of("target_id", STRING, "revision", STRING, "changes", """
-                {"type":"array","minItems":1,"maxItems":17,"items":{"type":"object","additionalProperties":false,
+                {"type":"array","minItems":1,"maxItems":109,"items":{"type":"object","additionalProperties":false,
                  "required":["key","from","to"],"properties":{"key":{"type":"string","minLength":1},
                  "from":{"type":"number","minimum":0,"maximum":1},"to":{"type":"number","minimum":0,"maximum":1}}}}
                 """), a -> session.plan((String) a.get("target_id"), (String) a.get("revision"), (List<?>) a.get("changes")));

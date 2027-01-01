@@ -382,6 +382,7 @@ public class BitwigApiFacade {
             Track track = trackBank.getItemAt(trackIndex);
             track.name().markInterested();
             track.channelId().markInterested();
+            track.position().markInterested();
             track.exists().markInterested();
             track.trackType().markInterested();
             track.isGroup().markInterested();
@@ -1848,7 +1849,7 @@ public class BitwigApiFacade {
 
             // Set the parameter value
             RemoteControl parameter = deviceParameterBank.getParameter(parameterIndex);
-            parameter.value().set(value);
+            parameter.value().setImmediately(value);
 
             logger.info("BitwigApiFacade: Successfully set parameter " + parameterIndex + " to " + value);
         });
@@ -1890,7 +1891,7 @@ public class BitwigApiFacade {
                     Map.of("parameter_index", parameterIndex)
                 );
             }
-            parameter.value().set(value);
+            parameter.value().setImmediately(value);
             return null;
         });
     }
@@ -1923,7 +1924,7 @@ public class BitwigApiFacade {
                         Map.of("parameter_index", setting.parameter_index())
                     );
                 }
-                parameter.value().set(setting.value());
+                parameter.value().setImmediately(setting.value());
             }
             return null;
         });
@@ -4169,6 +4170,51 @@ public class BitwigApiFacade {
         });
     }
 
+    private Track insertionTrack(int index, Object expectedName, String operation) {
+        Track track = resolveTrack(index, null, null, operation).track();
+        if (track.position().get() != index || track.isGroup().get() || track.channelId().get().isBlank()
+                || !track.name().get().equals(expectedName)) {
+            throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
+                "Track bank and arranger target must match a non-group track");
+        }
+        return track;
+    }
+
+    public Map<String, Object> selectTrack(String project, int index) {
+        String op = "track_select";
+        String id = onActiveProject(project, op, name -> {
+            Track track = resolveTrack(index, null, null, op).track();
+            String channel = track.channelId().get();
+            if (channel.isBlank()) throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, op, "Missing channel ID");
+            track.selectInEditor();
+            return channel;
+        });
+        return awaitTrack(project, index, id, op, track -> id.equals(cursorTrack.channelId().get())
+            ? Map.of("track_index", index, "track_name", track.name().get(), "verified", true) : null);
+    }
+
+    private Map<String, Object> awaitTrack(String project, int index, String channel, String op,
+            Function<Track, Map<String, Object>> read) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        do {
+            try {
+                Thread.sleep(40);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new BitwigApiException(ErrorCode.OPERATION_FAILED, op, "Interrupted during verification");
+            }
+            var result = onActiveProject(project, op, name -> {
+                Track track = resolveTrack(index, null, null, op).track();
+                if (!channel.equals(track.channelId().get()))
+                    throw new BitwigApiException(ErrorCode.OPERATION_FAILED, op, "Track changed during verification");
+                return read.apply(track);
+            });
+            if (result != null) return result;
+        } while (System.nanoTime() < deadline);
+        throw new BitwigApiException(ErrorCode.BITWIG_TIMEOUT, op,
+            "Track change not confirmed. Read back the target and check automation before retrying.");
+    }
+
     public Map<String, Object> insertFm4AtCursorStart(String project, int trackIndex,
             java.util.function.IntFunction<Map<String, Object>> readChains, String operation) {
         return insertAtCursor(project, trackIndex, "bitwig", FM4_ID.toString(), "FM-4", true, true, readChains, operation);
@@ -4186,15 +4232,14 @@ public class BitwigApiFacade {
             throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Select an empty instrument track");
         }
         int index = atStart ? 0 : devices.size();
-        onActiveProject(project, operation, name -> {
-            if (!cursorTrack.exists().get() || cursorTrack.isGroup().get()
-                    || (requireEmpty && !"Instrument".equalsIgnoreCase(cursorTrack.trackType().get()))
-                    || cursorTrack.position().get() != trackIndex
-                    || !cursorTrack.name().get().equals(before.get("track_name"))) {
-                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation,
-                    "The selected track must match track_index and support this insertion");
+        String channel = onActiveProject(project, operation, name -> {
+            Track track = insertionTrack(trackIndex, before.get("track_name"), operation);
+            boolean selected = track.channelId().get().equals(cursorTrack.channelId().get());
+            if (requireEmpty && (!selected || !"Instrument".equalsIgnoreCase(track.trackType().get()))) {
+                throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Select an empty instrument track");
             }
-            InsertionPoint point = atStart ? cursorChainStart : cursorChainEnd;
+            InsertionPoint point = requireEmpty ? (atStart ? cursorChainStart : cursorChainEnd)
+                : (atStart ? track.startOfDeviceChainInsertionPoint() : track.endOfDeviceChainInsertionPoint());
             switch (format) {
                 case "bitwig" -> point.insertBitwigDevice(UUID.fromString(id));
                 case "vst3" -> point.insertVST3Device(id);
@@ -4202,7 +4247,7 @@ public class BitwigApiFacade {
                 case "vst2" -> point.insertVST2Device(Integer.parseInt(id));
                 default -> throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Unknown device format");
             }
-            return name;
+            return track.channelId().get();
         });
 
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
@@ -4211,8 +4256,17 @@ public class BitwigApiFacade {
             if (chain.get("devices") instanceof List<?> ordered && ordered.size() == devices.size() + 1
                     && ordered.get(index) instanceof Map<?, ?> device
                     && device.get("name") instanceof String name && expectedName.equalsIgnoreCase(name)) {
-                onActiveProject(project, operation, current -> current);
-                return Map.of("track_index", trackIndex, "device_index", index, "device_name", name,
+                // Inserting the first instrument can rename an unnamed track. Wait for the
+                // controller bank to catch up, keeping the channel ID pinned across that rename.
+                boolean ready = onActiveProject(project, operation, current -> {
+                    Track target = resolveTrack(trackIndex, null, null, operation).track();
+                    if (!channel.equals(target.channelId().get()) || target.position().get() != trackIndex
+                            || Boolean.TRUE.equals(chain.get("truncated"))) {
+                        throw new BitwigApiException(ErrorCode.OPERATION_FAILED, operation, "Target changed during insertion");
+                    }
+                    return target.name().get().equals(chain.get("track_name"));
+                });
+                if (ready) return Map.of("track_index", trackIndex, "device_index", index, "device_name", name,
                     "verified", true, "chain", chain);
             }
             try {
@@ -4275,6 +4329,28 @@ public class BitwigApiFacade {
 
     public Map<String, Object> changeTrack(ProjectObjectChange request) {
         String operation = ProjectObjectChange.TRACK;
+        if (request.action() instanceof TrackLevel change) {
+            int index = request.trackIndex();
+            Function<Track, Parameter> parameter = switch (change.control()) {
+                case "volume" -> Track::volume;
+                case "pan" -> Track::pan;
+                default -> throw unsupportedObjectAction(operation);
+            };
+            String id = onActiveProject(request.projectName(), operation, name -> {
+                Track track = resolveTrack(index, null, null, operation).track();
+                String channel = track.channelId().get();
+                if (channel.isBlank()) throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, "Missing channel ID");
+                parameter.apply(track).setImmediately(change.value());
+                return channel;
+            });
+            return awaitTrack(request.projectName(), index, id, operation, track -> {
+                Parameter p = parameter.apply(track);
+                double actual = p.value().get();
+                if (!Double.isFinite(actual) || Math.abs(actual - change.value()) > 1e-5) return null;
+                return Map.of("project_name", request.projectName(), "track_index", index, "requested", true,
+                    "verified", true, "parameter", change.control(), "value", actual, "display_value", p.displayedValue().get());
+            });
+        }
         return onActiveProject(request.projectName(), operation, name -> {
             Track track = resolveTrack(request.trackIndex(), null, null, operation).track();
             switch (request.action()) {
@@ -4284,13 +4360,6 @@ public class BitwigApiFacade {
                         case "mute" -> track.mute().set(change.enabled());
                         case "solo" -> track.solo().set(change.enabled());
                         case "arm" -> track.arm().set(change.enabled());
-                        default -> throw unsupportedObjectAction(operation);
-                    }
-                }
-                case TrackLevel change -> {
-                    switch (change.control()) {
-                        case "volume" -> track.volume().set(change.value());
-                        case "pan" -> track.pan().set(change.value());
                         default -> throw unsupportedObjectAction(operation);
                     }
                 }

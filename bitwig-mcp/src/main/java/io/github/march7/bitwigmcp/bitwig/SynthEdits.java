@@ -9,7 +9,8 @@ import java.util.function.LongSupplier;
 
 // Each instrument owns its own history. Call only under the session lock.
 final class SynthEdits<V, S extends SynthEdits.Snapshot<V>> {
-    record Address(String project, int track, int device, boolean includeMacros) {
+    record Address(String project, int track, int device, boolean includeMacros, boolean allParameters) {
+        Address(String project, int track, int device, boolean macros) { this(project, track, device, macros, false); }
         Address(String project, int track, int device) { this(project, track, device, false); }
     }
     record Identity(WeakReference<Object> project, WeakReference<Object> track, WeakReference<Object> device) {

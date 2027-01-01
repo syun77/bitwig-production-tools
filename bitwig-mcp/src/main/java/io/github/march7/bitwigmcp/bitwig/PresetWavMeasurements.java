@@ -234,8 +234,8 @@ public record PresetWavMeasurements(int sampleRate, int bitDepth, long frames, d
         }
     }
 
-    private static final class Spectrum {
-        private final PresetAcoustics.Analyzer analyzer;
+    static final class Spectrum {
+        final PresetAcoustics.Analyzer analyzer;
         private final double[] stereoPower = new double[FFT_SIZE/2+1];
         private final double[] left = new double[FFT_SIZE];
         private final double[] right = new double[FFT_SIZE];

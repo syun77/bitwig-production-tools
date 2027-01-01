@@ -23,9 +23,16 @@ if [[ ! -f ignore/dependencies-$revision ]]; then
 fi
 printf 'SST_VERSION_INFO\n%.7s\n-no-tag-\nmain\nLocal-%.7s\n' "$revision" "$revision" > BUILD_VERSION
 cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DOBXF_BUILD_TESTS=ON -DCOPY_PLUGIN_AFTER_BUILD=OFF
-cmake --build "$build" --parallel "${JOBS:-6}" --target OB-Xf_VST3 obxf-tests
-bundle="$build/OB-Xf_artefacts/Release/VST3/DENS8.vst3"
-codesign --force --sign - "$bundle"
-codesign --verify --strict "$bundle"
+cmake --build "$build" --parallel "${JOBS:-6}" --target OB-Xf_VST3 OB-Xf_CLAP obxf-tests
+release="$build/OB-Xf_artefacts/Release"
+bundles=("$release/VST3/DENS8.vst3" "$release/CLAP/DENS8.clap")
+if [[ "$(uname)" == Darwin ]]; then
+    for bundle in "${bundles[@]}"; do
+        codesign --force --sign - "$bundle"
+        codesign --verify --strict "$bundle"
+    done
+fi
 DENS8_DOCUMENT_FOLDER="$PWD/$build/test-data" "$build/src/tests/obxf-tests_artefacts/Release/obxf-tests"
-echo "$PWD/$bundle"
+for bundle in "${bundles[@]}"; do
+    echo "$PWD/$bundle"
+done

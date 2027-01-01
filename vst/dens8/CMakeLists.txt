@@ -319,11 +319,13 @@ add_subdirectory(assets)
 
 # The upstream packager installs OB-Xf assets into its own vendor directory.
 if(APPLE AND NOT OBXF_IS_IOS)
-    add_custom_command(TARGET OB-Xf_VST3 POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_SOURCE_DIR}/assets/installer/Surge Synth Team/OB-Xf/Patches"
-            "$<TARGET_BUNDLE_DIR:OB-Xf_VST3>/Contents/Resources/DENS8/Patches"
-        VERBATIM)
+    foreach(pluginTarget IN ITEMS OB-Xf_VST3 OB-Xf_CLAP)
+        add_custom_command(TARGET ${pluginTarget} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_SOURCE_DIR}/assets/installer/Surge Synth Team/OB-Xf/Patches"
+                "$<TARGET_BUNDLE_DIR:${pluginTarget}>/Contents/Resources/DENS8/Patches"
+            VERBATIM)
+    endforeach()
 endif()
 
 option(OBXF_BUILD_TESTS "Build OB-Xf test suite" OFF)

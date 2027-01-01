@@ -221,3 +221,10 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - ループ編集では、選択応答の loop がない場合はクリップの反復が無効。editor=true の edit_loop_start / edit_loop_length は丸め前の値。再生開始とループ開始が一致し、全音が1周期に収まる場合だけ編集できる。実機で4拍のクリップに2拍ループを設定し、4音が比較表示で8音に展開されることと境界超過の拒否を確認。
 
 - arrangement_selected_note_clips の editor=true で複数選択時は edit_options の各候補の版を使用。実機の2クリップで arrangement_event_expression の expected_revision と expected_curve を指定して Pan を+25%に置換、points=[]で空に戻し、他方とノートの不変を確認した。
+
+### デバイスの挿入と基準値（2027-01-01）
+
+- macOS の plugin_inventory は標準パスの実体、Bitwig 索引、挿入 ID を分けて扱う。内蔵索引 v25 の UUID はヘッダー表と各エントリーの両方で照合する。Bitwig 更新時は FM-4・Tool の既知 UUID と突き合わせ、未対応形式で ID を推測しない。
+- 初回音源挿入でトラックが自動改名される。挿入前はトラック番号と名前、挿入後は channelId と位置、チェーン増分、名前追従を確認する。別トラックを選択したまま DENS8、Chorus+、Delay-2、Reverb を順に挿入できた。
+- native_device_parameters で Delay-2 の拍数は 1〜16。列挙型のキーは定義の実 ID を使い、PxU(int) で基準値を書き Daj() で照合する。Reverb の PRE-DELAY は表示入力 ms、内部秒。Mix と残響時間を含む3値は Undo 1回で戻せる。アレンジャーのポイントがあるときは基準値編集を拒否する。
+- volume と pan は setImmediately 後に別のスケジュールで読み戻す。実機で .56 が −9.1 dB、.35 が −30 %。デバイスのリモートも即時設定で Chorus+ Mix の反映を確認。継続的な変化にはオートメーションを使う。

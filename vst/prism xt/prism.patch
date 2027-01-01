@@ -1,0 +1,211 @@
+diff --git a/src/common/CMakeLists.txt b/src/common/CMakeLists.txt
+index 327e74e..370da6d 100644
+--- a/src/common/CMakeLists.txt
++++ b/src/common/CMakeLists.txt
+@@ -418,3 +418,4 @@ target_include_directories(${PROJECT_NAME} PUBLIC
+   dsp/utilities
+   dsp/vembertech
+ )
++target_compile_definitions(surge-common PRIVATE PRISM_FACTORY_DATA="${CMAKE_SOURCE_DIR}/resources/data")
+diff --git a/src/common/SurgeStorage.cpp b/src/common/SurgeStorage.cpp
+index bb8def6..b4acf4e 100644
+--- a/src/common/SurgeStorage.cpp
++++ b/src/common/SurgeStorage.cpp
+@@ -187,20 +187,14 @@ SurgeStorage::SurgeStorage(const SurgeStorage::SurgeStorageConfig &config) : oth
+ #if MAC
+     if (!hasSuppliedDataPath)
+     {
+-        auto shareddp = sst::plugininfra::paths::bestLibrarySharedFolderPathFor(sxt);
+-        auto userdp = sst::plugininfra::paths::bestLibrarySharedFolderPathFor(sxt, true);
+-
+-        if (fs::is_directory(userdp))
+-            datapath = userdp;
+-        else
+-            datapath = shareddp;
++        datapath = fs::path{PRISM_FACTORY_DATA};
+     }
+     else
+     {
+         datapath = fs::path{suppliedDataPath};
+     }
+ 
+-    userDataPath = sst::plugininfra::paths::bestDocumentsFolderPathFor("Surge XT");
++    userDataPath = sst::plugininfra::paths::bestDocumentsFolderPathFor("Prism XT");
+ 
+     // These are how I test a broken windows install for documents
+     // userDataPath = fs::path{"/good/luck/bozo"};
+diff --git a/src/surge-xt/CMakeLists.txt b/src/surge-xt/CMakeLists.txt
+index 25897a3..be6b11c 100644
+--- a/src/surge-xt/CMakeLists.txt
++++ b/src/surge-xt/CMakeLists.txt
+@@ -16,18 +16,17 @@ juce_add_binary_data(surge-xt-binary
+ )
+ 
+ if(WIN32 AND ${CMAKE_SIZEOF_VOID_P} EQUAL 4)
+-  set(SURGE_XT_PRODUCT_NAME "Surge XT (32-bit)")
++  set(SURGE_XT_PRODUCT_NAME "Prism XT (32-bit)")
+ else()
+-  set(SURGE_XT_PRODUCT_NAME "Surge XT")
++  set(SURGE_XT_PRODUCT_NAME "Prism XT")
+ endif()
+ 
+ juce_add_plugin(${PROJECT_NAME}
+   PRODUCT_NAME ${SURGE_XT_PRODUCT_NAME}
+-  COMPANY_NAME "Surge Synth Team"
+-  COMPANY_WEBSITE "https://surge-synth-team.org/"
+-  BUNDLE_ID "org.surge-synth-team.surge-xt"
+-  PLUGIN_MANUFACTURER_CODE VmbA
+-  PLUGIN_CODE SgXT
++  COMPANY_NAME "Bitwig Production Tools"
++  BUNDLE_ID "local.bitwigproductiontools.prismxt"
++  PLUGIN_MANUFACTURER_CODE BpTl
++  PLUGIN_CODE PrXt
+ 
+   ICON_BIG "${CMAKE_SOURCE_DIR}/resources/surge-xt/SurgeLogo.png"
+ 
+@@ -44,7 +43,7 @@ juce_add_plugin(${PROJECT_NAME}
+   COPY_PLUGIN_AFTER_BUILD ${SURGE_COPY_AFTER_BUILD}
+ 
+   VST3_CATEGORIES Instrument Synth
+-  VST3_AUTO_MANIFEST FALSE
++  VST3_AUTO_MANIFEST TRUE
+ 
+   VST2_CATEGORY kPlugCategSynth
+ 
+@@ -62,7 +61,7 @@ juce_add_plugin(${PROJECT_NAME}
+ 
+ if(SURGE_BUILD_CLAP)
+   clap_juce_extensions_plugin(TARGET surge-xt
+-    CLAP_ID "org.surge-synth-team.surge-xt"
++    CLAP_ID "local.bitwigproductiontools.prismxt"
+ 
+     CLAP_SUPPORTS_CUSTOM_FACTORY 1
+     CLAP_FEATURES "instrument" "synthesizer" "stereo" "free and open source")
+@@ -252,7 +251,7 @@ if(APPLE)
+   )
+ endif()
+ 
+-surge_juce_package(${PROJECT_NAME} "Surge XT")
++surge_juce_package(${PROJECT_NAME} "Prism XT")
+ 
+ if (${SURGE_BUILD_TESTRUNNER})
+   add_subdirectory(xt-tests)
+diff --git a/src/surge-xt/SurgeSynthProcessor.cpp b/src/surge-xt/SurgeSynthProcessor.cpp
+index 67a18fa..63f93cb 100644
+--- a/src/surge-xt/SurgeSynthProcessor.cpp
++++ b/src/surge-xt/SurgeSynthProcessor.cpp
+@@ -42,6 +42,24 @@
+ #include "gui/UndoManager.h"
+ 
+ //==============================================================================
++#include "../../../prism/Bridge.h"
++#include "../../../prism/Panel.h"
++
++struct PrismEditor final : SurgeSynthEditor
++{
++    prism::Panel panel;
++    PrismEditor(SurgeSynthProcessor &p) : SurgeSynthEditor(p), panel(*p.prismBridge, *this)
++    {
++        addChildComponent(panel);
++        resized();
++    }
++    void resized() override
++    {
++        SurgeSynthEditor::resized();
++        panel.setBounds(getLocalBounds());
++    }
++};
++
+ SurgeSynthProcessor::SurgeSynthProcessor()
+     : juce::AudioProcessor(BusesProperties()
+                                .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+@@ -83,6 +101,7 @@ SurgeSynthProcessor::SurgeSynthProcessor()
+     DBG(oss.str());
+ #endif
+ 
++    prismBridge = std::make_unique<prism::Bridge>(*this);
+     auto parent = std::make_unique<juce::AudioProcessorParameterGroup>("Root", "Root", "|");
+     auto macroG = std::make_unique<juce::AudioProcessorParameterGroup>("macros", "Macros", "|");
+ 
+@@ -487,6 +506,7 @@ void SurgeSynthProcessor::prepareToPlay(double sr, int samplesPerBlock)
+         return;
+     }
+ 
++    prismBridge->engine.prepare(sr);
+     surge->setSamplerate(sr);
+     oscCheckStartup = true;
+ 
+@@ -568,6 +588,27 @@ void SurgeSynthProcessor::processBlock(juce::AudioBuffer<float> &buffer,
+         return;
+     }
+ 
++    auto &engine = prismBridge->engine;
++    if (prismBridge->mode->get() > 0.5f)
++    {
++        if (!engine.active)
++        {
++            surge->stopSound();
++            surge->audio_processing_active = false;
++            engine.active = true;
++        }
++        if (bypassParameter->getValue() > 0.5f)
++        {
++            buffer.clear();
++            engine.reset();
++            return;
++        }
++        prismBridge->run(buffer, midiMessages, getPlayHead());
++        return;
++    }
++    if (engine.active)
++        engine.reset();
++
+     if (bypassParameter->getValue() > 0.5)
+     {
+         if (priorCallWasProcessBlockNotBypassed)
+@@ -1449,7 +1490,7 @@ juce::AudioProcessorEditor *SurgeSynthProcessor::createEditor()
+ {
+     if (surge)
+     {
+-        return new SurgeSynthEditor(*this);
++        return new PrismEditor(*this);
+     }
+     else
+     {
+@@ -1474,6 +1515,7 @@ void SurgeSynthProcessor::getStateInformation(juce::MemoryBlock &destData)
+     unsigned int stateSize = surge->saveRaw(&data);
+     destData.setSize(stateSize);
+     destData.copyFrom(data, 0, stateSize);
++    prismBridge->save(destData);
+ }
+ 
+ void SurgeSynthProcessor::setStateInformation(const void *data, int sizeInBytes)
+@@ -1481,6 +1523,8 @@ void SurgeSynthProcessor::setStateInformation(const void *data, int sizeInBytes)
+     if (!surge)
+         return;
+ 
++    sizeInBytes = prismBridge->load(data, sizeInBytes);
++    if (sizeInBytes <= 0) return;
+     surge->enqueuePatchForLoad(data, sizeInBytes);
+     surge->processAudioThreadOpsWhenAudioEngineUnavailable();
+     if (surge->audio_processing_active)
+diff --git a/src/surge-xt/SurgeSynthProcessor.h b/src/surge-xt/SurgeSynthProcessor.h
+index 7d01a85..d2e4bb0 100644
+--- a/src/surge-xt/SurgeSynthProcessor.h
++++ b/src/surge-xt/SurgeSynthProcessor.h
+@@ -41,6 +41,7 @@
+ #include <execinfo.h>
+ #endif
+ 
++namespace prism { struct Bridge; }
+ namespace Surge
+ {
+ namespace GUI
+@@ -519,6 +520,7 @@ class SurgeSynthProcessor : public juce::AudioProcessor,
+     bool warnedAboutBadConfig{false};
+ 
+   public:
++    std::unique_ptr<prism::Bridge> prismBridge;
+     std::unique_ptr<Surge::GUI::UndoManager> undoManager;
+ 
+ #if HAS_CLAP_JUCE_EXTENSIONS

@@ -125,7 +125,7 @@ def open_companion(tool, result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=61169)
-    parser.add_argument("--timeout", type=float, help="Seconds per request (15 by default, 720 for transcription)")
+    parser.add_argument("--timeout", type=float, help="Seconds per request (15 by default, 720 for transcription, 120 for track and kit tools)")
     parser.add_argument("--wait", type=float, default=0, help="Seconds to wait for Bitwig or the named tool")
     actions = parser.add_subparsers(dest="action", required=True)
     list_parser = actions.add_parser("list", help="List current tool names")
@@ -139,7 +139,7 @@ def main():
     if args.action == "call" and args.open_companion and args.tool not in ("sample_audition_batch", "preset_audition_batch"):
         parser.error("--open-companion requires sample_audition_batch or preset_audition_batch")
     if args.timeout is None:
-        args.timeout = 720 if getattr(args, "tool", None) == "arrangement_transcribe_to_midi" else 15
+        args.timeout = 720 if getattr(args, "tool", None) == "arrangement_transcribe_to_midi" else 120 if getattr(args, "tool", None) in ("track_analyze","track_render","drum_kit_build") else 15
     if not 1 <= args.port <= 65535 or not args.timeout > 0 or not args.wait >= 0:
         parser.error("Specify a valid port, positive timeout, and nonnegative wait")
     client = None

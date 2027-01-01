@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.features.samples;
 
+import io.github.march7.bitwigmcp.bitwig.TrackMeter;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
@@ -9,12 +10,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Bounded PCM WAV analysis without java.desktop. */
-record SampleAudio(double duration, int channels, List<String> tags) {
+public record SampleAudio(double duration, int channels, List<String> tags) {
     static SampleAudio readWav(Path path) throws IOException {
         return readWav(path, null);
     }
 
     static SampleAudio readWav(Path path, SampleSpectrum spectrum) throws IOException {
+        return readWav(path,spectrum,null);
+    }
+
+    public static java.util.Map<String,Object> measure(Path path) throws IOException {
+        var meter = new TrackMeter();
+        readWav(path,null,meter);
+        return meter.result();
+    }
+
+    private static SampleAudio readWav(Path path,SampleSpectrum spectrum,TrackMeter meter) throws IOException {
         try (var file = new RandomAccessFile(path.toFile(), "r")) {
             if (file.readInt() != 0x52494646) throw new IOException("Expected RIFF WAV");
             file.skipBytes(4);
@@ -53,6 +64,22 @@ record SampleAudio(double duration, int channels, List<String> tags) {
 
             long frames = dataLength / align;
             double duration = (double) frames / rate;
+            if (meter != null) {
+                if (rate<8000 || channels>2 || dataLength%align!=0) throw new IOException("Expected mono/stereo WAV >= 8 kHz");
+                file.seek(dataOffset);
+                meter.start(rate,channels);
+                var block = ByteBuffer.allocate(4096*align).order(ByteOrder.LITTLE_ENDIAN);
+                for (long i=0;i<frames;i++) {
+                    if (i%4096==0) {
+                        file.readFully(block.array(),0,(int)Math.min(frames-i,4096)*align);
+                        block.rewind();
+                    }
+                    double l=readSample(block,encoding,bits), r=channels==1?l:readSample(block,encoding,bits);
+                    if (!(Math.abs(l)<1e9 && Math.abs(r)<1e9)) throw new IOException("Invalid sample");
+                    meter.accept(l,r);
+                }
+                return new SampleAudio(duration,channels,List.of());
+            }
             if (spectrum != null) {
                 if (rate < 8000) throw new IOException("Sample rate below 8 kHz");
                 int count = (int) Math.min(frames, Math.min(rate * 12L, 48_000_000L / align));

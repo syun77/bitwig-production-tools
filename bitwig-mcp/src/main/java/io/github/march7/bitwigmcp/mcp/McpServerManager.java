@@ -29,6 +29,7 @@ import io.github.march7.bitwigmcp.mcp.tool.TransportTool;
 import io.github.march7.bitwigmcp.mcp.tool.TransportControlTool;
 import io.github.march7.bitwigmcp.mcp.tool.DeviceParamTool;
 import io.github.march7.bitwigmcp.mcp.tool.UtilityDeviceTool;
+import io.github.march7.bitwigmcp.mcp.tool.ProductionTool;
 import io.github.march7.bitwigmcp.mcp.tool.DrumMachineTool;
 import io.github.march7.bitwigmcp.mcp.tool.BrowserInventoryTool;
 import io.github.march7.bitwigmcp.mcp.tool.SampleIndexTool;
@@ -266,12 +267,18 @@ public class McpServerManager {
                 SampleLoadTool.specification(sampleIndex, bitwigApiFacade, arrangementController, structuredLogger),
                 BrowserInventoryTool.chains(arrangementController, structuredLogger),
                 DrumMachineTool.specification(bitwigApiFacade, structuredLogger),
+                ProductionTool.track(arrangementController,structuredLogger,false),
+                ProductionTool.track(arrangementController,structuredLogger,true),
+                ProductionTool.kit(sampleIndex,bitwigApiFacade,arrangementController,structuredLogger),
                 UtilityDeviceTool.utility(bitwigApiFacade, structuredLogger),
                 UtilityDeviceTool.nestedInsert(arrangementController, structuredLogger),
                 UtilityDeviceTool.nestedParameters(arrangementController, structuredLogger),
                 UtilityDeviceTool.devicePresetPage(arrangementController, structuredLogger, false),
                 UtilityDeviceTool.devicePresetPage(arrangementController, structuredLogger, true),
                 UtilityDeviceTool.devicePresetPages(arrangementController, structuredLogger),
+                UtilityDeviceTool.inventory(presetIndex, structuredLogger),
+                UtilityDeviceTool.selectTrack(bitwigApiFacade, structuredLogger),
+                UtilityDeviceTool.nativeParameters(bitwigApiFacade, arrangementController, structuredLogger),
                 UtilityDeviceTool.deviceInsert(bitwigApiFacade, arrangementController, structuredLogger),
                 UtilityDeviceTool.fm4Insert(bitwigApiFacade, arrangementController, structuredLogger),
                 UtilityDeviceTool.fm4Modulation(arrangementController, structuredLogger, false),
@@ -283,6 +290,7 @@ public class McpServerManager {
                 ExternalDeviceTool.parameters(arrangementController, structuredLogger),
                 ExternalDeviceTool.status(pluginGuard, structuredLogger),
                 ExternalDeviceTool.checkedSet(pluginGuard, structuredLogger),
+                SynthTool.preset(dens8, structuredLogger),
                 SynthTool.dens8(dens8, structuredLogger),
                 SynthTool.getView(dens8, structuredLogger),
                 SynthTool.setView(dens8, structuredLogger),

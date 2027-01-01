@@ -148,3 +148,14 @@ tasks.processResources {
     from("../vst/phaz6/docs/mcp-parameters.json") { into("phaz6") }
     from("../vst/phaz6/assets/builtin_pgm.zip") { into("phaz6") }
 }
+
+val dens8Catalog = tasks.register<Exec>("dens8Catalog") {
+    val generator = file("tools/build_dens8_catalog.py")
+    val output = layout.buildDirectory.file("generated/dens8/catalog.json")
+    inputs.files(generator, file("../vst/dens8/src/parameter/SynthParam.h"),
+        file("../vst/dens8/src/parameter/ParameterList.h"))
+    inputs.dir("../vst/dens8/assets/installer/Surge Synth Team/OB-Xf/Patches")
+    outputs.file(output)
+    commandLine("python3", generator, output.get().asFile)
+}
+tasks.processResources { from(dens8Catalog) { into("dens8") } }

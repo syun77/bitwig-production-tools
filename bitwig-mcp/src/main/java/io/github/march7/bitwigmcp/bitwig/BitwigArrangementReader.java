@@ -291,6 +291,23 @@ public class BitwigArrangementReader {
         return BitwigNestedDevices.parameters(this, project, track, parent, component, device, values);
     }
 
+    public Map<String,Object> renderTrack(AudioExportRequest request,int index,String expectedName) {
+        var out = new java.util.LinkedHashMap<String,Object>();
+        out.putAll(BitwigAudioExport.render(this,request,null,null,(project,note,group)-> {
+            var tracks = new java.util.ArrayList<Object>();
+            collectArrangerTracks(invoke(project,"getTrackGroup"),group,tracks);
+            if (index<0 || index>=tracks.size()) throw new IllegalArgumentException("Unknown track_index");
+            var track = tracks.get(index);
+            String name = String.valueOf(invoke(track,"getTitle"));
+            if (expectedName!=null && !expectedName.equals(name)) throw new IllegalArgumentException("track_name mismatch");
+            out.put("track_name",name);
+            return java.util.Objects.requireNonNull(invoke(track,"getTarget"));
+        }));
+        out.put("mode","track");
+        out.put("track_index",index);
+        return out;
+    }
+
     public Map<String, Object> deviceChains(int trackIndex) {
         return BitwigNestedChains.read(this, trackIndex);
     }
@@ -319,6 +336,11 @@ public class BitwigArrangementReader {
             Double amount, String projectName) {
         return BitwigFm4Modulation.execute(this, BitwigFm4Modulation.Source.VELOCITY, track, device, modulator, operator,
             amount, Map.of(), projectName);
+    }
+
+    public Map<String, Object> nativeParameters(String project, int track, int device,
+            Map<String, Double> values, boolean display) {
+        return NativeDeviceParameters.execute(this, project, track, device, values, display);
     }
 
     public Map<String, Object> fm4Parameters(int track, int device, Map<String, Double> values, String projectName) {

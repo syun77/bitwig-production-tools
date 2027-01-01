@@ -2033,3 +2033,17 @@
 ## Companion ピアノロール Phase 18
 - キーボードのステップ入力を実装・導入。RollStep、RollEditor、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。最終整理で末尾の戻し、入力中のスタンプとコード再解析、送信準備失敗時の下書き保持を調整。
 - ./swift-local build、XCTest代替swiftc 47件、非表示AppKitと模擬MCPで和音・延長・休符・戻し・試聴停止・取消・一括適用、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。実機4音のクリップで2音追加の下書きを生成し再取得一致。新版起動と61178待受確認。実書込は未実施。
+
+## Prism XT 初期構築（2027-01-01）
+- 完了。vst/prism xt に Surge XT 1.3.4 を取得。README.md、.gitignore、setup.sh、build.sh、prism.patch、juce-macos.patch で再現。macOS SDK 26向けにJUCEを調整。独立ID、付属データ、専用ユーザーフォルダを設定。
+- ./setup.sh 再実行、./build.sh Release arm64、codesign --verify --strict、build/check による GetPluginFactory の Prism XT とクラスID確認に成功。ブロッカーなし。再ビルドは ./build.sh。インストール、Bitwig実機試験、Supersaw拡張は対象外。
+
+## Bitwig MCP 制作機能1〜4（2027-01-01）
+- 完了。DeviceInventory、NativeDeviceParameters、BitwigNativeParameter、BitwigApiFacade、BitwigArrangementReader、ArrangementController、UtilityDeviceTool、McpServerManager、README とテスト2ファイルを更新。ネイティブ一括編集、選択に依存しない名前・ID挿入と track_select、即時音量・パン設定と再取得、標準 macOS 音源一覧を実装。
+- JDK 21 で ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 全186件成功（新規10件）。git diff --check 成功。旧版は ~/.bitwig-mcp/before-device-tools.2vbwbH に退避。修正版導入後に実機再起動、cmp 一致。
+- 専用プロジェクトで自動改名後の一括挿入と先頭追加、音量・パン、リモート操作、3/16 と Mix、Reverb 3値の変更と Undo、オートメーション競合と外部音源の拒否を確認。内蔵152件、VST3 7件。検証タブは保存後に閉じ、空プロジェクトに戻した。既存曲は未変更。残作業なし。再検証時は README の例を新規トラックで実行。
+
+## Prism XT Phase 1〜10 初版（2027-01-01）
+- vst/prism xt/PLAN.md、README.md、prism.patch、prism/*.h、prism_mcp.py、tests/、.gitignore。Prism Saw、6層、マクロ、EASY・EXPERT、Smart、FX、Motion、MCP、計測、4音色と比較を順次実装。従来経路は切替式。
+- ./setup.sh、cmake --build build --target surge-xt_VST3 --parallel 6、codesign --verify --strict、build/check、clang++ tests/dsp.cpp、python3 tests/test_mcp.py、python3 tests/panel.py、Pedalboard 0.9.17 tests/host.py 成功。122項目、状態復元、44.1/48/96kHzの4音、停止後減衰を確認。パッチ一致。GUI自動操作はタイムアウトし、JUCE直接描画とコールバックで補完。
+- 実機検証はPROGRESS.md参照。インストール、コミット、プッシュなし。
