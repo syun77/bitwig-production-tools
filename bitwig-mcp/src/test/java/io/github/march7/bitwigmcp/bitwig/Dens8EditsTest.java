@@ -33,7 +33,7 @@ class Dens8EditsTest {
         void set(String key, double x) { raw.put(key, new Raw(raw.get(key).name(), x)); }
         public State read(Address a, Identity expected) {
             if (expected != null) expected.check(this, this, device, "dens8");
-            return BitwigDens8.snapshot(a, new SynthParameters(this, this, device, raw, Map.of(), SynthParameters.index(raw)));
+            return BitwigDens8.snapshot(a, new SynthParameters(this, this, device, raw, Map.of(), SynthParameters.index(raw), BitwigDens8.PLUGIN_ID));
         }
         public void write(State s, Map<String,Double> edits, List<String> sent) {
             s.check(read(s.address(), s.identity()));

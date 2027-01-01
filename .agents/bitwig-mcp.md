@@ -19,6 +19,8 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ## 蓄積した知見
 
+- CLAP 版の PHAZ6 と DENS8 は plugin_inventory で direct_insert が false でも device_insert に format=clap と明示 ID（audio.phaz6.synth / audio.phaz6.dens8）を指定して挿入可能。engine.log で形式を照合し、plugin_parameters で303件 / 143件を取得。phaz6_inspect は VST3 クラス ID を要求する。CLAP の発音確認には専用トラックに単音 MIDI を置き track_analyze を使える。
+
 - [DENS8 v0.7](../vst/dens8/docs/bitwig-mcp.md) は DENS8 Edge を追加。Java は edge_available と values.Dens8Edge で判定し、経路の復号は拡張前が2400段階、追加後が2600段階（いずれも空の0を別に持つ）。VST3 と MCP は一緒に更新する。Pedalboard は145項目。Bitwig実測は110項目（既存104＋4ノブ＋View＋Edge）。withAutomatable(false) の Editor State と経路32枠が plugin_parameters に存在せず、view_available と routes_available は false。dens8_get_view の view は選択値であり、実画面の証明にはならない。LAB の Compare EDGE では A がマクロ合算後もゼロ。
 
 - [DENS8 v0.6.3](../vst/dens8/docs/bitwig-mcp.md) の C++ は既存108項目＋表示2＋経路32。Pedalboard は144項目。Bitwig の数は実測し、名前の一意性で判定する。画面選択とエディターの状態は音色比較から除く。経路は 0 が空、1〜2400 が MacroRoutes の符号付き深さと対象。GUI権限は editor_visible から推定しない。
@@ -228,3 +230,16 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - 初回音源挿入でトラックが自動改名される。挿入前はトラック番号と名前、挿入後は channelId と位置、チェーン増分、名前追従を確認する。別トラックを選択したまま DENS8、Chorus+、Delay-2、Reverb を順に挿入できた。
 - native_device_parameters で Delay-2 の拍数は 1〜16。列挙型のキーは定義の実 ID を使い、PxU(int) で基準値を書き Daj() で照合する。Reverb の PRE-DELAY は表示入力 ms、内部秒。Mix と残響時間を含む3値は Undo 1回で戻せる。アレンジャーのポイントがあるときは基準値編集を拒否する。
 - volume と pan は setImmediately 後に別のスケジュールで読み戻す。実機で .56 が −9.1 dB、.35 が −30 %。デバイスのリモートも即時設定で Chorus+ Mix の反映を確認。継続的な変化にはオートメーションを使う。
+
+### DENS8 ファクトリーとドラム素材（2027-01-01）
+- SynthParam.h の ID、Name と ParameterList.h のシンボルを照合する。Osc1Vol の保存名は Osc1Mix、FilterKeyTrack は FilterKeyFollow。実機公開名と104項目を照合済み。FXPの段階値はホスト向けに丸める。全項目の計画と復元は SynthFactoryTest で検証できる。
+- WAV の RIFF data に OggS が格納されている場合はデータ部から Ogg を抽出してFFmpegでPCM化する。登録済み909の7役で変換と解析を確認。CH と OH はそれぞれ closed_hat と open_hat に対応する。
+
+### Prism XT
+- macOS VST3 1.3.4 は Audio Module Class ABCDEF019182FAEB4270546C50725874。JUCE の VST3_AUTO_MANIFEST 有効化と出力後の再署名が有効。plugin_inventory の installed、direct_insert、bitwig_indexed を個別に確認する。挿入直後の plugin_status は0件から896件に変化した。PX 122件。検証用プロジェクトでの stdio 7ツールの再試験は [Prism XT の手順](../vst/prism%20xt/README.md) を参照。
+
+### 単独レンダーとキット実機検証（2027-01-01）
+- 同じトラックでも再レンダーでDENS8の測定値は変化し得る。解析器同士を比較する場合は track_render の同一WAVに track_analyze の wav_path と ffmpeg ebur128 を適用する。
+- 空の楽器トラックでは挿入後に名前が Drum Machine に変化した。device_chain_list に出現していてもコントローラーバンクの参照が DEVICE_NOT_FOUND となることがある。再試行するのは読み取りに限定し、挿入やロードを繰り返さない。
+- Prism XT の PX Easy Output は plugin_parameters の名前から求めたパスを arrangement_track_automation の list_parameters と照合して操作可能。hold と linear の再生値、track_render の無音とフェード、再読込後の点を確認。project_snapshot とパラメーター読取は別時刻なので、補間の確認には書き出しも使う。
+- 修正版で空の Inst 1 に track_name を明示しても、Drum Machine への自動改名後に1回で909の7音が配置された。新規プロジェクトでは project_snapshot の audio_engine_active を確認し、必要なら対象名を照合して project_manage の activate_engine を実行する。

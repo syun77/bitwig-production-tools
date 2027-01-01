@@ -28,7 +28,7 @@ public final class PluginGuard {
     private static SynthParameters scan(Object project, Class<?> group, Address address, String op)
             throws ReflectiveOperationException {
         return SynthParameters.readExternal(project, group, address.project(), address.track(),
-            address.device(), op, null, null);
+            address.device(), op, null);
     }
 
     public Map<String,Object> status(String projectName, int track, int device, String path) {
@@ -39,7 +39,7 @@ public final class PluginGuard {
             result.put("project_name", projectName);
             result.put("track_index", track);
             result.put("device_index", device);
-            result.put("plugin_id", Objects.toString(invoke(current.device(), "OBw"), ""));
+            result.put("plugin_id", current.pluginId());
             result.put("audio_engine_active", facade.isAudioEngineActive());
             result.put("transport_blocks_write", facade.synthWriteBlocked());
             result.put("parameter_count", current.raw().size());
@@ -47,9 +47,9 @@ public final class PluginGuard {
             result.put("gui_accessible", "unknown");
             result.put("mcp_connected", true);
             result.put("parameters_available", !current.raw().isEmpty());
-            if (SynthParameters.matchesPlugin(BitwigDens8.PLUGIN_ID, (String)result.get("plugin_id")))
+            if (SynthPlugin.DENS8.identify(current.pluginId()) != null)
                 result.putAll(Dens8Bridge.view(current).describe());
-            if (SynthParameters.matchesPlugin(Phaz6Model.PLUGIN_ID, (String)result.get("plugin_id"))) {
+            if (SynthPlugin.PHAZ6.identify(current.pluginId()) != null) {
                 String modePath = current.uniquePath(Phaz6Session.VIEW);
                 double mode = modePath == null ? -1 : current.raw().get(modePath).value();
                 boolean available = mode == 0 || mode == 1;

@@ -13,6 +13,25 @@ import static org.mockito.Mockito.*;
 class DeviceInventoryTest {
     @TempDir Path temp;
 
+    @Test void resolvesClapSynthsAndVerifiesTheirDocumentIds() throws Exception {
+        for (String name : List.of("PHAZ6", "DENS8", "Other"))
+            Files.createDirectories(temp.resolve("CLAP/" + name + ".clap"));
+        var inventory = new DeviceInventory(temp, temp, List.of(temp));
+        for (var synth : SynthPlugin.values()) {
+            String id = synth == SynthPlugin.PHAZ6 ? "audio.phaz6.synth" : "audio.phaz6.dens8";
+            assertEquals(id, inventory.resolve(synth.name(), "clap").id());
+            String documentId = "clap:" + id;
+            assertEquals(documentId, synth.identify(documentId));
+            assertEquals(documentId, synth.identify(documentId + ":1.1.2.733"));
+            for (var other : SynthPlugin.values())
+                if (other != synth) assertNull(other.identify(documentId + ":0.9.14"));
+            for (String invalid : List.of(id, documentId + ".other", documentId.toUpperCase(Locale.ROOT),
+                    "vst3:" + id, "clap:" + synth.vst3.substring(5)))
+                assertNull(synth.identify(invalid));
+        }
+        assertThrows(BitwigApiException.class, () -> inventory.resolve("Other", "clap"));
+    }
+
     @Test void checksNativeRecordAgainstUuidTableAndBounds() {
         var id = UUID.randomUUID();
         var data = ByteBuffer.allocate(99).order(ByteOrder.LITTLE_ENDIAN);

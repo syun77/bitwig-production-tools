@@ -1,6 +1,6 @@
 # PHAZ6 0.9.14
 
-[Dexed](https://github.com/asb2m10/dexed/tree/1ed57437e4b59d86940e64422ee7c8cb2142958a) の6オペレーターFM音源を使う macOS 用 VST3。音源と SYX 形式を維持し、製品情報、設定、音色フォルダ、画面のロゴを分離した。開発用メーカー名は PHAZ6 Audio、メーカーコードは PhAz、製品コードは Phz6、Bundle ID は audio.phaz6.synth。既存プロジェクトでの識別に使うためコードは維持する。
+[Dexed](https://github.com/asb2m10/dexed/tree/1ed57437e4b59d86940e64422ee7c8cb2142958a) の6オペレーターFM音源を使う macOS 用 VST3 / CLAP。音源と SYX 形式を維持し、製品情報、設定、音色フォルダ、画面のロゴを分離した。開発用メーカー名は PHAZ6 Audio、メーカーコードは PhAz、製品コードは Phz6、Bundle ID は audio.phaz6.synth。既存プロジェクトでの識別に使うためコードは維持する。
 
 [Bitwig MCP 経由の音色操作](docs/bitwig-mcp.md) で、Codex から86項目の取得・変更計画（v0.5）、編集・復元（v0.6）、単音試聴・Bitwig プリセット保存（v0.7）、同梱33バンク・全1,056音色の検索・選択・選択前への復元（v0.8）ができる。
 
@@ -122,9 +122,9 @@ Git、CMake、Xcode Command Line Tools がある Mac で、このディレクト
 ./build.sh
 ```
 
-実行した Mac の CPU 向けにビルドする。出力先は `build/source/PHAZ6_artefacts/Release/VST3/PHAZ6.vst3`。JUCE が moduleinfo.json を生成した後にローカル用のアドホック署名を行い、検証する。自動インストールは行わない。
+実行した Mac の CPU 向けにビルドする。出力先は `build/source/PHAZ6_artefacts/Release/VST3/PHAZ6.vst3` と `build/source/PHAZ6_artefacts/Release/CLAP/PHAZ6.clap`。CLAP ID は `audio.phaz6.synth`。両形式ともビルド後にローカル用のアドホック署名を行い、検証する。自動インストールは行わない。
 
-Bitwig Studio のプラグイン検索場所に出力先の VST3 フォルダを追加し、PHAZ6 をインストゥルメントトラックに挿す。Dexed も入っている場合は別トラックに挿し、音色を変えて保存し、開き直してそれぞれの状態を確認する。通常の保存先は `~/Library/Application Support/PHAZ6 Audio/PHAZ6/`。設定は PHAZ6.xml、音色は Cartridges に保存する。
+Bitwig Studio のプラグイン検索場所に使う形式の出力フォルダ（VST3 または CLAP）を追加し、PHAZ6 をインストゥルメントトラックに挿す。Dexed も入っている場合は別トラックに挿し、音色を変えて保存し、開き直してそれぞれの状態を確認する。通常の保存先は `~/Library/Application Support/PHAZ6 Audio/PHAZ6/`。設定は PHAZ6.xml、音色は Cartridges に保存する。
 
 ## 検証
 

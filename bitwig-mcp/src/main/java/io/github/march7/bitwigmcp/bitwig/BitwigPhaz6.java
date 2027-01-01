@@ -53,7 +53,7 @@ public final class BitwigPhaz6 implements Phaz6Session.Host {
     private State scan(Object project, Class<?> group, Address address, Identity expected,
             State before, Map<String, Double> edits, List<String> sent) throws ReflectiveOperationException {
         var scan = SynthParameters.read(project, group, address.project(), address.track(), address.device(),
-            "phaz6", "PHAZ6", Phaz6Model.PLUGIN_ID);
+            "phaz6", SynthPlugin.PHAZ6);
         Object device = scan.device();
         var identity = new Identity(scan.project(), scan.track(), device);
         if (expected != null) expected.check(scan.project(), scan.track(), device, "phaz6");
@@ -77,7 +77,7 @@ public final class BitwigPhaz6 implements Phaz6Session.Host {
             double value = raw.remove(path).value();
             if (value == 0 || value == 1) view = new View(path, value == 1);
         }
-        var state = new State(address, identity, raw, paths, values, view);
+        var state = new State(address, identity, raw, paths, values, view, scan.pluginId());
         if (before == null) return state;
         before.check(state);
         boolean switching = edits.containsKey(VIEW);

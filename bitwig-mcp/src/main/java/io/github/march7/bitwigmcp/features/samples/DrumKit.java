@@ -145,8 +145,13 @@ public final class DrumKit {
             if (insert) {
                 check(controller.deviceChains(track).equals(chain),"Track changed");
                 api.drumMachine(new DrumMachineRequest(project,track,null,new Insert()));
-                for (int i=0;i<30 && ((List<?>)controller.deviceChains(track).get("devices")).isEmpty();i++) Thread.sleep(100);
-                target.checkEmpty(rows.keySet());
+                target.awaitInsertion(rows.keySet());
+                // Bitwig renames an unnamed instrument track when its first device arrives.
+                var current = controller.deviceChains(track);
+                String renamed = (String)current.get("track_name");
+                check(((List<?>)current.get("devices")).size()==1 &&
+                    (name.equals(renamed) || "Drum Machine".equals(renamed)), "Track changed after insertion");
+                name = renamed;
             }
             for (var p:rows.keySet()) {
                 String path = (String)rows.get(p).get("sample_path");
@@ -171,6 +176,19 @@ public final class DrumKit {
     private record Destination(BitwigApiFacade api,String project,int track,int device) {
         Map<String,Object> send(Action action) {
             return api.drumMachine(new DrumMachineRequest(project,track,device,action));
+        }
+        void awaitInsertion(Set<Pad> pads) throws InterruptedException {
+            // The document can show the new device before the controller bank does.
+            // Retry only the read, never the insert or a pad write.
+            for (int attempt=0;;attempt++) {
+                try {
+                    checkEmpty(pads);
+                    return;
+                } catch (BitwigApiException e) {
+                    if (e.getErrorCode()!=ErrorCode.DEVICE_NOT_FOUND || attempt>=30) throw e;
+                    Thread.sleep(100);
+                }
+            }
         }
         void checkEmpty(Set<Pad> pads) {
             for (Object item:(List<?>)send(new ListPads(null)).get("pads")) {

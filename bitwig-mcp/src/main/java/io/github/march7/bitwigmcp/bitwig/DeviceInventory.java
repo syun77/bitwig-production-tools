@@ -71,7 +71,12 @@ public final class DeviceInventory {
                 String file = path.getFileName().toString();
                 boolean found = indexed.getOrDefault(format, Set.of()).contains(file);
                 if (format.equals("vst3") && modules(path, found)) continue;
-                String id = format.equals("vst3") && file.equals("DENS8.vst3") ? BitwigDens8.PLUGIN_ID.substring(5) : "";
+                String id = switch (file) {
+                    case "DENS8.vst3" -> SynthPlugin.DENS8.vst3.substring(5);
+                    case "DENS8.clap" -> SynthPlugin.DENS8.clapId;
+                    case "PHAZ6.clap" -> SynthPlugin.PHAZ6.clapId;
+                    default -> "";
+                };
                 entries.add(new Entry(stem(file), format, id, found, path));
             }
         });

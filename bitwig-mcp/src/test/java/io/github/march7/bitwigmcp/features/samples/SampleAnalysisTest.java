@@ -18,7 +18,11 @@ import java.util.Map;
 import java.util.function.DoubleUnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.*;
+import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
+import io.github.march7.bitwigmcp.common.data.DrumMachineRequest;
+import io.github.march7.bitwigmcp.common.data.DrumMachineRequest.*;
+import io.github.march7.bitwigmcp.features.ArrangementController;
 
 class SampleAnalysisTest {
     @TempDir Path temp;
@@ -139,5 +143,49 @@ class SampleAnalysisTest {
         assertEquals(-12.25,(Double)audio.get("peak_dbfs"),.02);
         assertEquals(-15.26,(Double)audio.get("rms_dbfs"),.02);
         assertTrue((Double)((List<?>)audio.get("band_energy_ratios")).get(1)>.99);
+    }
+
+    @Test void occupiedKitDoesNotWriteAndVerifiedKitReadsSampleAndLevel() throws Exception {
+        var kick=wav("Kick",1,t->tone(80,t));
+        var api=mock(BitwigApiFacade.class);
+        var controller=mock(ArrangementController.class);
+        when(controller.deviceChains(0)).thenReturn(Map.of("track_name","Drums","devices",List.of("Drum Machine")));
+        when(api.getTransportStatus()).thenReturn(Map.of("playing",false,"recording",false));
+        var args=Map.<String,Object>of("project_name","Test","track_index",0,"dry_run",false,
+            "roles",List.of("kick"),"sample_paths",Map.of("kick",kick.toString()));
+        var occupied=Map.<String,Object>of("pads",List.of(Map.of("note",36,"device_count",1,"volume",.57)));
+        when(api.drumMachine(any())).thenReturn(occupied);
+        assertThrows(io.github.march7.bitwigmcp.common.error.BitwigApiException.class,
+            ()->DrumKit.build(index,api,controller,args));
+        verify(api).getTransportStatus();
+        verify(api).drumMachine(new DrumMachineRequest("Test",0,0,new ListPads(null)));
+        verifyNoMoreInteractions(api);
+        when(api.drumMachine(new DrumMachineRequest("Test",0,0,new ListPads(null)))).thenReturn(Map.of("pads",List.of()));
+        when(controller.drumPadSample(any())).thenReturn(Map.of("sample_path",kick.toString()));
+        assertEquals(true,DrumKit.build(index,api,controller,args).get("verified"));
+        verify(api).drumMachine(new DrumMachineRequest("Test",0,0,new LoadSample(36,kick.toString(),"Drums",false)));
+        verify(api).drumMachine(new DrumMachineRequest("Test",0,0,new SetPad(36,"volume",.57)));
+    }
+
+    @Test void delayedDrumBankAndAutomaticTrackName() throws Exception {
+        var kick=wav("Kick",1,t->tone(80,t));
+        var api=mock(BitwigApiFacade.class);
+        var controller=mock(ArrangementController.class);
+        var empty=Map.<String,Object>of("track_name","Inst 1","devices",List.of());
+        when(controller.deviceChains(0)).thenReturn(empty).thenReturn(empty)
+            .thenReturn(Map.of("track_name","Drum Machine","devices",List.of("Drum Machine")));
+        when(api.getTransportStatus()).thenReturn(Map.of("playing",false,"recording",false));
+        when(api.drumMachine(new DrumMachineRequest("Test",0,0,new ListPads(null))))
+            .thenThrow(new io.github.march7.bitwigmcp.common.error.BitwigApiException(
+                io.github.march7.bitwigmcp.common.error.ErrorCode.DEVICE_NOT_FOUND,"test"))
+            .thenReturn(Map.of("pads",List.of()));
+        when(api.drumMachine(new DrumMachineRequest("Test",0,0,new ListPads(36))))
+            .thenReturn(Map.of("pads",List.of(Map.of("note",36,"device_count",1,"volume",.57))));
+        when(controller.drumPadSample(any())).thenReturn(Map.of("sample_path",kick.toString()));
+        var result=DrumKit.build(index,api,controller,Map.of("project_name","Test","track_index",0,"dry_run",false,
+            "roles",List.of("kick"),"sample_paths",Map.of("kick",kick.toString())));
+        assertEquals(true,result.get("verified"));
+        verify(api).drumMachine(new DrumMachineRequest("Test",0,null,new Insert()));
+        verify(api).drumMachine(new DrumMachineRequest("Test",0,0,new LoadSample(36,kick.toString(),"Drum Machine",false)));
     }
 }

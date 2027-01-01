@@ -19,7 +19,7 @@ public final class Phaz6Session {
     static final String VIEW = "PHAZ6 Expert View";
     record View(String path, boolean expert) {}
     record State(Address address, Identity identity, Map<String, Raw> raw, Map<String, String> paths,
-                 Map<String, Integer> values, View view) implements SynthEdits.Snapshot<Integer> {
+                 Map<String, Integer> values, View view, String pluginId) implements SynthEdits.Snapshot<Integer> {
         public double normalized(String key, Integer value) { return Phaz6Macros.ALL.get(key).normalized(value); }
         public void validateRestore(Map<String,Integer> proposed) { Phaz6Macros.validate(proposed); }
         public Map<String,Object> response() {
@@ -63,6 +63,7 @@ public final class Phaz6Session {
         missing.removeAll(s.values.keySet());
         var result = new LinkedHashMap<String, Object>();
         boolean available = Phaz6Macros.available(s.values);
+        result.put("plugin_id", s.pluginId());
         result.put("macros_available", available);
         if (available) {
             result.put("macros", Phaz6Macros.describe(s.values));
@@ -120,7 +121,7 @@ public final class Phaz6Session {
     // Bitwig delivers VST parameter notifications asynchronously. Never wait on its document thread.
     private State request(State before, int command, Map<String, Integer> expected, State restoreTarget) {
         var controls = before.raw.entrySet().stream().filter(e -> FACTORY.equals(e.getValue().name())).toList();
-        require(controls.size() == 1, "Install PHAZ6 VST3 0.8.0 and rescan plug-ins");
+        require(controls.size() == 1, "Install PHAZ6 CLAP or VST3 0.8.0 or later and rescan plug-ins");
         var control = controls.getFirst();
         require(control.getValue().value() == 0, "Pending PHAZ6 factory request");
         var commandValue = Map.of(FACTORY, (double) command / Phaz6Catalog.RESTORE);

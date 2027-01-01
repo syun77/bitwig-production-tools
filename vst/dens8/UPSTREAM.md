@@ -1,6 +1,6 @@
 # DENS8 の開発と互換性
 
-[OB-Xf 598d372](https://github.com/surge-synthesizer/OB-Xf/tree/598d372983d97c372123e60842346015eb87af8e) をベースにした macOS 用 VST3。ライセンスは [LICENSE](LICENSE) を参照。既存パラメーターの識別子を維持し、v0.5で4つのマクロノブとFXP・状態XMLの版付き追加要素を導入した。上流のプロジェクトを自動で置き換えない。
+[OB-Xf 598d372](https://github.com/surge-synthesizer/OB-Xf/tree/598d372983d97c372123e60842346015eb87af8e) をベースにした macOS 用 VST3 / CLAP。ライセンスは [LICENSE](LICENSE) を参照。既存パラメーターの識別子を維持し、v0.5で4つのマクロノブとFXP・状態XMLの版付き追加要素を導入した。上流のプロジェクトを自動で置き換えない。
 
 | 項目 | DENS8 |
 |---|---|
@@ -14,9 +14,9 @@ Music 側がなく Documents 側に同名の製品フォルダが既にある場
 
 ## ビルド
 
-macOS で Xcode Command Line Tools、CMake、Git、rsync を用意し、このディレクトリで `./build.sh` を実行する。初回は上流が固定するサブモジュールを再帰取得し、依存ソースを libs 以下に配置する。上流の CMake ターゲット名 OB-Xf_VST3 は内部用に維持する。
+macOS で Xcode Command Line Tools、CMake、Git、rsync を用意し、このディレクトリで `./build.sh` を実行する。初回は上流が固定するサブモジュールを再帰取得し、依存ソースを libs 以下に配置する。上流の CMake ターゲット名 OB-Xf_VST3 と OB-Xf_CLAP は内部用に維持する。
 
-Release 出力は `ignore/dens8/OB-Xf_artefacts/Release/VST3/DENS8.vst3`。ファクトリー音色はバンドルの Contents/Resources/DENS8/Patches に同梱する。既定画面には内蔵ベクターテーマを使う。上流のインストーラーは使用しない。ビルド時にローカル署名を検証し、obxf-tests を実行する。プラグインのインストールは行わない。
+Release 出力は `ignore/dens8/OB-Xf_artefacts/Release/VST3/DENS8.vst3` と `ignore/dens8/OB-Xf_artefacts/Release/CLAP/DENS8.clap`。ファクトリー音色は両形式ともバンドルの Contents/Resources/DENS8/Patches に同梱する。既定画面には内蔵ベクターテーマを使う。上流のインストーラーは使用しない。ビルド時にローカル署名を検証し、obxf-tests を実行する。プラグインのインストールは行わない。
 
 ## 動作確認
 

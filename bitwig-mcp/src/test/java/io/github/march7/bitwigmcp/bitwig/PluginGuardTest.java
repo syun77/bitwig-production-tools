@@ -18,7 +18,7 @@ class PluginGuardTest {
     final PluginGuard.Ticket ticket = new PluginGuard.Ticket(new SynthEdits.Address("Test",0,0),
         new SynthEdits.Identity(project,track,device),"path",raw,0);
     SynthParameters scan(Object p,Object t,Object d,SynthParameters.Raw value) {
-        return new SynthParameters(p,t,d,Map.of("path",value),Map.of(),Map.of());
+        return new SynthParameters(p,t,d,Map.of("path",value),Map.of(),Map.of(), "clap:test");
     }
 
     @Test void onlyTheOriginalObjectsAndValueMatch() {

@@ -11,7 +11,7 @@ class SynthFactoryTest {
         SynthFactory.DENS.labels().forEach((key,name)->raw.put(key,new SynthParameters.Raw(name,.5)));
         for (var macro:BitwigDens8.MACROS) raw.put(macro.id(),new SynthParameters.Raw(macro.label(),.5));
         raw.put("edge",new SynthParameters.Raw("DENS8 Edge",.5));
-        var scan = new SynthParameters(null,null,null,raw,Map.of(),SynthParameters.index(raw));
+        var scan = new SynthParameters(null,null,null,raw,Map.of(),SynthParameters.index(raw), BitwigDens8.PLUGIN_ID);
         var state = BitwigDens8.snapshot(new SynthEdits.Address("Test",0,0,true,true),scan);
         assertTrue(state.complete());
         assertEquals(109,state.values().size());
@@ -50,5 +50,36 @@ class SynthFactoryTest {
         silent.accept(0,0);
         assertNull(silent.result().get("integrated_lufs"));
         assertNull(silent.result().get("rms_dbfs"));
+    }
+
+    @Test void supersawPlanApplyAndRevert() {
+        var raw = new LinkedHashMap<String,SynthParameters.Raw>();
+        SynthFactory.DENS.labels().forEach((key,name)->raw.put(key,new SynthParameters.Raw(name,0)));
+        raw.put("edge",new SynthParameters.Raw("DENS8 Edge",.35));
+        var before=Map.copyOf(raw);
+        var host = new SynthEdits.Host<BitwigDens8.State>() {
+            public BitwigDens8.State read(SynthEdits.Address address,SynthEdits.Identity expected) {
+                return BitwigDens8.snapshot(address,new SynthParameters(this,this,this,Map.copyOf(raw),Map.of(),SynthParameters.index(raw), BitwigDens8.PLUGIN_ID));
+            }
+            public void write(BitwigDens8.State state, Map<String,Double> edits, List<String> sent) {
+                edits.forEach((key,value)->{
+                    raw.put(key,new SynthParameters.Raw(raw.get(key).name(),value));
+                    sent.add(key);
+                });
+            }
+            public Map<String,Object> audition(BitwigDens8.State s,int note,int velocity,int ms) {
+                throw new AssertionError();
+            }
+        };
+        var synth=new BitwigDens8(host,System::nanoTime);
+        var target=synth.inspect("Test",0,0,false,true);
+        var plan=synth.preset((String)target.get("target_id"),(String)target.get("revision"),"template:supersaw");
+        assertEquals(before,raw);
+        var applied=synth.apply((String)plan.get("plan_id"));
+        assertEquals("verified",applied.get("status"));
+        assertEquals(7./31,raw.get("UnisonVoices").value());
+        assertEquals(.35,raw.get("edge").value());
+        synth.revert((String)applied.get("change_id"));
+        assertEquals(before,raw);
     }
 }

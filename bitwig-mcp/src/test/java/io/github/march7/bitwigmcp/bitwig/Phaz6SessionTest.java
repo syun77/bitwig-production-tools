@@ -40,7 +40,7 @@ class Phaz6SessionTest {
                 paths.put(k, "path/" + k);
                 raw.put("path/" + k, new Raw(k, (float) Phaz6Macros.ALL.get(k).normalized(v)));
             });
-            return new State(a, new Identity(this, this, device), raw, paths, Map.copyOf(values), view);
+            return new State(a, new Identity(this, this, device), raw, paths, Map.copyOf(values), view, PLUGIN_ID);
         }
         public Map<String, Object> audition(State s, int note, int velocity, int durationMs) {
             return Map.of("note", note, "velocity", velocity, "duration_ms", durationMs);
@@ -160,11 +160,11 @@ class Phaz6SessionTest {
 
     @Test void identifiesPluginByClassEvenWithPresetTitle() {
         String id = "vst3:ABCDEF019182FAEB5068417A50687A36";
-        assertTrue(SynthParameters.matchesPlugin(PLUGIN_ID, id + ":0.4.1"));
-        assertTrue(SynthParameters.matchesPlugin(PLUGIN_ID, id));
-        assertFalse(SynthParameters.matchesPlugin(PLUGIN_ID, id + "F:0.4.1"));
-        assertFalse(SynthParameters.matchesPlugin(PLUGIN_ID, "PHAZ6"));
-        assertFalse(SynthParameters.matchesPlugin(PLUGIN_ID, "vst3:00000000000000000000000000000000:0.4.1"));
+        assertNotNull(SynthPlugin.PHAZ6.identify(id + ":0.4.1"));
+        assertNotNull(SynthPlugin.PHAZ6.identify(id));
+        assertNull(SynthPlugin.PHAZ6.identify(id + "F:0.4.1"));
+        assertNull(SynthPlugin.PHAZ6.identify("PHAZ6"));
+        assertNull(SynthPlugin.PHAZ6.identify("vst3:00000000000000000000000000000000:0.4.1"));
     }
 
     @Test void matchesLab() {

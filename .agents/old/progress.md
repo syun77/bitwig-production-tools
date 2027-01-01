@@ -2047,3 +2047,47 @@
 - vst/prism xt/PLAN.md、README.md、prism.patch、prism/*.h、prism_mcp.py、tests/、.gitignore。Prism Saw、6層、マクロ、EASY・EXPERT、Smart、FX、Motion、MCP、計測、4音色と比較を順次実装。従来経路は切替式。
 - ./setup.sh、cmake --build build --target surge-xt_VST3 --parallel 6、codesign --verify --strict、build/check、clang++ tests/dsp.cpp、python3 tests/test_mcp.py、python3 tests/panel.py、Pedalboard 0.9.17 tests/host.py 成功。122項目、状態復元、44.1/48/96kHzの4音、停止後減衰を確認。パッチ一致。GUI自動操作はタイムアウトし、JUCE直接描画とコールバックで補完。
 - 実機検証はPROGRESS.md参照。インストール、コミット、プッシュなし。
+
+## Bitwig MCP 制作機能5〜8 実装と導入（2027-01-01）
+- BitwigDens8、SynthEdits、SynthTool、SynthFactory、PresetRecommendationTool、DeviceInventory、build.gradle.kts、tools/build_dens8_catalog.py で104項目＋EDGE・4マクロ、Supersaw、DENS8とPHAZ6の推薦を実装。
+- BitwigArrangementReader、ArrangementController、SampleAudio、TrackMeter、PresetWavMeasurements、DrumKit、ProductionTool、UtilityDeviceTool、McpServerManager、tools/bitwig-mcp.py と README に単独出力、解析、キット配置と使用例を追加。
+- SynthFactoryTest、SampleAnalysisTest を含む ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension は192件成功。テストの停止状態取得の検証漏れを修正。git diff --check -- bitwig-mcp 成功。実インデックスの909全7役を一時領域でPCM化し音声を測定。New 4でDENS8の公開ラベルを照合。旧版は before-device-tools.LEfIHr に退避、新版は導入済みでcmp一致。作業中に別件コミット40d1c42に実装が含まれた。実機往復はPROGRESS.mdに継続。
+
+## PHAZ6・DENS8 CLAP（2027-01-01 完了）
+- 既存CLAPターゲットを両build.shの通常ビルドと署名に追加。DENS8 CMakeLists.txtで両形式に音色を同梱。ビルド変更は並行作業の40d1c42に含まれた。両README、DENS8 UPSTREAM.mdに出力先を記載。
+- bash -n、vst/phaz6/build.sh、vst/dens8/build.sh 成功。両形式のcodesign --verify --strict、obxf-tests 158件成功。diff -qrでDENS8の621音色一致。
+- 一時CLAPホストでID・パラメーター取得、48 kHz、256フレーム、MIDIノート60の発音を確認。audio.phaz6.synth 303項目、audio.phaz6.dens8 143項目。残作業・障害なし。インストール・Bitwig実機確認は対象外。
+
+## Prism XT 導入・Bitwig 実機試験（2027-01-01）
+- 完了。vst/prism xt/prism.patch、build.sh で JUCE の moduleinfo.json 生成と生成後の署名を追加。最初の導入物は build/previous.K58lFd に退避。ユーザー用 VST3 と成果物の diff -qr、codesign --verify --strict、plugin_inventory と device_insert 成功。
+- tests/bitwig.py 'New 5' 0 0 --round-trip で stdio 7ツールと全896値の復元を確認。python3 tests/test_mcp.py 2件合格。専用タブで4音×3回の出力、110 BPM の8分同期、複製再読込後896値最大差4.77e-9を確認。検証タブを閉じ New 4 のエンジンを復帰。既存曲は保存せず。PLAN.md・README.mdに手順と範囲記録。残りは PROGRESS.md。
+
+## Bitwig MCP 5〜8 実機検証（2027-01-01）
+- 手動再起動後の144ツールを照合。専用Verify58でDENS8全105項目と4マクロを取得。template:supersaw（29変更・8声）と推薦1位Super-Saw（30変更・6声）の適用と復元を再読込で照合、差分なし。PHAZ6の推薦SYN-LEAD32も選択・復元後の値が一致。
+- 合成MIDIを0拍から4拍、DENS8・PHAZ6・Drum Machineへ4・4・8音配置。track_renderとtrack_analyze直接・ファイルの両経路成功。3つの44.1 kHz WAVの統合LUFSは順に−18.8、−22.2、−32.1。ffmpeg ebur128と小数1桁一致、f32leからのピーク・RMS再計算誤差は1e-10 dB未満。
+- 909の空トラック初回挿入はバンク反映前のDEVICE_NOT_FOUNDで停止。既存Drum Machineへの7パッド配置は全パス・音量verified、再配置はnote36で書込前に拒否。DrumKit.javaの読取再試行と自動改名対応、SampleAnalysisTest.javaに回帰テストを追加。./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 193件成功、導入cmp一致。旧版退避先 before-device-tools.DpWvUD。
+
+## Prism XT 専用GUI・CPU・オートメーション（2027-01-01）
+- 依頼分完了。vst/prism xt/tests/panel.cpp、tests/load.py、README.md、PLAN.md。python3 tests/panel.py で createEditor と JUCE ドラッグ成功。Bitwig 上でユーザーが Size 0.224 へ変更し、MCP とホストで一致。他895項目不変。専用ウィンドウの自動操作は不可。
+- 実再生44.1 kHz/512で24音・32声、Smart 有効21.2%、無効61.4%。Pedalboard の tests/load.py では96 kHz・Smart 無効125.6%。GUI操作後の停止時負荷は PROGRESS.md に記録。
+- arrangement_track_automation の hold と linear を MCP、track_render の波形、再読込後の全5点で確認。検証用コピーのみ保存し、Verify58 のエンジン・選択・停止位置を復帰。git diff --check 成功。導入VST3は変更なし。
+
+## PHAZ6・DENS8 CLAP 導入と Bitwig 検証（2027-01-01 完了）
+- ユーザー用 CLAP に ditto で新規配置。diff -qr、codesign --verify --strict、plugin_inventory、device_insert、engine.log で両製品確認。検証用 New 2 の各トラックに MIDI 60 を1拍、track_analyze で4拍を測定。PHAZ6 −17.67、DENS8 −6.33 dBFS。手順は .agents/bitwig-mcp.md に追記。
+- 別作業で Kit8Check が開かれたためタブ切替を中止。New 2 は未保存で残し、試験用のため保存不要。導入・発音確認の残作業なし。
+
+## Bitwig MCP 8 修正版の実機再確認（2027-01-01）
+- 再起動後に144ツールと導入済み拡張のcmp一致を確認。専用Kit8Checkのエンジンを有効化し、空のInst 1にdrum_kit_build（style 909、genre Trance、140 BPM、Em、dry_run false）を1回実行。21.13秒でinserted・verifiedともにtrue。自動改名後のDrum Machineは1台。
+- drum_machine listとdrum_pad_sampleで独立に再取得。36/38/39/42/46/49/51は各1デバイス、有効、7件全てパス・音量一致。検証用プロジェクトを一時領域に保存。変更は進捗と知見のみ。残課題なし。
+
+## PHAZ6・DENS8 VST3 版の削除（完了）
+- ユーザー用 VST3 の両製品をゴミ箱へ移動。test で移動元の不在と移動先の存在、codesign --verify --strict で両 CLAP の署名を確認。システム用 VST3 に同名なし。残作業なし。
+
+## Prism XT CLAP ビルド（2027-01-01）
+- vst/prism xt/build.sh の既定を CLAP に変更、VST3 は明示指定。prism.patch で Surge 専用の直接処理・flush を JUCE 経由に変更し、ボイス情報と上流のプリセット探索を無効化。リセットに Prism を追加。README.md と tests/clap.cpp に確認手順を保存。
+- ./build.sh 成功。Release/CLAP/Prism XT.clap は arm64。codesign --verify --strict 成功。git -C surge diff --check -- src、パッチ一致と逆適用チェック成功。親リポジトリでの diff --check は生成パッチの空行の文脈記号を検出する。
+- clang++ でビルドした build/check-clap 成功。local.bitwigproductiontools.prismxt、PX 122件、Output 0.650 復元、48 kHz / 256 samples で MIDI 発音、offset 128 からの消音、音量復帰、ノートオフ確認。ビルド依頼のためインストールと Bitwig/MCP での CLAP 試験は未実施。既存 VST3 は維持。
+
+## Prism XT 表示・音源負荷の原因調査（2027-01-01）
+- vst/prism xt の tests/panel.py --gui-load と tests/gui_load.cpp で同一プロセス2回開閉。前後とも毎秒24回描画、試験中のみ不透明指定で背面0、開いた直後の約30%から約14%に低下。python3 tests/panel.py も Panel OK。
+- clang++ -O3 -std=c++17 tests/dsp_load.cpp -o build/dsp-load && build/dsp-load で24音32声 Smart 無効は1560反復、48/96 kHz で64.88/125.30%。声ループ省略、オクターブ停止、診断用コピーのみexp2近似を比較。PLAN.md に詳細と再現手順を記録。git diff --check -- PLAN.md tests/panel.py 成功。製品変更なし。調査完了。

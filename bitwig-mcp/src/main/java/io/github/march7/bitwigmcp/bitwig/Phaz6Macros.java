@@ -4,7 +4,7 @@ import java.util.*;
 import static io.github.march7.bitwigmcp.bitwig.Phaz6Session.require;
 import static io.github.march7.bitwigmcp.bitwig.Phaz6Model.*;
 
-/** The wire contract uses target names and signed depths. Only VST3 sees packed slots. */
+/** The wire contract uses target names and signed depths. Only the plug-in sees packed slots. */
 final class Phaz6Macros {
     static final List<String> NAMES = List.of("Default","Glass","Attack","Tail","Air","Brightness",
         "Motion","Body","Metal","Soft","Bite","Space");

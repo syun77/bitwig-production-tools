@@ -8,7 +8,7 @@
 
 [Bitwig MCP で13項目と4マクロを編集・試聴・復元する](docs/bitwig-mcp.md)
 
-macOS 用 VST3。ビルド、製品識別子、設定フォルダは [DENS8 の開発と互換性](UPSTREAM.md) を参照。以下はベース音源 OB-Xf のオリジナル文書。配布物と導入手順は上流版用。
+macOS 用 VST3 / CLAP。ビルド、製品識別子、設定フォルダは [DENS8 の開発と互換性](UPSTREAM.md) を参照。以下はベース音源 OB-Xf のオリジナル文書。配布物と導入手順は上流版用。
 
 ---
 

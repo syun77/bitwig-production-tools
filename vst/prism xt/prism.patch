@@ -35,7 +35,7 @@ index bb8def6..b4acf4e 100644
      // These are how I test a broken windows install for documents
      // userDataPath = fs::path{"/good/luck/bozo"};
 diff --git a/src/surge-xt/CMakeLists.txt b/src/surge-xt/CMakeLists.txt
-index 25897a3..be6b11c 100644
+index 25897a3..432a128 100644
 --- a/src/surge-xt/CMakeLists.txt
 +++ b/src/surge-xt/CMakeLists.txt
 @@ -16,18 +16,17 @@ juce_add_binary_data(surge-xt-binary
@@ -72,16 +72,19 @@ index 25897a3..be6b11c 100644
  
    VST2_CATEGORY kPlugCategSynth
  
-@@ -62,7 +61,7 @@ juce_add_plugin(${PROJECT_NAME}
+@@ -62,9 +61,8 @@ juce_add_plugin(${PROJECT_NAME}
  
  if(SURGE_BUILD_CLAP)
    clap_juce_extensions_plugin(TARGET surge-xt
 -    CLAP_ID "org.surge-synth-team.surge-xt"
+-
+-    CLAP_SUPPORTS_CUSTOM_FACTORY 1
 +    CLAP_ID "local.bitwigproductiontools.prismxt"
- 
-     CLAP_SUPPORTS_CUSTOM_FACTORY 1
++    CLAP_PROCESS_EVENTS_RESOLUTION_SAMPLES 1
      CLAP_FEATURES "instrument" "synthesizer" "stereo" "free and open source")
-@@ -252,7 +251,7 @@ if(APPLE)
+ endif()
+ 
+@@ -252,7 +250,7 @@ if(APPLE)
    )
  endif()
  
@@ -91,7 +94,7 @@ index 25897a3..be6b11c 100644
  if (${SURGE_BUILD_TESTRUNNER})
    add_subdirectory(xt-tests)
 diff --git a/src/surge-xt/SurgeSynthProcessor.cpp b/src/surge-xt/SurgeSynthProcessor.cpp
-index 67a18fa..63f93cb 100644
+index 67a18fa..61da7da 100644
 --- a/src/surge-xt/SurgeSynthProcessor.cpp
 +++ b/src/surge-xt/SurgeSynthProcessor.cpp
 @@ -42,6 +42,24 @@
@@ -189,8 +192,22 @@ index 67a18fa..63f93cb 100644
      surge->enqueuePatchForLoad(data, sizeInBytes);
      surge->processAudioThreadOpsWhenAudioEngineUnavailable();
      if (surge->audio_processing_active)
+@@ -1564,7 +1608,12 @@ juce::AudioProcessorParameter *SurgeSynthProcessor::getBypassParameter() const
+     return bypassParameter;
+ }
+ 
+-void SurgeSynthProcessor::reset() { blockPos = 0; }
++void SurgeSynthProcessor::reset()
++{
++    blockPos = 0;
++    if (prismBridge)
++        prismBridge->engine.reset();
++}
+ 
+ void SurgeSynthProcessor::tryLazyOscStartupFromStreamedState()
+ {
 diff --git a/src/surge-xt/SurgeSynthProcessor.h b/src/surge-xt/SurgeSynthProcessor.h
-index 7d01a85..d2e4bb0 100644
+index 7d01a85..ca1b64a 100644
 --- a/src/surge-xt/SurgeSynthProcessor.h
 +++ b/src/surge-xt/SurgeSynthProcessor.h
 @@ -41,6 +41,7 @@
@@ -201,7 +218,34 @@ index 7d01a85..d2e4bb0 100644
  namespace Surge
  {
  namespace GUI
-@@ -519,6 +520,7 @@ class SurgeSynthProcessor : public juce::AudioProcessor,
+@@ -467,13 +468,14 @@ class SurgeSynthProcessor : public juce::AudioProcessor,
+ 
+ #if HAS_CLAP_JUCE_EXTENSIONS
+     bool isInputMain(int index) override { return false; }
+-    bool supportsDirectProcess() override { return true; }
++    // Route both engines through processBlock and JUCE parameters. Direct CLAP only drives Surge.
++    bool supportsDirectProcess() override { return false; }
+     clap_process_status clap_direct_process(const clap_process *process) noexcept override;
+-    bool supportsDirectParamsFlush() override { return true; }
++    bool supportsDirectParamsFlush() override { return false; }
+     void clap_direct_paramsFlush(const clap_input_events * /*in*/,
+                                  const clap_output_events * /*out*/) noexcept override;
+     void process_clap_event(const clap_event_header_t *evt);
+-    bool supportsVoiceInfo() override { return true; }
++    bool supportsVoiceInfo() override { return false; }
+     bool voiceInfoGet(clap_voice_info *info) override
+     {
+         info->voice_capacity = 128;
+@@ -489,7 +491,7 @@ class SurgeSynthProcessor : public juce::AudioProcessor,
+                            std::array<juce::AudioProcessorParameter *, CLAP_REMOTE_CONTROLS_COUNT>
+                                & /*params*/) noexcept override;
+ 
+-    bool supportsPresetLoad() const noexcept override { return true; }
++    bool supportsPresetLoad() const noexcept override { return false; }
+     bool presetLoadFromLocation(uint32_t /*location_kind*/, const char * /*location*/,
+                                 const char * /*load_key*/) noexcept override;
+ #endif
+@@ -519,6 +521,7 @@ class SurgeSynthProcessor : public juce::AudioProcessor,
      bool warnedAboutBadConfig{false};
  
    public:

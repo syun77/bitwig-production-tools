@@ -1,4 +1,5 @@
 # 作業進捗
+
 完了済みの記録は [アーカイブ](.agents/old/progress.md) を参照。
 
 ## `vst` の `.gitignore` 候補調査（2027-01-01）
@@ -85,20 +86,16 @@
 - [Phase 17 フレーズ反復](.agents/old/progress.md)実装・導入完了。最終整理後に代替44件、AppKit、実機2件のプレビュー、署名と起動を確認。残りは検証用クリップで複数回の反復を適用し、複製の再取得・選択・Undoを実機確認する。
 - [Phase 18 ステップ入力](.agents/old/progress.md)実装・導入完了。最終整理後に代替47件、AppKit、実機4音のクリップで下書き、署名と起動を確認。残りは検証用クリップで適用・Undoとキー入力による試聴を確認する。
 
-## Prism XT 実機確認
-- tests/bitwig.py を作成。7ツール実機接続、4種類の変更・復元で896全値の誤差0。次は一時MIDIで発音確認。
-- prism.patch で自動manifest有効、build.sh 最後に再署名。build/previous.K58lFd に退避し更新。署名・diff一致、indexed=true、New 5 先頭に挿入。初回0→896項目、PX 122を取得。次はstdio往復。
-- ユーザー用VST3に新規配置、署名・diff一致。New 5 でID挿入タイムアウト。moduleinfo.json がなくMCPはID不明のため上流の自動生成を有効化して検証。
-- 導入と検証を開始。完了条件は個人用 VST3 への配置、Bitwig の認識・発音、検証専用トラックで MCP 操作と復元。
-- [開発計画](vst/prism%20xt/PLAN.md) の Phase 1〜10 初版は[完了履歴](.agents/old/progress.md)参照。外部ホストと JUCE 直接描画で検証。Bitwig への導入なし。
-- 次は検証用プロジェクトで従来状態の読込、GUI 操作、テンポ同期、負荷と聴感、保存再読込、MCP が公開する PX 項目数と停止中の1値変更・復帰を照合。MCP の分析は設定のみ。GUI 操作ツールはタイムアウトしたため実ホストでのマウス操作は未確認。
+## Prism XT の残る検証
+- VST3 専用中間物もゴミ箱へ移動。CMake ターゲット一覧で VST なし、./build.sh VST3 は終了2、CLAPリンクで tests/panel.py 成功。README 更新。CLAP再ビルド完了後に署名と発音を再確認。
+- Prism XT.vst3 3点を識別子確認後にゴミ箱へ移動。build.sh で VST3 を無効化、tests/panel.py をCLAPリンクへ変更。再構成検証中。
+- VST3版削除。インストール済み、ビルド済み、旧版の3点を削除し、CLAPの維持と再生成防止を確認する。
+- [負荷調査に基づく改善候補](vst/prism%20xt/PLAN.md#負荷の原因調査) は GUI の不透明指定・部分更新、声ループの削減、96 kHz 再計測の順。製品への適用は未実施。
+- 旧版状態、倍率別表示、テンポ変更時の追従、連続操作ノイズは別途。
 
-## Bitwig MCP 制作機能5〜8（2027-01-01）
-- 着手。DENS8全公開音色パラメーター、単独レンダーと解析、PHAZ6・DENS8の推薦、ドラムキット自動配置を実装・テスト・ビルド・実機検証し使用例を残す。既存の1〜4、別件のPrism XTは維持。次は既存コードとの接続調査。
-- DENS8の104項目をヘッダーから抽出し、621件のFXPとPHAZ6を推薦に接続。New 4の検証用DENS8で公開ラベルを照合。次は解析とキット、テスト。
-- 解析は既存PresetAcousticsとFFTを全区間に適用。DrumKitとProductionToolを追加。インデックスで909の11候補を確認。初回コンパイルの変数衝突を修正し、テストと実機検証へ。
-- 初回 test bwextension 成功。旧版を before-device-tools.LEfIHr に退避、導入・cmp一致。別件のNew 5がアクティブのため再起動保留。合成WAV・全項目・推薦テストを追加。
+## PHAZ6・DENS8 MCP CLAP 対応
+- CLAP の同定、挿入と専用操作を両製品で有効化。既存VST3検証を維持し、テスト・導入・実機往復を確認する。
 
-## PHAZ6・DENS8 CLAP
-- 両製品のCLAP対応を確認し、不足があれば補う。完了条件はビルドとホストからの認識確認。既存差分は維持。
-- CLAPターゲットは既存だが実体なし。両build.shに生成と署名、DENS8 CMakeLists.txtに音色同梱を追加。次は両build.shを検証。
+## Bitwig MCP 制作機能9〜10
+- 元ロードマップの9 サイドチェイン・ミックス支援、10 バッチ操作・状態復元を実装。競合検出、音量提案・適用、キック入力、変更前保存・復元、失敗時復旧とA/Bを検証し制約を記録する。既存差分は維持。まず経路と保存方法を調査。
+- New 2 の plugin_status で両 CLAP ID と版の接尾辞を確認。SynthPlugin に形式別ID照合を集約、SynthParameters・PluginGuard・両シンセ・DeviceInventoryとテストを更新。Gradle検証へ。

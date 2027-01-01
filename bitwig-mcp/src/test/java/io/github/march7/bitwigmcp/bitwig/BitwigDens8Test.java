@@ -13,16 +13,16 @@ import static org.mockito.Mockito.*;
 
 class BitwigDens8Test {
     private static Map<String, Object> describe(Map<String, Raw> raw) {
-        var scan = new SynthParameters(null, null, null, raw, Map.of(), SynthParameters.index(raw));
+        var scan = new SynthParameters(null, null, null, raw, Map.of(), SynthParameters.index(raw), BitwigDens8.PLUGIN_ID);
         return BitwigDens8.snapshot(new SynthEdits.Address("Test", 1, 2), scan).response();
     }
 
     @Test void onlyDens8ClassMatches() {
         String id = BitwigDens8.PLUGIN_ID;
-        assertTrue(SynthParameters.matchesPlugin(id, id.toLowerCase(Locale.ROOT) + ":1.1.2"));
+        assertNotNull(SynthPlugin.DENS8.identify(id.toLowerCase(Locale.ROOT) + ":1.1.2"));
         for (String other : List.of("DENS8", Phaz6Model.PLUGIN_ID, id + "1",
                 "vst3:ABCDEF019182FAEB535354784F425846", "vst3:ABCDEF011234ABCD5068417A446E7338"))
-            assertFalse(SynthParameters.matchesPlugin(id, other));
+            assertNull(SynthPlugin.DENS8.identify(other));
     }
 
     @Test void unitsAndBounds() {

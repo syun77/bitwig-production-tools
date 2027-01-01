@@ -1244,3 +1244,40 @@ Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Sin
 一括編集は選択応答の `edit_batch: true` を確認し、`arrangement_edit_midi_notes` に `action: "batch"`、`track_index`、`clip_index`、`expected_revision`、`edits`（1〜20,000件）を渡します。各要素は `action` が `add`、`update`、`delete`、`copy` のいずれかです。追加以外には変更前の `note_index`、削除以外には `note` を指定します。複製では元イベントの属性を引き継いで指定値を適用します。変更後の配置をまとめて検査し、1回のプロジェクト操作で反映します。
 
 ループクリップの編集では、選択応答の `edit_loop_start` と `edit_loop_length` が丸め前の編集範囲です。`content_beat` はループ開始を含めたコンテンツ上の拍です。再生開始とループ開始がずれたクリップや、範囲外・境界をまたぐノートを含む場合は編集用の版を発行しません。編集は全反復に反映されます。
+
+## DENS8・PHAZ6 の推薦と音色編集
+
+リポジトリ直下で次を実行すると、DENS8 の621音色と PHAZ6 の1,056音色から候補を返します。拡張のビルドには Python 3 と同じリポジトリの両シンセのソース、付属プリセットが必要です。
+
+```sh
+./audition preset "90s Trance" Lead --search-only --options '{"plugins":["DENS8","PHAZ6"],"description":"wide detuned supersaw","diverse":true}'
+```
+
+`preset_recommend` で上記の片方または両方を明示すると、カテゴリ、名前、音色設定を使って順位を付けます。応答の `measured` は false です。測定済みライブラリとの混在、BPM、音響タグ、評価補正、Companion 一括試聴には対応していません。各候補の `preset_id` を次の手順で使います。
+
+1. DENS8 は `dens8_inspect` に `{"project_name":"Test","track_index":0,"device_index":0,"all_parameters":true,"include_macros":true}` を渡します。104項目に加えて対応版の EDGE と4マクロを取得できます。従来の省略時の対象範囲は変わりません。
+2. 取得した `target_id` と `revision` に `preset_id` を添えて `dens8_preset_plan` に渡します。例は `dens8:Leads/Super-Saw` または8声の `template:supersaw` です。EDGE とマクロは維持します。個別編集には `dens8_plan` の `changes` に正規化した key、from、to を指定します。段階値は `step_intervals` に従って丸めます。
+3. 音量を含む差分を確認し、停止中に `plan_id` で `dens8_apply` を実行します。verified を確認し、復元には `change_id` を `dens8_revert` に渡します。差分がない場合は unchanged が返ります。
+4. PHAZ6 は `phaz6_inspect` の `target_id` と `revision` に `preset_id` を添えて `phaz6_preset_select` に渡します。現在の編集音色が置き換わります。
+
+## 単独トラックの書き出しと解析
+
+`track_render` には次の引数を渡します。拍とアレンジャートラック番号は0始まりです。出力先には既存フォルダー内の新規 WAV を指定します。
+
+```json
+{"project_name":"Test","track_index":0,"track_name":"Lead","start_beat":0,"end_beat":16,"output_path":"/tmp/lead-check.wav"}
+```
+
+`track_analyze` には上記から output_path を除いた引数、または `{"wav_path":"/tmp/lead-check.wav"}` を指定します。直接解析の一時 WAV は解析後に削除します。モノ／ステレオの PCM・浮動小数点 WAV が対象です。全区間のサンプルピーク、RMS、統合 LUFS、左右相関、サイド成分のエネルギー比、20・180・800・3500 Hz から各帯域上限までのエネルギー比を返します。無音や400 ms未満などで測れない値は null です。
+
+## Drum Machine の自動構築
+
+`drum_kit_build` は既定で登録済みサンプルを検索し、配置候補だけを返します。
+
+```json
+{"style":"909","genre":"Trance","bpm":140,"key":"Em","roles":["kick","snare","clap","closed_hat","open_hat","crash","ride"]}
+```
+
+- style は必須検索語、genre・bpm・key は候補の優先条件です。roles を省略すると上の順で MIDI 36、38、39、42、46、49、51 に割り当てます。folder で登録フォルダーを絞れます。確定済みのファイルは `sample_paths` に役割名をキーとして WAV の絶対パスを渡します。
+- 配置時は `dry_run:false` と project_name、track_index を加え、必要なら track_name、device_index を指定します。空トラックには Drum Machine を挿入します。既存デバイスでは指定パッドがすべて空であることを確認します。停止中に実行してください。
+- Ogg を格納した WAV は FFmpeg で `~/.bitwig-mcp/kit-samples` に変換します。プロジェクトが参照しているコピーは保持してください。配置後は Sampler のパスと音量を照合します。途中で失敗すると挿入済みのデバイスやパッドは残るため、エラーの requested pads と実際の配置を確認してください。

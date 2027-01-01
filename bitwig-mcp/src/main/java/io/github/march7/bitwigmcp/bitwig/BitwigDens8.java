@@ -79,7 +79,7 @@ public final class BitwigDens8 {
     }
 
     record State(Address address, Identity identity, Map<String, Raw> raw, Map<String,String> paths,
-                 Map<String,Double> values, Dens8Bridge.View view, boolean edge) implements SynthEdits.Snapshot<Double> {
+                 Map<String,Double> values, Dens8Bridge.View view, boolean edge, String pluginId) implements SynthEdits.Snapshot<Double> {
         public double normalized(String key, Double value) { return value; }
         public boolean matches(String key, Double expected) {
             return values.containsKey(key) && Math.abs(values.get(key) - expected) <= EPSILON;
@@ -114,7 +114,7 @@ public final class BitwigDens8 {
             }
             var result = new LinkedHashMap<String,Object>();
             result.putAll(Map.of("project_name", address.project(), "track_index", address.track(),
-                "device_index", address.device(), "plugin_id", PLUGIN_ID, "values", entries,
+                "device_index", address.device(), "plugin_id", pluginId, "values", entries,
                 "unsupported", unsupported, "editable", complete()));
             result.put("edge_available", values.containsKey(EDGE.id()));
             result.putAll(view.describe());
@@ -144,14 +144,14 @@ public final class BitwigDens8 {
         sound.remove(scan.uniquePath(Dens8Bridge.VIEW));
         sound.remove(scan.uniquePath(Dens8Bridge.EDITOR));
         return new State(address, new Identity(scan.project(), scan.track(), scan.device()),
-            Map.copyOf(sound), paths, values, Dens8Bridge.view(scan), edge);
+            Map.copyOf(sound), paths, values, Dens8Bridge.view(scan), edge, scan.pluginId());
     }
 
     private record LiveHost(BitwigArrangementReader reader, BitwigApiFacade facade) implements SynthEdits.Host<State> {
         private SynthParameters scan(Object project, Class<?> group, Address a, Identity expected)
                 throws ReflectiveOperationException {
             var scan = SynthParameters.read(project, group, a.project(), a.track(), a.device(),
-                "dens8", "DENS8", PLUGIN_ID);
+                "dens8", SynthPlugin.DENS8);
             if (expected != null) expected.check(scan.project(), scan.track(), scan.device(), "dens8");
             return scan;
         }

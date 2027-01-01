@@ -8,14 +8,8 @@ import static io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader.*;
 
 // Keep Bitwig object references inside the document callback.
 record SynthParameters(Object project, Object track, Object device, Map<String, Raw> raw,
-                       Map<String, Object> parameters, Map<String, List<String>> labels) {
+                       Map<String, Object> parameters, Map<String, List<String>> labels, String pluginId) {
     record Raw(String name, double value) {}
-
-    static boolean matchesPlugin(String expected, String id) {
-        // Bitwig may append a version to the VST3 class ID.
-        int version = id.indexOf(':', "vst3:".length());
-        return expected.equalsIgnoreCase(version < 0 ? id : id.substring(0, version));
-    }
 
     String uniquePath(String label) {
         var paths = labels.get(label);
@@ -29,12 +23,12 @@ record SynthParameters(Object project, Object track, Object device, Map<String, 
     }
 
     static SynthParameters read(Object project, Class<?> group, String projectName, int trackIndex,
-            int deviceIndex, String op, String product, String pluginId) throws ReflectiveOperationException {
-        return readExternal(project, group, projectName, trackIndex, deviceIndex, op, product, Objects.requireNonNull(pluginId));
+            int deviceIndex, String op, SynthPlugin product) throws ReflectiveOperationException {
+        return readExternal(project, group, projectName, trackIndex, deviceIndex, op, Objects.requireNonNull(product));
     }
 
     static SynthParameters readExternal(Object project, Class<?> group, String projectName, int trackIndex,
-            int deviceIndex, String op, String product, String pluginId) throws ReflectiveOperationException {
+            int deviceIndex, String op, SynthPlugin product) throws ReflectiveOperationException {
         BitwigFm4.requireProject(project, projectName, op);
         var tracks = new ArrayList<Object>();
         collectArrangerTracks(invoke(project, "getTrackGroup"), group, tracks);
@@ -45,8 +39,9 @@ record SynthParameters(Object project, Object track, Object device, Map<String, 
         Object device = invoke(devices.get(deviceIndex), "getTarget");
         var loader = project.getClass().getClassLoader();
         if (!BitwigPluginParameters.isPlugin(loader, device)) throw invalid(op, "Expected external plug-in");
-        if (pluginId != null && !matchesPlugin(pluginId, Objects.toString(invoke(device, "OBw"), "")))
-            throw invalid(op, "Expected the " + product + " VST3 class ID");
+        String id = Objects.toString(invoke(device, "OBw"), "");
+        String pluginId = product == null ? id : product.identify(id);
+        if (pluginId == null) throw invalid(op, "Expected the " + product + " CLAP or VST3 ID");
 
         var atomType = loader.loadClass("com.bitwig.flt.document.core.master.device.VLT");
         var constructor = loader.loadClass("com.bitwig.flt.document.api.document.ApiPluginDeviceParameterAtom")
@@ -63,7 +58,7 @@ record SynthParameters(Object project, Object track, Object device, Map<String, 
             parameters.put(path, parameter);
         }
         return new SynthParameters(invoke(project, "getTarget"), invoke(track, "getTarget"), device,
-            raw, parameters, index(raw));
+            raw, parameters, index(raw), pluginId);
     }
 
     static List<String> trackNames(Object project, Class<?> group, SynthEdits.Address a)
