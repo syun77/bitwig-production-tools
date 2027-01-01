@@ -23,7 +23,7 @@ Bitwig Studio での音作りや音色探し、録音の MIDI 変換、Synthesiz
 | [DENS8](vst/dens8/docs/analog-lab.md) | OB-Xf ベースのアナログモデリングシンセ。ANALOG LAB でデチューンやフィルターを調整し、EDGE の効果を聴き比べられます。 | [DENS8 のビルド](vst/dens8/UPSTREAM.md#ビルド) |
 | [PHAZ6](vst/phaz6/README.md#fm-lab-で音を作る) | Dexed ベースの6オペレーター FM シンセ。FM LAB で各オペレーターの音量とエンベロープを調整できます。 | [PHAZ6 のビルドと試聴](vst/phaz6/README.md#ビルドと試聴) |
 | [Prism XT](vst/prism%20xt/README.md#音色の作り方) | Surge XT ベースのシンセ。専用音源 Prism Saw で6つのレイヤーを重ね、音の厚みやステレオの広がりを調整できます。 | [Prism XT のビルド](vst/prism%20xt/README.md#ビルド) |
-| [MORPH](vst/morph/README.md) | 2基のウェーブテーブル音源。波形の位置やフォルマントを動かして音色を変化させます。Bitwig MCP で31項目を編集できます。 | [MORPH のビルドと導入](vst/morph/README.md#ビルドと導入) |
+| [MORPH](vst/morph/README.md) | 2基のウェーブテーブル音源。波形の位置やフォルマントを動かして音色を変化させます。Bitwig MCP で36項目を編集できます。 | [MORPH のビルドと導入](vst/morph/README.md#ビルドと導入) |
 
 ## 音色を探して試聴する
 

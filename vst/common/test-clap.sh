@@ -4,17 +4,24 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 extensions="${1:-}/libs/clap-juce-extensions"
 case "${1:-}" in
-    morph) name=MORPH; id=audio.phaz6.morph; build=morph/build; target=MORPH; root="$build"
+    prism) name="Prism XT"; id=local.bitwigproductiontools.prismxt; build="prism xt/build"
+           target=surge-xt; root="$build/src/surge-xt"
+           extensions="prism xt/surge/libs/clap-juce-extensions"
+           export CLAP_PLUCK="PX FX Pluck" ;;
+    morph) export CLAP_PLUCK="MORPH Pluck"; name=MORPH; id=audio.phaz6.morph; build=morph/build; target=MORPH; root="$build"
            extensions=morph/upstream/modules/clap-juce-extensions
            export CLAP_CHECK_CONTROLS="$PWD/morph/controls.txt" ;;
-    phaz6) name=PHAZ6; id=audio.phaz6.synth; build=phaz6/build; target=PHAZ6; root="$build/source" ;;
+    phaz6) export CLAP_PLUCK="PHAZ6 Pluck"; name=PHAZ6; id=audio.phaz6.synth; build=phaz6/build; target=PHAZ6; root="$build/source" ;;
     dens8) name=DENS8; id=audio.phaz6.dens8; build=dens8/ignore/dens8; target=OB-Xf; root="$build" ;;
-    *) echo "Usage: $0 phaz6|dens8|morph" >&2; exit 2 ;;
+    *) echo "Usage: $0 phaz6|dens8|morph|prism" >&2; exit 2 ;;
 esac
 
 targets="$build/CMakeFiles/TargetDirectories.txt"
 grep -Fq "/${target}_CLAP.dir" "$targets"
-if grep -E "/${target}_(VST3?|AU|AUv3|Standalone|LV2|AAX)\.dir$" "$targets"; then
+excluded='VST3?|AU|AUv3|Standalone|LV2|AAX'
+# Surge configures unused AU and Standalone targets. build.sh builds only CLAP.
+if [[ $target == surge-xt ]]; then excluded='VST3?|LV2|AAX'; fi
+if grep -E "/${target}_(${excluded})\.dir$" "$targets"; then
     echo "Unexpected plug-in target" >&2
     exit 1
 fi

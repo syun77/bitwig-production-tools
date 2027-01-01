@@ -143,7 +143,13 @@ public final class Phaz6Session {
             require(before.paths.equals(observed.paths), "Parameter mapping changed");
             long now = System.nanoTime();
             boolean idle = observed.raw.get(control.getKey()).value() == 0;
-            boolean match = idle && observed.values.equals(expected)
+            // The DX7 bank does not store the factory FX table. The plug-in supplies Pluck.
+            var comparison = expected;
+            if (restoreTarget == null && observed.values.containsKey("pluck")) {
+                comparison = new LinkedHashMap<>(expected);
+                comparison.put("pluck", observed.values.get("pluck"));
+            }
+            boolean match = idle && observed.values.equals(comparison)
                 && (restoreTarget == null || sameHostValues(restoreTarget, observed));
             // A single read can reflect a transient host update. Wait for the entire
             // snapshot to settle, including the non-FM-LAB parameters.
@@ -224,7 +230,7 @@ public final class Phaz6Session {
     public synchronized Map<String, Object> plan(String target, String revision, List<?> rows) {
         State s = session.target(target, revision);
         require(s.values.keySet().containsAll(PARAMETERS.keySet()), "Incomplete PHAZ6 mapping");
-        require(!rows.isEmpty() && rows.size() <= Phaz6Macros.ALL.size(), "Supply 1 to 126 edits");
+        require(!rows.isEmpty() && rows.size() <= Phaz6Macros.ALL.size(), "Supply 1 to 127 edits");
         var edits = new LinkedHashMap<String, Integer>();
         for (Object item : rows) {
             require(item instanceof Map<?, ?>, "Expected a change object");
@@ -234,7 +240,7 @@ public final class Phaz6Session {
             String key = (String) row.get("key");
             require(s.values.containsKey(key) && Phaz6Macros.ALL.containsKey(key) && !edits.containsKey(key),
                 "Unknown or duplicate key: " + key);
-            require(PARAMETERS.containsKey(key) || Phaz6Macros.available(s.values), "Requires PHAZ6 0.9.0");
+            require(PARAMETERS.containsKey(key) || key.equals("pluck") || Phaz6Macros.available(s.values), "Requires PHAZ6 0.9.0");
             int from = Phaz6Macros.encode(key, row.get("from"));
             int to = Phaz6Macros.encode(key, row.get("to"));
             require(s.values.get(key) == from && from != to, "Incorrect from or unchanged to: " + key);

@@ -24,10 +24,16 @@ final class MixModel {
             }
         }
     }
+    // Host dB conversion may overshoot a fader endpoint by one ULP.
+    static double faderDb(double value) {
+        if(value==Math.nextUp(6.0)) return 6.0;
+        if(value==Math.nextDown(-100.0)) return -100.0;
+        return value;
+    }
     record Slot(Object target,BitwigNativeParameter nativeParam,Class<?> unit,Object db) {
         double read() throws ReflectiveOperationException {
             if (nativeParam!=null) return nativeParam.value();
-            if (unit!=null) return doubleValue(invoke(target,"getValue",new Class<?>[]{unit},db));
+            if (unit!=null) return faderDb(doubleValue(invoke(target,"getValue",new Class<?>[]{unit},db)));
             return doubleValue(invoke(target,"getValue"));
         }
         void validate(double x) throws ReflectiveOperationException {

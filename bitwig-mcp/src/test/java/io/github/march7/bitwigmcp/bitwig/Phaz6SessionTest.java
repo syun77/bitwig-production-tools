@@ -71,6 +71,7 @@ class Phaz6SessionTest {
                     else {
                         previous = values;
                         values = Phaz6Macros.factory(List.copyOf(Phaz6Catalog.VOICES.values()).get(number - 1).values(), previous);
+                        if (previous.containsKey("pluck")) values.put("pluck",72);
                     }
                 } else values.put(k, Phaz6Macros.ALL.get(k).decode(v));
                 sent.add(k);
@@ -326,12 +327,13 @@ class Phaz6SessionTest {
         host.values.put("op2.level",52);
         var state = session.inspect("test",0,0);
         assertEquals(true,state.get("macros_available"));
-        assertEquals(86,((Map<?,?>)state.get("values")).size());
+        assertEquals(87,((Map<?,?>)state.get("values")).size());
+        assertEquals(0,((Map<?,?>)state.get("values")).get("pluck"));
         String target=(String)state.get("target_id"), rev=(String)state.get("revision");
         for (var invalid : List.of(List.of(route(1,"algorithm",10)), List.of(route(1,"op2.level",0)),
              List.of(route(1,"op2.level",100)), List.of(route(1,"op2.level",2),route(2,"op2.level",3))))
             assertThrows(BitwigApiException.class, () -> session.plan(target,rev,invalid));
-        var rows=List.of(edit("macro1.value",50),route(1,"op2.level",18),route(2,"op3.rate1",-7),
+        var rows=List.of(edit("pluck",35),edit("macro1.value",50),route(1,"op2.level",18),route(2,"op3.rate1",-7),
             Map.of("key","macro1.name","from","M1","to","Glass"));
         var logger = new StructuredLogger(new Logger(mock(ControllerHost.class)), "phaz6");
         var req = new McpSchema.CallToolRequest("phaz6_plan",
@@ -340,6 +342,7 @@ class Phaz6SessionTest {
         var plan=session.plan(target,rev,rows);
         var applied=session.apply((String)plan.get("plan_id"));
         assertEquals("verified",applied.get("status"));
+        assertEquals(35,host.values.get("pluck"));
         assertEquals("macro1.value",host.writes.getLast());
         var macro = (Map<?,?>)((Map<?,?>)applied.get("macros")).get("macro1");
         assertEquals("Glass",macro.get("name"));
@@ -348,10 +351,13 @@ class Phaz6SessionTest {
         assertEquals(70,session.audition(target,nextRev,70,60,300).get("note"));
         var selected=session.select(target,nextRev,"SynprezFM_24.syx#14");
         assertEquals(0,host.values.get("macro1.value"));
+        assertEquals(72,host.values.get("pluck"));
         session.restore(target,(String)selected.get("revision"),(String)selected.get("restore_id"));
         assertEquals(50,host.values.get("macro1.value"));
+        assertEquals(35,host.values.get("pluck"));
         var reverted=session.revert((String)applied.get("change_id"));
         assertEquals("verified",reverted.get("status"));
         assertEquals(state.get("macros"),reverted.get("macros"));
+        assertEquals(0,host.values.get("pluck"));
     }
 }

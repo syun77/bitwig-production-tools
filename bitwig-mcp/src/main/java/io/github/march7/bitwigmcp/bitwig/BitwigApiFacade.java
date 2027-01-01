@@ -84,6 +84,54 @@ public class BitwigApiFacade {
     private final Parameter globalRootKey;
     private final Parameter globalScale;
     private final Application application;
+    private final MasterTrack masterTrack;
+
+    double productionPosition(String project,Double seek) {
+        return onActiveProject(project,"render_batch",name->{
+            if(synthWriteBlocked()) throw MixSession.invalid("Stop transport and automation writing first");
+            double before=transport.getPosition().get();
+            if(seek!=null) transport.setPosition(seek);
+            return before;
+        });
+    }
+
+    String productionSelection(String project,String restore) {
+        return onActiveProject(project,"render_batch",name->{
+            String id=cursorTrack.channelId().get();
+            if(restore!=null && !restore.isBlank() && !restore.equals(id)) {
+                for(int i=0;i<trackBank.getSizeOfBank();i++) {
+                    Track track=trackBank.getItemAt(i);
+                    if(restore.equals(track.channelId().get())) { track.selectInEditor(); break; }
+                }
+            }
+            return id;
+        });
+    }
+
+    void appendMaster(String project,java.util.UUID uuid) {
+        onActiveProject(project,"master_chain_create",name->{
+            if(synthWriteBlocked()) throw MixSession.invalid("Stop transport first");
+            masterTrack.endOfDeviceChainInsertionPoint().insertBitwigDevice(uuid);
+            return true;
+        });
+    }
+
+    String productionAction(String project,String op) {
+        return onActiveProject(project,op,name->{
+            if(op.equals("arrangement_fit_view")) {
+                application.zoomToFit();
+                return "zoom_to_fit_requested";
+            }
+            for(var action:application.getActions()) {
+                String id=action.getId().replaceAll("[^a-zA-Z]","").toLowerCase(java.util.Locale.ROOT);
+                if(java.util.Set.of("rescanplugins","rescanallplugins","rescanpluginlocations").contains(id)) {
+                    action.invoke();
+                    return action.getId();
+                }
+            }
+            return "host_rescan_unavailable";
+        });
+    }
     private final Logger logger;
     private final CursorDevice cursorDevice;
     private final InsertionPoint cursorChainStart;
@@ -292,7 +340,7 @@ public class BitwigApiFacade {
         this.presetBrowserResults = presetBrowsingSession.getResults().createItemBank(Constants.BROWSER_RESULT_COUNT);
 
         // Initialize project parameter access via MasterTrack (project parameters)
-        MasterTrack masterTrack = host.createMasterTrack(0);
+        masterTrack = host.createMasterTrack(0);
         this.projectParameterBank = masterTrack.createCursorRemoteControlsPage(Constants.PROJECT_PARAMETER_COUNT);
 
         // Initialize track bank for clip launching (support up to 128 tracks and 128 scenes for full functionality)

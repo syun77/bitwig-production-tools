@@ -12,6 +12,8 @@ FM LAB または EXPERT の **FX** パネル右下にある **PLUCK** は、鍵�
 
 [Harmless の Pluck](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Harmless.htm) の基本動作を参考に、FMの各ボイスに2段のローパスを加えた。表示時間はカットオフが鍵盤の基音付近まで下がる目安で、音が完全に消えるまでの時間は元の音色によって変わる。発音ごとに独立して動き、Harmonizerの前で処理する。倍音マスク、リリース専用モード、速度連動は含まない。
 
+減衰処理は [Prism XT・MORPH と共通](../common/Pluck.h)です。MCP は [pluck の整数値](docs/bitwig-mcp.md#pluck-の編集)を取得・変更・復元できます。
+
 ノブには M1〜M4 をドラッグできる。PLUCKの見出しと上部のFX全体スイッチでバイパスできる。Bitwigでは `PHAZ6 Pluck`（0〜100）、`PHAZ6 Bypass Pluck`、`PHAZ6 Depth M1 Pluck` 〜 `PHAZ6 Depth M4 Pluck` が操作対象。プロジェクトとBitwigプリセットに保存され、同梱音色を選び直すとその音色のPLUCK設定に戻る。試聴の取消時は元の値を復元する。
 
 ## FXを個別に切り替える（v0.9.12）

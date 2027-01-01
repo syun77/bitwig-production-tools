@@ -40,6 +40,13 @@ struct Panel : juce::Component, private juce::Timer {
             setRange(range.start, range.end, range.interval);
             setName(e.page + " " + e.label);
             juce::StringArray labels;
+            if (e.label == "Pluck") {
+                textFromValueFunction = [](double v) {
+                    return v <= 0 ? juce::String("OFF") : juce::String(int(v)) + " / " +
+                        juce::String(juce::roundToInt(1000 * PluckVoice::seconds(float(v) * .01f))) + "ms";
+                };
+                valueFromTextFunction = [](const juce::String &s) { return s.getDoubleValue(); };
+            }
             if (e.label == "Division")
                 labels = {"1/4", "1/8", "1/16", "1/4 T", "1/8 T", "1/16 T"};
             if (e.label == "Shape")

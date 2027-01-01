@@ -68,6 +68,26 @@ int main() {
     if (std::abs(dial->getValue() - original) > .0001)
         return 10;
     panel.expert.onClick();
+    panel.pages.setSelectedId(9, juce::sendNotificationSync);
+    auto* pluck = panel.dials.back().get();
+    if (!pluck->isVisible() || pluck->e.label != "Pluck" || pluck->getValue() != 0)
+        return 12;
+    pluck->setValue(35, juce::sendNotificationSync);
+    if (pluck->e.param->get() != 35 || !snapshot("fx.png"))
+        return 13;
+    // A 122-entry state is identical up to the appended FX control.
+    juce::MemoryBlock old;
+    {
+        juce::MemoryOutputStream out(old, false);
+        for (size_t i = 0; i < 122; ++i) {
+            auto* p = bridge.entries[i].param;
+            out.writeFloat(p->convertTo0to1(p->get()));
+        }
+        out.writeInt(122);
+        out.writeInt(0x50585431);
+    }
+    if (bridge.load(old.getData(), int(old.getSize())) != 0 || pluck->e.param->get() != 0)
+        return 14;
     panel.pages.setSelectedId(10, juce::sendNotificationSync);
     if (!panel.drawing() || !snapshot("motion.png"))
         return 3;

@@ -29,3 +29,8 @@ LFO2 Rate
 LFO2 Depth
 LFO3 Rate
 LFO3 Depth
+MORPH Pluck
+Vowel Pos
+Vowel Q
+Vowel Mix
+Step Glide

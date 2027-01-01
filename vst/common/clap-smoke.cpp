@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Minimal macOS test host for the two CLAP instruments.
+// Minimal macOS test host for CLAP instruments.
 #include <clap/clap.h>
 #include <algorithm>
 #include <cassert>
@@ -10,8 +10,9 @@
 #include <dlfcn.h>
 #include <string>
 #include <fstream>
+#include <vector>
 
-static void render(const clap_plugin_t *plugin, int rate, int block)
+static double render(const clap_plugin_t *plugin, int rate, int block)
 {
     assert(plugin->activate(plugin, rate, block, block));
     assert(plugin->start_processing(plugin));
@@ -29,6 +30,7 @@ static void render(const clap_plugin_t *plugin, int rate, int block)
     clap_audio_buffer_t buffer{channels, nullptr, 2, 0, 0};
     clap_process_t process{0, static_cast<uint32_t>(block), nullptr, nullptr, &buffer, 0, 1, &input, &output};
     float peak = 0;
+    double held = 0;
     for (int frame = 0; frame < rate; frame += block)
     {
         if (frame == 0 || frame == rate / 3 / block * block)
@@ -43,6 +45,8 @@ static void render(const clap_plugin_t *plugin, int rate, int block)
             for (int i = 0; i < block; ++i)
             {
                 assert(std::isfinite(channel[i]));
+                if (frame+i >= rate/4 && frame+i < rate*3/10)
+                    held += double(channel[i]) * channel[i];
                 peak = std::max(peak, std::abs(channel[i]));
             }
     }
@@ -50,9 +54,61 @@ static void render(const clap_plugin_t *plugin, int rate, int block)
     plugin->deactivate(plugin);
     std::printf("%d Hz, %d frames, peak %g\n", rate, block, peak);
     assert(peak > 1e-5f);
+    return held;
 }
 
-// Optional contract check against one normalized continuous parameter label per line.
+static void checkPluck(const clap_plugin_t *plugin, const clap_plugin_params_t *params, const char *label)
+{
+    clap_param_info_t info{};
+    int found = 0;
+    for (uint32_t i = 0; i < params->count(plugin); ++i) {
+        clap_param_info_t item{};
+        assert(params->get_info(plugin, i, &item));
+        if (!std::strcmp(label, item.name)) { info = item; ++found; }
+    }
+    assert(found == 1 && info.default_value == 0 && info.min_value == 0 && info.max_value == 1);
+    auto read = [&] {
+        double x;
+        assert(params->get_value(plugin, info.id, &x));
+        return x;
+    };
+    auto set = [&](double x) {
+        clap_event_param_value_t event{{sizeof(event),0,CLAP_CORE_EVENT_SPACE_ID,CLAP_EVENT_PARAM_VALUE,0},
+                                       info.id,info.cookie,-1,-1,-1,-1,x};
+        clap_input_events_t in{&event.header, [](const clap_input_events_t*) { return 1u; },
+            [](const clap_input_events_t *list, uint32_t) { return static_cast<const clap_event_header_t*>(list->ctx); }};
+        clap_output_events_t out{nullptr, [](const clap_output_events_t*,const clap_event_header_t*) { return true; }};
+        params->flush(plugin, &in, &out);
+        assert(std::abs(read()-x) < 1e-6);
+    };
+    const auto state = static_cast<const clap_plugin_state_t*>(plugin->get_extension(plugin, CLAP_EXT_STATE));
+    struct Stream { std::vector<uint8_t> bytes; size_t offset = 0; } stream;
+    clap_ostream_t sink{&stream, [](const clap_ostream_t *s, const void *data, uint64_t n) -> int64_t {
+        auto& bytes = static_cast<Stream*>(s->ctx)->bytes;
+        auto p = static_cast<const uint8_t*>(data);
+        bytes.insert(bytes.end(), p, p+n);
+        return n;
+    }};
+    clap_istream_t src{&stream, [](const clap_istream_t *s, void *data, uint64_t n) -> int64_t {
+        auto& b = *static_cast<Stream*>(s->ctx);
+        size_t len = std::min<size_t>(n, b.bytes.size()-b.offset);
+        std::memcpy(data, b.bytes.data()+b.offset, len);
+        b.offset += len;
+        return len;
+    }};
+    set(.8);
+    assert(state && state->save(plugin, &sink) && !stream.bytes.empty());
+    set(.2);
+    assert(state->load(plugin, &src) && std::abs(read()-.8) < 1e-6);
+    const double longTail = render(plugin, 48000, 128);
+    set(.2);
+    const double shortTail = render(plugin, 48000, 128);
+    std::printf("%s: held energy at 20 = %g, 80 = %g\n", label, shortTail, longTail);
+    assert(longTail > 0 && shortTail < longTail * .5);
+    set(0);
+}
+
+// Optional contract check against one normalized parameter label per line.
 static void checkControls(const clap_plugin_t *plugin, const clap_plugin_params_t *params, const char *file)
 {
     std::ifstream labels(file);
@@ -127,6 +183,7 @@ int main(int argc, char **argv)
     if (auto labels = std::getenv("CLAP_CHECK_CONTROLS")) checkControls(plugin, params, labels);
     render(plugin, 44100, 512);
     render(plugin, 48000, 128);
+    if (auto label = std::getenv("CLAP_PLUCK")) checkPluck(plugin, params, label);
     plugin->destroy(plugin);
     entry->deinit();
 }

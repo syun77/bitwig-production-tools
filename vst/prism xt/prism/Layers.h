@@ -1,4 +1,5 @@
 #pragma once
+#include "../../common/Pluck.h"
 #include "Saw.h"
 
 namespace prism {
@@ -65,6 +66,7 @@ struct Strip {
     }
 };
 struct Note {
+    StereoPluck pluck;
     int key = -1, channel = 0;
     bool gate = false, held = false;
     float velocity = 0, hz = 0, age = 0;
@@ -75,6 +77,7 @@ struct Note {
             strips[i].configure(p.layer[i], hz, inv);
     }
     void start(int k, int ch, float vel, const Patch &p, float inv, uint32_t serial) {
+        pluck = {};
         key = k;
         channel = ch;
         gate = true;

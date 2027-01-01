@@ -2,6 +2,12 @@
 
 [Surge XT 1.3.4](https://github.com/surge-synthesizer/surge/tree/release_xt_1.3.4) をベースにした macOS 開発用シンセ。ビルド形式は CLAP のみ。初期状態は専用の Prism Saw。設計と検証項目は [開発計画](PLAN.md) にまとめた。
 
+## PLUCK
+
+Prism Saw の **EXPERT → FX → Pluck** で、和音の各音を弾いた瞬間から高域を減衰させます。6層を発音ごとにまとめ、共通の出力エフェクトへ送る前に処理します。SURGE モードには作用しません。0 は OFF、35 は約148 ms、50 は約316 ms、75 は約1.12秒で、値が大きいほどゆっくり減衰します。ダブルクリックで OFF に戻ります。
+
+Bitwig の自動化名と `prism_plan` のキーは `PX FX Pluck` です。`prism_inspect` で現在の正規化値を読み、0 なら `{"key":"PX FX Pluck","from":0,"to":0.35}` で35に設定できます。旧122項目の状態は Pluck を OFF で読み込みます。
+
 ## 音色の作り方
 
 1. EASY の Load sound で Init または4ジャンルの音色を選ぶ。Size で厚み、Width で広がり、Density で芯と周辺の混ざり方を調整する。下段は6層の音量。
@@ -65,7 +71,7 @@ python3 tests/test_mcp.py
 python3 tests/panel.py
 ```
 
-パネル試験は macOS の CMake Makefiles のリンク設定を使用。描画結果は build/src/surge-xt/ の easy.png と motion.png。Prism の保存データは Controls::visit の順で末尾に格納するため、新しいパラメーターは末尾に追加する。
+パネル試験は macOS の CMake Makefiles のリンク設定を使用。描画結果は build/src/surge-xt/ の easy.png、fx.png、motion.png。Prism の保存データは Controls::visit の順で末尾に格納するため、新しいパラメーターは末尾に追加する。
 
 ## 旧 VST3 版の Bitwig 実機検証記録
 

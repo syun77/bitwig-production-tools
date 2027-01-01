@@ -46,6 +46,36 @@ class BitwigMorphTest implements SynthEdits.Host<State> {
         assertEquals(List.copyOf(BitwigMorph.LABELS.values()),names);
     }
 
+    @Test void pluckSnapsToKnobAndRestores() {
+        var state = synth.inspect("Test",0,0);
+        var plan = synth.plan((String)state.get("target_id"),(String)state.get("revision"),
+            List.of(Map.of("key","Pluck","from",0.0,"to",.352)));
+        var result = synth.apply((String)plan.get("plan_id"));
+        assertEquals(.35,raw.get("p/Pluck").value());
+        assertEquals("verified",synth.revert((String)result.get("change_id")).get("status"));
+        assertEquals(0.,raw.get("p/Pluck").value());
+        raw.remove("p/Pluck");
+        assertEquals(true,synth.inspect("Test",0,0).get("editable"));
+    }
+
+    @Test void brostepControlsRoundTripAndOldVersionsRemainEditable() {
+        var keys = List.of("VowelPos", "VowelQ", "VowelMix", "StepGlide");
+        var before = Map.copyOf(raw);
+        var state = synth.inspect("Test",0,0);
+        var edits = keys.stream().map(k -> Map.of("key",k,"from",0.0,"to",.543)).toList();
+        var plan = synth.plan((String)state.get("target_id"),(String)state.get("revision"),edits);
+        var result = synth.apply((String)plan.get("plan_id"));
+        keys.forEach(k -> assertEquals(.543,raw.get("p/"+k).value()));
+        assertEquals("verified",synth.revert((String)result.get("change_id")).get("status"));
+        assertEquals(before,raw);
+        raw.remove("p/VowelQ");
+        assertEquals(false,synth.inspect("Test",0,0).get("editable"));
+        keys.forEach(k -> raw.remove("p/"+k));
+        assertEquals(true,synth.inspect("Test",0,0).get("editable"));
+        raw.remove("p/Pluck");
+        assertEquals(true,synth.inspect("Test",0,0).get("editable"));
+    }
+
     @Test void applyAuditionAndRevert() {
         var before = Map.copyOf(raw);
         String plan = plan();

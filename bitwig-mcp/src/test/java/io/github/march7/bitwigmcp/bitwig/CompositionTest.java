@@ -7,6 +7,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CompositionTest {
+    @Test void normalizeHostFaderEndpointReadbackOnly() {
+        assertEquals(6.0,MixModel.faderDb(6.000000000000001));
+        assertEquals(-100.0,MixModel.faderDb(Math.nextDown(-100.0)));
+        assertEquals(6.001,MixModel.faderDb(6.001));
+        assertEquals(-3.45,MixModel.faderDb(-3.45));
+    }
+
     private Map<String,Object> note(int key,double start,double duration) {
         return Map.of("key",key,"start_beat",start,"duration_beats",duration);
     }
@@ -54,7 +61,10 @@ class CompositionTest {
     }
 
     @Test void prismFactoryAndSeededVariations() {
-        assertEquals(122,PrismSession.CONTROLS.size());
+        assertEquals(123,PrismSession.CONTROLS.size());
+        var pluck = PrismSession.CONTROLS.get("PX FX Pluck");
+        assertEquals(35, pluck.display(pluck.snap(.352)), 1e-6);
+        assertArrayEquals(new double[5], pluck.factory());
         var raw=new LinkedHashMap<String,SynthParameters.Raw>();
         PrismSession.CONTROLS.forEach((name,spec)->{
             assertEquals(5,spec.factory().length);

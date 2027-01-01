@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
         assert(*info.name && params->get_value(p, info.id, &v));
         return v;
     };
-    assert(count == 122 && read(mode) == 1 && std::abs(read(output) - .65) < 1e-5);
+    assert(count == 123 && read(mode) == 1 && std::abs(read(output) - .65) < 1e-5);
     auto state = (const clap_plugin_state *)p->get_extension(p, CLAP_EXT_STATE);
     using Bytes = std::vector<uint8_t>;
     Bytes bytes;

@@ -233,7 +233,7 @@ void DexedAudioProcessor::processBlock(AudioSampleBuffer& buffer, MidiBuffer& mi
         auto& env=plucks[slot];
         const bool active=duration>0 || env.target!=1.f;
         const float pitch=duration>0 ? (float)Freqlut::lookup(juce::jlimit(0,19<<24,voice.harmonizerPitch())) : 0.f;
-        env.advance(duration,pitch,(float)labRate,N);
+        env.advance(duration,pitch/16777216.f,(float)labRate,N);
         return active;
     };
     const float harmonize=effects.target(FX::harm,snapshot);

@@ -149,6 +149,7 @@ public final class DeviceInventory {
         return ids;
     }
 
+    boolean installed(String name) { return entries.stream().anyMatch(e->e.name().equalsIgnoreCase(name)); }
     public Entry resolve(String name, String format) {
         var matches = entries.stream().filter(e -> e.name().equalsIgnoreCase(name)
             && (format == null || e.format().equals(format))).toList();

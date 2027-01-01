@@ -16,7 +16,7 @@ final class NativeDeviceParameters {
             List<Object> tracks = new ArrayList<>();
             collectArrangerTracks(invoke(project, "getTrackGroup"), group, tracks);
             if (track >= tracks.size()) throw invalid("No such arranger track");
-            var devices = asList(invoke(invoke(tracks.get(track), "deviceChain"), "getDevices"));
+            var devices = asList(invoke(invoke(track == -1 ? invoke(invoke(project,"getTrackGroup"),"masterTrack") : tracks.get(track), "deviceChain"), "getDevices"));
             if (index >= devices.size()) throw invalid("No such device");
             Object device = invoke(devices.get(index), "getTarget");
             ClassLoader loader = project.getClass().getClassLoader();

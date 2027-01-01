@@ -35,7 +35,7 @@ def snapshot(track=args.track_index):
 
 state = call("phaz6_inspect", **address)
 values = state["values"]
-assert state["editable"] and len(values) == 86, state["unsupported"]
+assert state["editable"] and len(values.keys() - {"pluck"}) == 86, state["unsupported"]
 before = snapshot()
 print("Mapped", len(values), "of", len(before), "parameters")
 if not write:
@@ -46,6 +46,8 @@ if other is not None:
     call("phaz6_inspect", **{**address, "track_index": other})
     untouched = snapshot(other)
 edits = {"algorithm": 5, "op2.level": 72, "op2.detune": -3, "op4.enabled": 0, "op6.rate2": 99, "op2.rate2": 62}
+if "pluck" in values:
+    edits["pluck"] = 35 if values["pluck"] != 35 else 80
 changes = [{"key": k, "from": values[k], "to": v} for k, v in edits.items() if values[k] != v]
 assert changes, "Choose a different test patch"
 plan = call("phaz6_plan", target_id=state["target_id"], revision=state["revision"], changes=changes)

@@ -126,7 +126,7 @@ public final class SampleTargets {
         return ids.toString();
     }
 
-    private static boolean single(Object device, Map<String,Object> result) throws ReflectiveOperationException {
+    static boolean single(Object device, Map<String,Object> result) throws ReflectiveOperationException {
         Object resource = BitwigSamplerSlices.component(device);
         Object sampler = invoke(invoke(resource, "getTarget"), "jUb");
         if (sampler == null) return true;

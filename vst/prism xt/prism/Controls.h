@@ -14,7 +14,7 @@ struct Controls {
     float division = 0, shape = 0, retrigger = 1, volDepth = 1, cutDepth = 0, pitchDepth = 0,
           widthDepth = 0;
     float points[8] = {0, .12f, .6f, .9f, 1, 1, 1, 1};
-    float mono = 0;
+    float mono = 0, pluck = 0;
     template <class F> void visit(F f) {
         f("Engine", "Prism", enabled, 0, 1, 1);
         auto macro = [&](const char *name, float &v) { f("Easy", name, v, 0, 1, 0); };
@@ -84,6 +84,8 @@ struct Controls {
         f("Motion", "Width", widthDepth, 0, 1, 0);
         for (int i = 0; i < 8; i++)
             f("Motion", ("Point " + std::to_string(i + 1)).c_str(), points[i], 0, 1, 0);
+        // Append only: saved Prism states use positional values.
+        f("FX", "Pluck", pluck, 0, 100, 1);
     }
     Patch sound() const {
         Patch p = patch;

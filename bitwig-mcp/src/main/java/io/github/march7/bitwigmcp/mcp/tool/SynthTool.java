@@ -14,15 +14,15 @@ import java.util.function.Function;
 
 public final class SynthTool {
     public static SyncToolSpecification morph(BitwigMorph synth, StructuredLogger logger) {
-        return inspectTool("morph_inspect", logger, "Read MORPH CLAP oscillator, filter, amplifier and LFO controls. Indices start at zero.",
+        return inspectTool("morph_inspect", logger, "Read MORPH CLAP oscillator, filter, amplifier, LFO, Pluck, VowelPos, VowelQ, VowelMix and StepGlide controls. Indices start at zero.",
             synth::inspect);
     }
 
     public static SyncToolSpecification plan(BitwigMorph session, StructuredLogger logger) {
         return tool("morph_plan", logger,
-            "Preview MORPH changes. Use normalized from/to (0..1), not display units. No writes.",
+            "Preview MORPH changes. Pluck uses steps of 0.01. Use normalized from/to (0..1), not display units. No writes.",
             Map.of("target_id", STRING, "revision", STRING, "changes", """
-                {"type":"array","minItems":1,"maxItems":31,"items":{"type":"object","additionalProperties":false,
+                {"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","additionalProperties":false,
                  "required":["key","from","to"],"properties":{"key":{"type":"string","minLength":1},
                  "from":{"type":"number","minimum":0,"maximum":1},"to":{"type":"number","minimum":0,"maximum":1}}}}
                 """), a -> session.plan((String) a.get("target_id"), (String) a.get("revision"), (List<?>) a.get("changes")));

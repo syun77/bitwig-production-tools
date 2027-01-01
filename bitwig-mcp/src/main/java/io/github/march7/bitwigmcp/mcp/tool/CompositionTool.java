@@ -28,7 +28,7 @@ public final class CompositionTool {
                 "shape":{"type":"string","enum":["hold","linear"]}}}}
                 """;
             case "changes" -> """
-                {"type":"array","minItems":1,"maxItems":122,"items":{"type":"object","additionalProperties":false,
+                {"type":"array","minItems":1,"maxItems":123,"items":{"type":"object","additionalProperties":false,
                 "required":["key","from","to"],"properties":{"key":{"type":"string"},"from":{"type":"number","minimum":0,"maximum":1},
                 "to":{"type":"number","minimum":0,"maximum":1}}}}
                 """;
@@ -90,7 +90,7 @@ public final class CompositionTool {
             case "automation_copy" -> "Copy points in inclusive beat range to another beat on the same lane.";
             case "automation_scale" -> "Transform points in place around start_beat. value*gain+offset.";
             case "prism_inspect" -> "Inspect Prism XT CLAP PX controls, mapping, display ranges and presets.";
-            case "prism_plan" -> "Preview normalized PX changes. Use exact PX names, from and to.";
+            case "prism_plan" -> "Preview normalized PX changes including PX FX Pluck (0..1 in steps of 0.01). Use exact PX names, from and to.";
             case "prism_preset_select" -> "Preview factory sound by name. Use prism_apply or explicitly dry_run=false.";
             case "prism_apply" -> "Apply a Prism plan while stopped and verify values.";
             case "prism_revert" -> "Restore changed Prism values, preserving conflicts.";

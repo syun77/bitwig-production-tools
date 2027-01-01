@@ -107,11 +107,30 @@ record AutomationBatch(String op,Map<String,Object> args,BitwigApiFacade api) {
             Object raw=invoke(track,"getTarget");
             modifyProject(project,()->{
                 require(!api.synthWriteBlocked(),"Stop playback, recording and automation writing");
+                // Bitwig can generate an initial point when creating the lane.
+                // Capture it before writing, and preserve it unless explicitly addressed.
+                if(existing.isEmpty()) {
+                    lane.ensureLane(raw);
+                    for(var row:lane.read(target)) {
+                        Point p=point(row,lane.discrete());
+                        existing.put(p.beat,p);
+                        if(updates.containsKey(p.beat)) removed.put(p.beat,p);
+                    }
+                }
                 var added=new ArrayList<Point>();
                 var deleted=new ArrayList<Point>();
                 try {
-                    for(Point p:removed.values()) { lane.edit(edit(target,p,"delete"),raw); deleted.add(p); }
-                    for(Point p:updates.values()) { lane.edit(edit(target,p,"add"),raw); added.add(p); }
+                    // Keep at least one point in the lane even while moving the final point.
+                    for(Point p:updates.values()) {
+                        Point old=removed.get(p.beat);
+                        lane.edit(edit(target,p,old==null?"add":"update"),raw);
+                        if(old==null) added.add(p);
+                        else deleted.add(old);
+                    }
+                    for(Point p:removed.values()) if(!updates.containsKey(p.beat)) {
+                        lane.edit(edit(target,p,"delete"),raw);
+                        deleted.add(p);
+                    }
                     var actual=lane.read(target);
                     require(actual.size()==existing.size()-removed.size()+updates.size(),"Point count mismatch");
                     int found=0;
@@ -124,8 +143,8 @@ record AutomationBatch(String op,Map<String,Object> args,BitwigApiFacade api) {
                     }
                     require(found==updates.size(),"Time mismatch");
                 } catch(ReflectiveOperationException | RuntimeException failure) {
+                    for(Point p:deleted) lane.edit(edit(target,p,updates.containsKey(p.beat)?"update":"add"),raw);
                     for(Point p:added) lane.edit(edit(target,p,"delete"),raw);
-                    for(Point p:deleted) lane.edit(edit(target,p,"add"),raw);
                     throw failure;
                 }
                 return true;

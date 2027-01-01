@@ -141,6 +141,13 @@ final class BitwigTrackAutomation {
             return doubleValue(invoke(policy, "DkT", new Class<?>[]{loader.loadClass("qgG")}, point));
         }
 
+        Object ensureLane(Object track) throws ReflectiveOperationException {
+            Object current=lane();
+            if(current!=null) return current;
+            invoke(atom, "rLo");
+            return invoke(track, "EsT", new Class<?>[]{loader.loadClass("PPv")}, atom);
+        }
+
         void edit(TrackAutomation request, Object track) throws ReflectiveOperationException {
             if (discrete && ("linear".equals(request.shape()) || (request.curvature() != null && request.curvature() != 0))) {
                 throw invalid("Discrete parameters support hold points without curvature");
@@ -158,9 +165,10 @@ final class BitwigTrackAutomation {
                 throw invalid("The destination already contains an automation point");
             }
             if (lane == null) {
-                invoke(atom, "rLo");
-                lane = invoke(track, "EsT", new Class<?>[]{loader.loadClass("PPv")}, atom);
+                lane = ensureLane(track);
                 points = points(lane);
+                // The host can seed a new lane at beat zero.
+                current = at(points, source);
             }
             Class<?> eventType = loader.loadClass("yse");
             if (request.action().equals("delete")) {

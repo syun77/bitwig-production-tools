@@ -8,6 +8,7 @@ struct Engine {
     Motion motion;
     Patch p;
     std::array<Note, 24> notes{};
+    float pluckDuration = 0;
     float inv = 1.f / 48000;
     uint32_t serial = 0;
     std::array<float, 16> bend{};
@@ -40,6 +41,7 @@ struct Engine {
     }
     void update() {
         p = c.sound();
+        pluckDuration = c.pluck > 0 ? PluckVoice::seconds(.01f * c.pluck) : 0;
         balance();
         for (auto &n : notes)
             if (n.key >= 0)
@@ -95,6 +97,7 @@ struct Engine {
             if (n.key >= 0) {
                 float zone = unit((n.key - 30) / 54.f);
                 auto y = n.tick(p, inv, bend[n.channel] * pitch, c.detune > .5f ? .35f + zone : 1.f);
+                n.pluck.process(y.l, y.r, pluckDuration, n.hz * bend[n.channel] * pitch, inv);
                 if (c.stereo > .5f)
                     y = y.width(.15f + zone);
                 x = x + y * (1 + c.punch * std::exp(-n.age * 40));

@@ -35,7 +35,7 @@
 #include "Macros.h"
 #include "Phaz6Effects.h"
 #include "Harmonizer.h"
-#include "Pluck.h"
+#include "../../common/Pluck.h"
 #include "PluginFx.h"
 #include "midi/SysexComm.h"
 #include "midi/MpeState.h"

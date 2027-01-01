@@ -25,7 +25,7 @@ public final class BitwigMorph {
         SynthEdits.require("morph", condition, reason);
     }
 
-    // Only unique, continuous controls. Labels are checked against the CLAP bundle.
+    // Unique controls, with 100 intervals for Pluck. Labels are checked against the CLAP bundle.
     static final Map<String,String> LABELS = labels();
     private static Map<String,String> labels() {
         var labels = new LinkedHashMap<String,String>();
@@ -42,6 +42,11 @@ public final class BitwigMorph {
         for (int i = 1; i <= 3; i++)
             for (String name : List.of("Rate", "Depth"))
                 labels.put("Lfo" + i + name, "LFO" + i + " " + name);
+        labels.put("Pluck", "MORPH Pluck");
+        labels.put("VowelPos", "Vowel Pos");
+        labels.put("VowelQ", "Vowel Q");
+        labels.put("VowelMix", "Vowel Mix");
+        labels.put("StepGlide", "Step Glide");
         return Collections.unmodifiableMap(labels);
     }
 
@@ -54,7 +59,14 @@ public final class BitwigMorph {
         void check(State now) {
             require(paths.equals(now.paths) && raw.equals(now.raw), "Stale revision. Inspect again.");
         }
-        boolean complete() { return values.size() == LABELS.size(); }
+        boolean complete() {
+            // Earlier bundles omit the whole vowel/glide group and optionally Pluck.
+            var group = List.of("VowelPos", "VowelQ", "VowelMix", "StepGlide");
+            long found = group.stream().filter(values::containsKey).count();
+            if (found != 0 && found != group.size()) return false;
+            return LABELS.keySet().stream().allMatch(key ->
+                key.equals("Pluck") || group.contains(key) || values.containsKey(key));
+        }
         public Map<String,Object> response() {
             var entries = new LinkedHashMap<String,Object>();
             values.forEach((key,value) -> entries.put(key, Map.of("name", LABELS.get(key),
@@ -145,6 +157,7 @@ public final class BitwigMorph {
             String key = (String)row.get("key");
             require(state.values.containsKey(key) && !edits.containsKey(key), "Invalid or duplicate key: " + key);
             double from = normalized(row.get("from")), to = normalized(row.get("to"));
+            if (key.equals("Pluck")) to = Math.round(to * 100) / 100.;
             require(state.matches(key, from) && Math.abs(state.values.get(key) - to) > 2 * EPSILON,
                 "Incorrect from or unchanged to: " + key);
             edits.put(key, to);

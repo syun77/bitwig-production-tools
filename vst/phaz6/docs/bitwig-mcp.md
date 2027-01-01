@@ -2,6 +2,10 @@
 
 Bitwig MCP は PHAZ6 の CLAP と VST3 に対応する。CLAP 版では `phaz6_inspect` の `plugin_id` が `clap:audio.phaz6.synth` になる。v0.5 で取得・計画、v0.6 で適用・復元、v0.7 で単音試聴・プリセット保存を拡張側に実装した。連続試聴の復元修正は VST3 0.8.1 と対応する拡張の両方に含まれる。「打鍵の瞬間だけもう少し明るく。音量設定はそのまま」といった依頼に対して、現在の音色を読み、変更箇所を絞って聴き比べ、元に戻せる。
 
+## PLUCK の編集
+
+`phaz6_inspect` の `values.pluck` は PHAZ6 Pluck の基準値です。対応版では従来の86項目に加えて表示します。`phaz6_plan` には整数で `{"key":"pluck","from":0,"to":35}` のように渡します。from は取得した値に合わせます。0 は OFF、1〜100 は減衰の長さです。FX 全体または Pluck のバイパス中は音に反映されません。ファクトリー音色の読み込みで値が変わるため、選択後は値を再確認します。
+
 ## 表示モード（v0.9.4）
 
 `phaz6_inspect` に project_name と0始まりの track_index、device_index を渡し、`view_available` と `view` を確認する。以下の ID は返された target_id に置き換える。

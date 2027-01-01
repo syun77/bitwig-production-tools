@@ -19,6 +19,46 @@ import static io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit.OPERATI
 
 /** Edits instrument events in a live arranger clip, leaving its clip metadata intact. */
 final class BitwigArrangementMidi {
+    static Map<String,Object> transposeSection(BitwigArrangementReader reader,BitwigApiFacade api,String name,
+            List<Integer> indices,double start,double end,int semitones,boolean dry) {
+        MixSession.require(start>=0 && end>start && semitones!=0,"Invalid range or semitones");
+        return reader.readProject("arrangement_transpose",(project,noteType,group)->{
+            var tracks=MixModel.tracks(project,group,name);
+            var work=new java.util.LinkedHashMap<NativeTimeline,List<Change>>();
+            var references=new java.util.IdentityHashMap<Object,Integer>();
+            var edited=new ArrayList<Object>();
+            for(int i=0;i<tracks.size();i++) {
+                if(group.isInstance(tracks.get(i))) continue;
+                Object track=MixModel.track(tracks,group,i);
+                for(Object c:asList(invoke(invoke(track,"clipTimeline"),"getEvents"))) {
+                    if(!noteType.isInstance(c)) continue;
+                    Object timeline=invoke(invoke(c,"getContent"),"getEventTimeline");
+                    Object identity=invoke(timeline,"getTarget");
+                    references.merge(identity,1,Integer::sum);
+                    if(!indices.contains(i)) continue;
+                    double at=doubleValue(invoke(c,"getTime")),stop=at+doubleValue(invoke(c,"getDuration"));
+                    if(at>=end || stop<=start) continue;
+                    MixSession.require(!Boolean.TRUE.equals(invoke(c,"isLoopEnabled")),"Unroll loops before transposing");
+                    double offset=doubleValue(invoke(c,"getPlayStartOffset"));
+                    var range=new ArrangementMidiEdit.Range(Math.max(start,at)-at+offset,Math.min(end,stop)-at+offset);
+                    var lane=new NativeTimeline(project,timeline);
+                    var changes=plan(new ArrangementMidiEdit.Transpose(range,semitones),asList(invoke(timeline,"getEvents")),lane);
+                    if(!changes.isEmpty()) {
+                        work.put(lane,changes);
+                        edited.add(identity);
+                    }
+                }
+            }
+            for(int i:indices) MixModel.track(tracks,group,i);
+            for(Object id:edited) MixSession.require(references.get(id)==1,"Unlink shared clip content first");
+            if(!dry && !work.isEmpty()) BitwigArrangementReader.modifyProject(project,()->{
+                MixSession.require(!api.synthWriteBlocked(),"Stop playback and recording");
+                for(var e:work.entrySet()) e.getKey().apply(e.getValue());
+                return true;
+            });
+            return Map.of("dry_run",dry,"changed_clips",work.size(),"changed_notes",work.values().stream().mapToInt(List::size).sum());
+        });
+    }
     private record Note(double beat, double duration, int key, int channel,
                         double velocity, double releaseVelocity, boolean muted) {
         double end() { return beat + duration; }

@@ -90,7 +90,14 @@
 - [負荷調査に基づく改善候補](vst/prism%20xt/PLAN.md#負荷の原因調査) は GUI の不透明指定・部分更新、声ループの削減、96 kHz 再計測の順。製品への適用は未実施。
 - 旧版状態、倍率別表示、テンポ変更時の追従、連続操作ノイズは別途。
 
-## Bitwig MCP 制作機能11〜14
-- [実装・導入済み](.agents/old/progress.md)。Violet Relay に未保存変更があり再起動待ち。再起動後に tools/list で18件を確認し、専用新規プロジェクトで MIDI直接配置・一括配置の再読込とテンポ、オートメーション5操作、Prism XT CLAPの122項目と音色適用・復元・試聴・区間解析、役割別ミックス提案の適用・復元を検証する。
-- 手動再起動後の実機検証を開始。専用プロジェクトで18件を操作し、読戻し・復元確認を完了条件とする。
-- 実機 ComposeCheck14 で18件登録、110 BPM維持・4クリップ16音、Prism XT 122項目と9差分の適用復元・試聴・相関、2トラックの音量適用復元成功。新規レーンの自動0拍点により点数不一致を再現。修正再検証する。
+## MORPH 0.3.0 の統合確認
+- 実装・CLAP・分離したMCPテストは[完了](.agents/old/progress.md)。並行作業中の Production.java が構文解析中に終端となり全体ビルド停止。完成後に bitwig-mcp で JDK21 `./gradlew --offline --settings-file local.settings.gradle.kts test bwextension` を再実行。実機確認時は導入済み0.2版を退避し、画面・変調割当・テンポ追従を検証する。
+
+## Bitwig MCP 制作機能15以降
+- Production、ProjectAssets、BitwigArrangementMidi、DeviceInventoryを接続。既存ProductionToolと同名で初回ビルドに失敗、元のクラスを復元して新規FinishingToolに改名。全体ビルド再試行中。
+- 並行ビルドとテスト結果XMLが競合。出力先を独立させて再検証。
+- 前回の改善案の残項目を特定し、一括実装、テストと使用手順の確認を行う。並行中のPLUCK等の変更は維持。
+- 同スレッドのロードマップ15〜24を確認。ProductionToolに24 API定義、MasterAudioにFFmpeg二段処理・音量一致・3形式出力を追加。Bitwig本体のマスター挿入と操作に接続中。
+
+## MORPH 0.3 導入とBrostep音色
+- 旧版退避、3音色作成、独立ホストとBitwigで発音・新4値と復元を確認する。

@@ -249,8 +249,19 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - device_chain_restore は空のチェーンの先頭へ逆順に挿入する。番号付き .bwpreset だけでは表示名も連番になるため chain.json とセットで保持する。録音アームを受け付けないトラックでは batch_apply が rolled_back を返すことを確認した。rollback_incomplete の場合は unrestored の対象を再取得する。
 
 ### MORPH CLAP
+
+- 0.3.0 の CLAP は106項目、controls.txt は36項目。VowelPos・VowelQ・VowelMix・StepGlide は連続の正規化値。Q の表示値は 0.5 + 11.5 × 正規化値。旧版は4項目すべて欠けても編集できるが、部分的に欠けた場合は再取得する。旧版状態の読み込みで Mix と Glide が0に戻ることをCLAPホストで確認。
 - [MORPH](../vst/morph/README.md) は audio.phaz6.morph。v0.1.0 の CLAP 単体では101項目を公開。上流の Decay はリバーブとアンプで重複するため AMP を付けて分離。vst/common/test-clap.sh morph は controls.txt の31項目を一意に照合し、正規化値を変更・復元する。Bitwig 側では morph_inspect の editable と unsupported を確認する。
 
 ### 制作機能11〜14
 - Prism XT の CLAP 用 PX 122項目と5音色は tools/prism_catalog.cpp で本体の Presets.h から生成し、src/main/resources/prism/controls.tsv に収録する。再生成手順は bitwig-mcp/README.md を参照。prism_analyze の track_audio はトラック単位で後段も含む。
 - MIDI直接配置と一括オートメーションの既定は dry_run。既存点と同じ拍への書き込み許可は replace。mix_auto_balance は batch_apply / batch_revert に接続する。
+
+### 一括編集の実機検証で確認した境界条件
+- 新しいオートメーションレーンは作成時に0拍の点を持つ場合がある。作成後に再取得し、指定がなければ保持、同じ拍の更新は既存点を置換する。最終点の削除で初期点が再生成されることがある。
+- フェーダーの上限は実機で6.000000000000001 dBと読める。読み取りのみ1 ULP分の端点補正を行い、書き込み範囲は維持する。gain_limited で+6 dBまで上げて batch_revert と track_snapshot で0 dBへの復帰を確認。
+
+### 共通 PLUCK
+- [操作手順](../bitwig-mcp/README.md#pluck-の操作)。専用 plan の PHAZ6 は pluck に整数、Prism XT は PX FX Pluck、MORPH は Pluck に0〜1を渡す。Prism の123項目は tools/prism_catalog.cpp で再生成し、MORPH 0.2.0 は公開102項目中32項目を controls.txt と照合。vst/common/test-clap.sh の phaz6、prism、morph は値の保存復元と20・80の保持音を比較する。
+
+- 共通 PLUCK の Bitwig 実機確認では、新規プロジェクトに device_insert の name と format=clap で各音源を別トラックに挿入。PHAZ6 は values.pluck（整数）、Prism XT は values["PX FX Pluck"].normalized、MORPH は values.Pluck.normalized を使用。各製品の inspect → plan → apply → inspect → revert で35・80を各1回適用し、plugin_parameters の全値を照合。PHAZ6 303、Prism XT 898、MORPH 0.2.0 102項目で復元後の最大誤差0。

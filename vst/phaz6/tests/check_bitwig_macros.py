@@ -51,7 +51,7 @@ def apply(state,rows):
 
 
 before = call("phaz6_inspect",**address)
-assert before["macros_available"] and len(before["macro_targets"])==54 and len(before["values"])==86
+assert before["macros_available"] and len(before["macro_targets"])==54 and len(before["values"].keys() - {"pluck"}) == 86
 print("PASS 4 macros, 54 targets, 86 base values",flush=True)
 if not args.play_and_revert:
     sys.exit()

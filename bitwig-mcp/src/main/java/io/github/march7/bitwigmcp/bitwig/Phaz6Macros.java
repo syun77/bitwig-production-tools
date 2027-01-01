@@ -10,6 +10,7 @@ final class Phaz6Macros {
         "Motion","Body","Metal","Soft","Bite","Space");
     static final List<String> TARGETS = new ArrayList<>();
     static final Map<String, Parameter> ALL;
+    private static final Set<String> WITH_MACROS;
     static {
         for (int op = 1; op <= 6; op++) {
             String prefix = "op" + op + ".";
@@ -25,15 +26,17 @@ final class Phaz6Macros {
             for (int r = 1; r <= 8; r++)
                 specs.put(prefix + "route" + r, new Parameter(label + "Route " + r, 0, 54 * 198));
         }
+        WITH_MACROS = Set.copyOf(specs.keySet());
+        specs.put("pluck",new Parameter("PHAZ6 Pluck",0,100));
         ALL = Collections.unmodifiableMap(specs);
     }
 
     static boolean available(Map<String,Integer> values) {
-        return values.keySet().containsAll(ALL.keySet());
+        return values.keySet().containsAll(WITH_MACROS);
     }
     static <T> Map<String,T> base(Map<String,T> values) {
         var result = new LinkedHashMap<>(values);
-        result.keySet().retainAll(PARAMETERS.keySet());
+        result.keySet().removeIf(k -> !PARAMETERS.containsKey(k) && !k.equals("pluck"));
         return result;
     }
     static Map<String,Integer> factory(Map<String,Integer> voice, Map<String,Integer> before) {

@@ -2,6 +2,15 @@
 
 ## Bitwig Production Tools
 
+### 2027-01-01 MORPH 0.3.0 Vowel Filter・Step Glide
+- vst/morph の Brostep.h、BrostepPanels.h、processor.py、CMakeLists.txt、controls.txt、tests/brostep.cpp と BROSTEP.md、README類、BitwigMorph / BitwigMorphTest / SynthTool を更新。PLUCK後に4値を追加。
+- vst/morph/build.sh、vst/common/test-clap.sh morph 成功。clang++ -std=c++20 -O2 vst/morph/tests/brostep.cpp で44.1/48/96 kHzの45ピーク、左右・復帰、2/8/32点補間を検証。一時CLAPホストで旧102項目のID・順序・既定・範囲一致、新4値保存復元と旧状態読込、決定的単音でバイパス時と旧版・Sub迂回の左ch一致、mono/poly変調差と再現性を確認。
+- 一時コピーでHEADにMORPHのJava差分とcontrolsを適用し JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test --tests '*BitwigMorphTest' bwextension 成功（6件）。並行作業のProduction.javaが未完のため全体再検証はPROGRESS.mdへ。導入・実機試聴は今回の範囲外。
+
+### 2027-01-01 MORPH Brostep 拡張計画
+- 固定版841805a・PLUCK差分を照合し、vst/morph/BROSTEP.md と README.md に母音処理・Step LFO補間の実装順と合格条件を記載。PythonでGrowl波形18件、XML 2件の変調先と歪み、相対リンクを確認。git diff --check で文書の空白エラーなし。
+- 調査・計画完了。障害なし。実装・試聴は範囲外。実装時はPLUCK統合後の比較音とID記録から開始。
+
 ### 2027-01-01 DENS8 Compact・v0.7 再起動後の音源とEXPERTの確認
 - New 1から新規のNew 2に移り、空の先頭トラックを照合しdevice_insert。MCP list --schemaでDENS8の8ツールとplugin_status・plugin_set_checkedを確認。専用SwiftツールのcaptureでEXPERT 862×456。check_bitwig_inspect.py 13項目一致。Dens8Edge 0→100%でMIDI48、velocity80、550ms、ピーク69/67、両方note_off_sent、変更はEDGEのみで復元成功。37.5%の読み返し、使い回し拒否、50%での競合拒否と復元も成功。
 - check_synth.py dens8 "New 2" 0 --round-trip --audition は4ノブ往復、ピーク72/69、110項目誤差0。導入先diff -qr一致、obxf-tests '[compact],[edge]' 4件1182 assertions成功。実機LABとMCP非公開項目はPROGRESS.mdに継続。ソース・設定変更なし。
@@ -2130,3 +2139,19 @@
 - 初回 test bwextension 成功。prism_analyze に区間指定時の実音解析を統合し再ビルド。
 - test bwextension 全211件成功。旧版退避・導入・cmp成功。Violet Relayが未保存で再生中のため再起動待ち。専用の新規プロジェクトで18ツールの確認を行う。
 - bitwig-mcp/README.md に使用例を追加しJSON確認。tools/prism_catalog.cpp 再生成の cmp 成功、git diff --check 成功。CompositionTest 7件含む Gradle --offline --settings-file local.settings.gradle.kts test bwextension 成功。実機検証は PROGRESS.md に継続。
+
+## Bitwig MCP 制作機能11〜14 実機検証完了
+- [実装・導入済み](.agents/old/progress.md)。Violet Relay に未保存変更があり再起動待ち。再起動後に tools/list で18件を確認し、専用新規プロジェクトで MIDI直接配置・一括配置の再読込とテンポ、オートメーション5操作、Prism XT CLAPの122項目と音色適用・復元・試聴・区間解析、役割別ミックス提案の適用・復元を検証する。
+- 手動再起動後の実機検証を開始。専用プロジェクトで18件を操作し、読戻し・復元確認を完了条件とする。
+- 実機 ComposeCheck14 で18件登録、110 BPM維持・4クリップ16音、Prism XT 122項目と9差分の適用復元・試聴・相関、2トラックの音量適用復元成功。新規レーンの自動0拍点により点数不一致を再現。修正再検証する。
+- 新規レーン作成後の初期点を取得し、置換時にレーンを空にしないよう修正。test bwextension と導入cmp成功。検証用のみ保存済みを確認しBitwig再起動。
+- 12はPrismフィルター30点とmuteの初期点保持、衝突拒否を確認。13は122項目復元を再照合。14の追加検証で+6 dBが6.000000000000001と返り復元拒否を再現。MixModelで読取時のみ1 ULPの端点補正、CompositionTestへ追加。検証用track 2を0 dBに戻し再試験する。
+- BitwigTrackAutomation/AutomationBatch、MixModel、CompositionTestを修正。旧版退避、導入cmp、再起動後のMCPで+6 dBと−3.97 dBから両方0へ復元確認。自動化中のPX操作拒否、単独PrismでTranceの9差分と全122項目の復元、note_off、phase_correlation確認。再読込後に3トラック8クリップ32音の時刻・長さ・キー・強さ、110 BPM、30点を確認。ComposeCheck14保存済み。MORPH契約テストの一時失敗後、Gradle --offline --settings-file local.settings.gradle.kts test bwextension 再実行で全213件成功。並行変更のPX FX Pluck追加版123項目は今回の実機対象外。
+
+## PLUCK 共通化・専用 MCP 対応
+- vst/common/Pluck.h に PHAZ6 の処理を移し、Prism Saw の FX 末尾と MORPH 0.2.0 の ADSR に発音ごとのステレオ処理を追加。3製品の MCP セッション・ツール、Prism カタログ、テスト、各 README と操作文書を更新。
+- 各 build.sh と vst/common/test-clap.sh phaz6 / prism / morph 成功。3台で発音・20と80の保持音差・保存復元。旧 PHAZ6 と44.1/48/96kHzの合成信号を比較してモノ一致。Prism の tests/dsp.cpp、clap.cpp、panel.py（旧122項目復元含む）と MORPH のオフスクリーン描画を確認。Gradle のXML出力失敗後、JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test --rerun bwextension で213件成功、git diff --check 成功。導入・Bitwig 実機操作は未実施。
+
+## PLUCK 3台の実機導入
+- 旧2台と拡張を ~/Library/Audio/PLUCK-tshf1o_p にバックアップし、ユーザーCLAPフォルダにPHAZ6・Prism XT・MORPH 0.2.0、ExtensionsにBitwigMCP.bwextensionを導入。codesign --verify --strict 全台成功。並行開発中の0.3.0は使わず署名済み0.2.0を導入。
+- 再起動後に MCP tools/list、plugin_inventory、project_manage new、device_insert、専用 inspect/plan/apply/revert、plugin_parameters で New 2 の3台を検証。0→35→0、0→80→0 の全6回でPLUCKのみ変更、復元競合なし、303/898/102項目が完全一致。未保存の検証用タブを残した。残作業なし。

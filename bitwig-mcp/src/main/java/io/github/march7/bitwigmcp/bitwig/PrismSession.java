@@ -38,6 +38,10 @@ final class PrismSession implements Host<PrismSession.State> {
         void check(State now) {
             require(paths.equals(now.paths) && raw.equals(now.raw),"Prism XT controls changed. Inspect again.");
         }
+        boolean complete() {
+            return values.size()==CONTROLS.size() ||
+                (values.size()==CONTROLS.size()-1 && !values.containsKey("PX FX Pluck"));
+        }
         public Map<String,Object> response() {
             var entries=new LinkedHashMap<String,Object>();
             values.forEach((key,x)->{
@@ -46,7 +50,7 @@ final class PrismSession implements Host<PrismSession.State> {
                     "minimum",spec.min,"maximum",spec.max,"step",spec.step));
             });
             return Map.of("project_name",address.project(),"track_index",address.track(),"device_index",address.device(),
-                "plugin_id",pluginId,"values",entries,"presets",PRESETS,"editable",values.size()==CONTROLS.size(),
+                "plugin_id",pluginId,"values",entries,"presets",PRESETS,"editable",complete(),
                 "unsupported",CONTROLS.keySet().stream().filter(k->!values.containsKey(k)).toList());
         }
     }
@@ -134,7 +138,7 @@ final class PrismSession implements Host<PrismSession.State> {
         if(op.equals("prism_revert")) return session.revert(text(args,"change_id"));
         String target=text(args,"target_id"),revision=text(args,"revision");
         State s=session.target(target,revision);
-        require(s.values.size()==CONTROLS.size(),"Incomplete PX mapping");
+        require(s.complete(),"Incomplete PX mapping");
         s.check(session.reread(s));
         if(op.equals("prism_audition")) {
             int pitch=index(args.get("note")),velocity=index(args.get("velocity")),duration=index(args.get("duration_ms"));
@@ -166,9 +170,9 @@ final class PrismSession implements Host<PrismSession.State> {
         if(op.equals("prism_preset_select")) {
             int id=PRESETS.indexOf(text(args,"preset"));
             require(id>=0,"Expected one of "+PRESETS);
-            CONTROLS.forEach((key,spec)->values.put(key,spec.factory[id]));
+            s.values.keySet().forEach(key->values.put(key,CONTROLS.get(key).factory[id]));
         } else {
-            for(var row:rows(args,"changes",122)) {
+            for(var row:rows(args,"changes",CONTROLS.size())) {
                 fields(row,"key","from","to");
                 String key=text(row,"key");
                 require(!values.containsKey(key) && s.matches(key,number(row.get("from"))),"Duplicate, unknown or stale "+key);

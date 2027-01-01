@@ -27,9 +27,9 @@ public final class Phaz6Tool {
     }
 
     public static SyncToolSpecification plan(Phaz6Session session, StructuredLogger logger) {
-        return tool("phaz6_plan", logger, "Preview FM integer edits or macro1..4.name (string), .value (0..100), .route1..8 (null or {target,depth}, signed 1..99). Use exact from/to. No writes. Valid for five minutes.",
+        return tool("phaz6_plan", logger, "Preview FM integer edits, pluck (integer 0..100 if available), or macro1..4.name (string), .value (0..100), .route1..8 (null or {target,depth}, signed 1..99). Use exact from/to. No writes. Valid for five minutes.",
             Map.of("target_id", STRING, "revision", STRING, "changes", """
-                {"type":"array","minItems":1,"maxItems":126,"items":{"type":"object","additionalProperties":false,
+                {"type":"array","minItems":1,"maxItems":127,"items":{"type":"object","additionalProperties":false,
                 "properties":{"key":{"type":"string"},"from":{"oneOf":[{"type":"integer"},{"type":"string"},{"type":"null"},{"type":"object","additionalProperties":false,"required":["target","depth"],"properties":{"target":{"type":"string"},"depth":{"type":"integer","minimum":-99,"maximum":99}}}]},
                 "to":{"oneOf":[{"type":"integer"},{"type":"string"},{"type":"null"},{"type":"object","additionalProperties":false,"required":["target","depth"],"properties":{"target":{"type":"string"},"depth":{"type":"integer","minimum":-99,"maximum":99}}}]}},
                 "required":["key","from","to"]}}

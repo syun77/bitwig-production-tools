@@ -133,6 +133,7 @@ public class McpServerManager {
     private BitwigDens8 dens8;
     private BitwigMorph morph;
     private PluginGuard pluginGuard;
+    private io.github.march7.bitwigmcp.bitwig.Production production;
     private Composition composition;
     private MixSession mixSession;
     private BitwigPresetExport presetExport;
@@ -214,6 +215,7 @@ public class McpServerManager {
             arrangementController = new ArrangementController(arrangementReader, logger);
             presetExport = new BitwigPresetExport(arrangementReader);
             mixSession = new MixSession(arrangementReader,bitwigApiFacade,presetExport);
+            production = new io.github.march7.bitwigmcp.bitwig.Production(arrangementReader,bitwigApiFacade,PresetIndex.local());
             composition = new Composition(arrangementReader,bitwigApiFacade,mixSession);
             phaz6 = new Phaz6Session(new BitwigPhaz6(arrangementReader, bitwigApiFacade, presetExport));
             dens8 = new BitwigDens8(arrangementReader, bitwigApiFacade);
@@ -393,6 +395,7 @@ public class McpServerManager {
                 NoteTool.updateSpecification(noteController, structuredLogger),
                 NoteTool.velocitySpecification(noteController, structuredLogger)
             )
+            .tools(io.github.march7.bitwigmcp.mcp.tool.FinishingTool.all(production,structuredLogger))
             .tools(SynthVTool.specifications(structuredLogger, bitwigApiFacade::synthVTracks))
             .tools(ArrangementAudioTool.material(arrangementController, structuredLogger))
             .tools(PresetLibraryTool.specifications(structuredLogger, presetIndex, midiTarget))

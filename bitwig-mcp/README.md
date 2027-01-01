@@ -61,6 +61,18 @@ python3 tools/check_synth.py phaz6 "New 1" 0 --device 0
 python3 tools/check_synth.py dens8 "New 2" 0 --round-trip --audition
 ```
 
+### PLUCK の操作
+
+各音源の inspect で現在値を取得し、plan の changes に次のキーと from、to を渡します。apply 後は change_id を控え、revert で復元できます。初期値の0で処理を止め、値を大きくするほど高域がゆっくり減衰します。
+
+| 音源 | ツール | キー | ノブ35にする to |
+| --- | --- | --- | --- |
+| PHAZ6 | `phaz6_plan` | `pluck` | 35（整数） |
+| Prism XT の Prism Saw | `prism_plan` | `PX FX Pluck` | 0.35 |
+| MORPH | `morph_plan` | `Pluck` | 0.35 |
+
+Prism XT と MORPH は0〜1の正規化値を0.01刻みに丸めます。旧版でキーがない場合は、対応する CLAP と拡張を更新してから再取得します。
+
 ## 実装済み API
 
 このリポジトリの Bitwig MCP が `tools/list` で公開するツールです。
@@ -228,12 +240,12 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `fm4_parameters` | FM-4 の基準値を一覧取得し、周波数比、レベル、ADSR などをまとめて設定する。 |
 | `fm4_matrix` | FM-4 の変調マトリクス20セルを一覧取得し、変調元と変調先を指定して個別に読み書きする。 |
 | `phaz6_get_view` / `phaz6_set_view` | [PHAZ6 0.9.4](../vst/phaz6/docs/bitwig-mcp.md) の表示を取得・切り替え。inspect の target_id を使い、view に fm_lab または expert を指定する。 |
-| `morph_inspect` / `morph_plan` | [MORPH](../vst/morph/README.md) の CLAP ID を照合し、31項目の値を取得して正規化値で変更を計画する。 |
+| `morph_inspect` / `morph_plan` | [MORPH](../vst/morph/README.md) の CLAP ID を照合し、36項目の値を取得して正規化値で変更を計画する。 |
 | `morph_apply` / `morph_audition` / `morph_revert` | 停止中に変更を適用し、単音試聴と変更前の値への復元を行う。 |
 | `dens8_get_view` / `dens8_set_view` / `dens8_get_routes` | dens8_inspect の target_id で内部画面を確認・切替し、4×8行のマクロ経路と BASE / NOW を読み取る。 |
 | `dens8_inspect` / `dens8_plan` | [DENS8 v0.7](../vst/dens8/docs/bitwig-mcp.md) のEDGEを含む13項目と任意の4ノブ（include_macros）を取得し、正規化値で変更を計画する。Hz、ms、%、cents の変更前後も確認できる。 |
 | `dens8_apply` / `dens8_audition` / `dens8_revert` | 停止中に適用・再取得、単音試聴、競合を保護した復元を行う。試聴には最新の revision、復元には change_id を使用する。 |
-| `phaz6_inspect` / `phaz6_plan` | [PHAZ6 の音色操作](../vst/phaz6/docs/bitwig-mcp.md)。86項目の実値と6 OPの接続を読み、変更前後を確認する。v0.9 では[4マクロ](../vst/phaz6/docs/macros.md)の割り当て、名前、位置も編集できる。 |
+| `phaz6_inspect` / `phaz6_plan` | [PHAZ6 の音色操作](../vst/phaz6/docs/bitwig-mcp.md)。86項目の実値、対応版の pluck と6 OPの接続を読み、変更前後を確認する。v0.9 では[4マクロ](../vst/phaz6/docs/macros.md)の割り当て、名前、位置も編集できる。 |
 | `phaz6_preset_search` / `phaz6_preset_select` / `phaz6_preset_restore` | [PHAZ6 の同梱1,056音色](../vst/phaz6/docs/bitwig-mcp.md)を検索して選択する。選択後は phaz6_audition で試聴し、直前の編集音色に戻せる。 |
 | `phaz6_audition` / `phaz6_save_preset` | 最新の target_id と revision で現在の PHAZ6 を単音試聴し、新しい .bwpreset に保存する。[入力例と実機試験](../vst/phaz6/docs/bitwig-mcp.md) |
 | `phaz6_apply` / `phaz6_revert` | 停止中に計画を適用・再取得し、変更 ID で後続編集を保護しながら戻す。 |
