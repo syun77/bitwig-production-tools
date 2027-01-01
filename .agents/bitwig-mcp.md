@@ -247,3 +247,10 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 ### ミックス支援と復元
 - Dynamics と Compressor+ の入力は SidechainComponent.setSource を使い、実機では qZ.xMX().JN() と preFader/postFader のターゲットを照合できた。Dynamics の HIGH_RATIO は初期値0で1対1、0.75で1対4。接続だけでは初期設定の Dynamics は圧縮しない。
 - device_chain_restore は空のチェーンの先頭へ逆順に挿入する。番号付き .bwpreset だけでは表示名も連番になるため chain.json とセットで保持する。録音アームを受け付けないトラックでは batch_apply が rolled_back を返すことを確認した。rollback_incomplete の場合は unrestored の対象を再取得する。
+
+### MORPH CLAP
+- [MORPH](../vst/morph/README.md) は audio.phaz6.morph。v0.1.0 の CLAP 単体では101項目を公開。上流の Decay はリバーブとアンプで重複するため AMP を付けて分離。vst/common/test-clap.sh morph は controls.txt の31項目を一意に照合し、正規化値を変更・復元する。Bitwig 側では morph_inspect の editable と unsupported を確認する。
+
+### 制作機能11〜14
+- Prism XT の CLAP 用 PX 122項目と5音色は tools/prism_catalog.cpp で本体の Presets.h から生成し、src/main/resources/prism/controls.tsv に収録する。再生成手順は bitwig-mcp/README.md を参照。prism_analyze の track_audio はトラック単位で後段も含む。
+- MIDI直接配置と一括オートメーションの既定は dry_run。既存点と同じ拍への書き込み許可は replace。mix_auto_balance は batch_apply / batch_revert に接続する。

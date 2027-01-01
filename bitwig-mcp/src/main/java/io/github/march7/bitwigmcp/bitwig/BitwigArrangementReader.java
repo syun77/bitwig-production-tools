@@ -475,6 +475,19 @@ public class BitwigArrangementReader {
     private static Map<String, Object> buildAndInsertMidiClip(
             Object factory, Object timeline, Class<?> eventClass, ArrangementMidiImport request,
             MidiNoteFile midi, String trackName, String name) throws ReflectiveOperationException {
+        PreparedClip prepared = prepareClip(factory,timeline,eventClass,request,midi,trackName,name);
+        prepared.insert();
+        return prepared.info();
+    }
+
+    record PreparedClip(Object timeline,Object clip,Class<?> eventClass,Map<String,Object> info) {
+        void insert() throws ReflectiveOperationException {
+            invoke(timeline,"addEvent",new Class<?>[]{eventClass},clip);
+        }
+    }
+
+    static PreparedClip prepareClip(Object factory,Object timeline,Class<?> eventClass,
+            ArrangementMidiImport request,MidiNoteFile midi,String trackName,String name) throws ReflectiveOperationException {
         Object clip = invoke(factory, "createNoteClip", new Class<?>[]{boolean.class}, false);
         invoke(clip, "setTitle", new Class<?>[]{String.class}, name);
         invoke(clip, "setTime", new Class<?>[]{double.class}, request.startBeat());
@@ -537,11 +550,9 @@ public class BitwigArrangementReader {
                 "Bitwig did not retain every imported note");
         }
 
-        // The native clip insertion replaces the covered range in the same undo transaction.
-        invoke(timeline, "addEvent", eventTypes, clip);
-        return Map.of("track_index", request.trackIndex(), "track_name", trackName,
+        return new PreparedClip(timeline,clip,eventClass,Map.of("track_index", request.trackIndex(), "track_name", trackName,
             "clip_name", name, "start_beat", start, "end_beat", end, "note_count", midi.notes().size(),
-            "replaced", replacement != null);
+            "replaced", replacement != null));
     }
 
     public Map<String, Object> listArrangerAudio(Integer trackIndex) {

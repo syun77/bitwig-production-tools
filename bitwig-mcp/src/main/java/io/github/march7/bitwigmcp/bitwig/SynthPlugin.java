@@ -4,6 +4,7 @@ package io.github.march7.bitwigmcp.bitwig;
 enum SynthPlugin {
     PHAZ6(Phaz6Model.PLUGIN_ID, "audio.phaz6.synth"),
     DENS8(BitwigDens8.PLUGIN_ID, "audio.phaz6.dens8"),
+    PRISM(null, "local.bitwigproductiontools.prismxt"),
     MORPH(null, "audio.phaz6.morph");
 
     final String vst3;

@@ -74,6 +74,7 @@ public final class DeviceInventory {
                 String id = switch (file) {
                     case "DENS8.vst3" -> SynthPlugin.DENS8.vst3.substring(5);
                     case "DENS8.clap" -> SynthPlugin.DENS8.clapId;
+                    case "Prism XT.clap" -> SynthPlugin.PRISM.clapId;
                     case "MORPH.clap" -> SynthPlugin.MORPH.clapId;
                     case "PHAZ6.clap" -> SynthPlugin.PHAZ6.clapId;
                     default -> "";
@@ -167,6 +168,7 @@ public final class DeviceInventory {
         for (Entry e : matches.stream().skip(offset).limit(limit).toList()) {
             List<String> search = new ArrayList<>();
             if (PresetIndex.PLUGINS.contains(e.name())) search.add("preset_search");
+            if (e.name().equals("Prism XT")) search.add("prism_preset_select");
             if (e.name().equals("PHAZ6")) search.add("phaz6_preset_search");
             if (e.name().equals("DENS8") || e.name().equals("PHAZ6")) search.add("preset_recommend");
             rows.add(Map.of("name", e.name(), "format", e.format(), "id", e.id(), "path", e.path().toString(),

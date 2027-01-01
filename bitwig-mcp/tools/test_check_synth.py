@@ -23,6 +23,10 @@ class Fake:
             return dict(parameters=[dict(parameter=k, value=v, name=k) for k, v in self.values.items()])
         op = name.removeprefix(self.product + "_")
         if op == "inspect":
+            if self.product == "morph":
+                keys = ("Osc1Pos", "Osc1Bend", "FilterCutoff", "AmpRelease")
+                return dict(values={k: dict(normalized=0, path=f"p{i}") for i,k in enumerate(keys,1)},
+                            editable=True, unsupported=[], target_id="t", revision="r")
             if self.product == "dens8":
                 if not args["include_macros"]:
                     raise ValueError()
@@ -38,7 +42,7 @@ class Fake:
             return dict(plan_id="p")
         if op == "apply":
             for i, edit in enumerate(self.changes, 1):
-                self.values[f"p{i}"] = edit["to"] / (1 if self.product == "dens8" else 100)
+                self.values[f"p{i}"] = edit["to"] / (100 if self.product == "phaz6" else 1)
             if self.side_effect:
                 self.values["other"] = .7
             return dict(status="verified", target_id="t", revision="r2", change_id="c")
@@ -74,16 +78,16 @@ class TestCheck(unittest.TestCase):
             check("dens8", "Test", 0, round_trip=True, invoke=invoke)
         self.assertNotIn("dens8_plan", fake.calls)
 
-    def test_both_products(self):
-        for product in ("dens8", "phaz6"):
+    def test_all_products(self):
+        for product in ("dens8", "phaz6", "morph"):
             fake = Fake(product)
             report = check(product, "Test", 0, round_trip=True, invoke=fake)
             self.assertEqual(report["restored"]["max_error"], 0)
-            self.assertEqual(fake.changes[-1]["to"], .8 if product == "dens8" else 80)
+            self.assertEqual(fake.changes[-1]["to"], 80 if product == "phaz6" else .8)
 
     @patch("check_synth.time.sleep")
-    def test_failed_second_audition_still_restores_both_products(self, _sleep):
-        for product in ("dens8", "phaz6"):
+    def test_failed_second_audition_still_restores_all_products(self, _sleep):
+        for product in ("dens8", "phaz6", "morph"):
             with self.subTest(product=product):
                 fake = Fake(product)
                 before = fake.values.copy()

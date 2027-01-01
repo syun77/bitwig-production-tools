@@ -31,6 +31,8 @@ import io.github.march7.bitwigmcp.mcp.tool.DeviceParamTool;
 import io.github.march7.bitwigmcp.mcp.tool.UtilityDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.ProductionTool;
 import io.github.march7.bitwigmcp.mcp.tool.MixTool;
+import io.github.march7.bitwigmcp.mcp.tool.CompositionTool;
+import io.github.march7.bitwigmcp.bitwig.Composition;
 import io.github.march7.bitwigmcp.bitwig.MixSession;
 import io.github.march7.bitwigmcp.mcp.tool.DrumMachineTool;
 import io.github.march7.bitwigmcp.mcp.tool.BrowserInventoryTool;
@@ -131,6 +133,7 @@ public class McpServerManager {
     private BitwigDens8 dens8;
     private BitwigMorph morph;
     private PluginGuard pluginGuard;
+    private Composition composition;
     private MixSession mixSession;
     private BitwigPresetExport presetExport;
     private BitwigPresetAudition presetAudition;
@@ -211,6 +214,7 @@ public class McpServerManager {
             arrangementController = new ArrangementController(arrangementReader, logger);
             presetExport = new BitwigPresetExport(arrangementReader);
             mixSession = new MixSession(arrangementReader,bitwigApiFacade,presetExport);
+            composition = new Composition(arrangementReader,bitwigApiFacade,mixSession);
             phaz6 = new Phaz6Session(new BitwigPhaz6(arrangementReader, bitwigApiFacade, presetExport));
             dens8 = new BitwigDens8(arrangementReader, bitwigApiFacade);
             morph = new BitwigMorph(arrangementReader, bitwigApiFacade);
@@ -274,6 +278,24 @@ public class McpServerManager {
                 SampleLoadTool.specification(sampleIndex, bitwigApiFacade, arrangementController, structuredLogger),
                 BrowserInventoryTool.chains(arrangementController, structuredLogger),
                 DrumMachineTool.specification(bitwigApiFacade, structuredLogger),
+                CompositionTool.spec("midi_validate", composition, mixSession, structuredLogger),
+                CompositionTool.spec("midi_humanize", composition, mixSession, structuredLogger),
+                CompositionTool.spec("arrangement_create_midi_clip", composition, mixSession, structuredLogger),
+                CompositionTool.spec("arrangement_batch_create", composition, mixSession, structuredLogger),
+                CompositionTool.spec("automation_batch_set", composition, mixSession, structuredLogger),
+                CompositionTool.spec("automation_generate_curve", composition, mixSession, structuredLogger),
+                CompositionTool.spec("automation_generate_lfo", composition, mixSession, structuredLogger),
+                CompositionTool.spec("automation_copy", composition, mixSession, structuredLogger),
+                CompositionTool.spec("automation_scale", composition, mixSession, structuredLogger),
+                CompositionTool.spec("prism_inspect", composition, mixSession, structuredLogger),
+                CompositionTool.spec("prism_plan", composition, mixSession, structuredLogger),
+                CompositionTool.spec("prism_apply", composition, mixSession, structuredLogger),
+                CompositionTool.spec("prism_revert", composition, mixSession, structuredLogger),
+                CompositionTool.spec("prism_preset_select", composition, mixSession, structuredLogger),
+                CompositionTool.spec("prism_generate_variations", composition, mixSession, structuredLogger),
+                CompositionTool.spec("prism_analyze", composition, mixSession, structuredLogger),
+                CompositionTool.spec("prism_audition", composition, mixSession, structuredLogger),
+                CompositionTool.spec("mix_auto_balance", composition, mixSession, structuredLogger),
                 MixTool.spec("track_snapshot", mixSession, structuredLogger),
                 MixTool.spec("track_restore", mixSession, structuredLogger),
                 MixTool.spec("batch_plan", mixSession, structuredLogger),

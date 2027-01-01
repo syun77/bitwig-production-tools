@@ -140,11 +140,11 @@ def main():
         parser.error("--open-companion requires sample_audition_batch or preset_audition_batch")
     if args.timeout is None:
         tool = getattr(args, "tool", None)
-        if tool in ("mix_analyze", "mix_balance", "device_chain_save", "device_chain_restore"):
+        if tool in ("prism_analyze", "mix_auto_balance", "mix_analyze", "mix_balance", "device_chain_save", "device_chain_restore"):
             args.timeout = 2100
         elif tool == "arrangement_transcribe_to_midi":
             args.timeout = 720
-        elif tool in ("track_analyze", "track_render", "drum_kit_build", "batch_ab", "batch_apply",
+        elif tool in ("arrangement_batch_create", "automation_batch_set", "automation_generate_lfo", "track_analyze", "track_render", "drum_kit_build", "batch_ab", "batch_apply",
                       "batch_revert", "batch_plan", "track_snapshot", "track_restore"):
             args.timeout = 120
         else:

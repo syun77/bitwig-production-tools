@@ -13,6 +13,10 @@ import static io.github.march7.bitwigmcp.common.data.TrackAutomation.OPERATION;
 
 final class BitwigTrackAutomation {
     static Map<String, Object> execute(BitwigArrangementReader reader, TrackAutomation request) {
+        return access(reader,request,null);
+    }
+
+    static Map<String,Object> access(BitwigArrangementReader reader,TrackAutomation request,AutomationBatch batch) {
         return reader.readProject(OPERATION, (project, noteType, groupType) -> {
             List<Object> tracks = new ArrayList<>();
             collectArrangerTracks(invoke(project, "getTrackGroup"), groupType, tracks);
@@ -72,6 +76,7 @@ final class BitwigTrackAutomation {
                 }
             }
             var lane = new Lane(atom, loader, discrete);
+            if(batch!=null) return batch.perform(project,track,lane,request);
             if (!request.action().equals("list")) {
                 modifyProject(project, () -> {
                     lane.edit(request, invoke(track, "getTarget"));
@@ -82,7 +87,7 @@ final class BitwigTrackAutomation {
         });
     }
 
-    private record Lane(Object atom, ClassLoader loader, boolean discrete) {
+    record Lane(Object atom, ClassLoader loader, boolean discrete) {
         private Object lane() throws ReflectiveOperationException {
             return invoke(atom, "xgN");
         }
@@ -95,7 +100,7 @@ final class BitwigTrackAutomation {
             return asList(invoke(points, "MFM"));
         }
 
-        private double canonicalBeat(double beat) throws ReflectiveOperationException {
+        double canonicalBeat(double beat) throws ReflectiveOperationException {
             return doubleValue(loader.loadClass("YO").getMethod("gfE", double.class).invoke(null, beat));
         }
 

@@ -54,6 +54,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 tasks.test {
+    inputs.file("../vst/morph/controls.txt")
     inputs.files("../midi-copy/synthv/BitwigReceiver.lua", "../midi-copy/tests/tuning.lua")
     useJUnitPlatform()
 }

@@ -37,7 +37,7 @@ public final class BitwigMorph {
         labels.put("FilterAmount", "FLT Amount");
         for (String name : List.of("Attack", "Decay", "Sustain", "Release")) {
             labels.put("Filter" + name, "FLT " + name);
-            labels.put("Amp" + name, name);
+            labels.put("Amp" + name, "AMP " + name);
         }
         for (int i = 1; i <= 3; i++)
             for (String name : List.of("Rate", "Depth"))

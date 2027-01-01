@@ -52,10 +52,11 @@ python3 tools/bitwig-mcp.py --wait 10 call device_preset_page_list '{"track_inde
 
 単一項目の安全な書き込みには、plugin_parameters 一覧のパスを plugin_status の parameter に渡す。返された target_id と value を使い、plugin_set_checked に `{"target_id":"取得したID","from":0.25,"to":0.4}` のように指定する。from は丸めずに取得値を使う。ID は5分間、直近128件、1回限り。別インスタンス、値や名前の変更、対象のアレンジャーオートメーション、再生・録音・書き込み中は拒否する。通信断や readback_mismatch の場合は値を再取得する。変更済みの可能性があり自動復元はしない。複数項目や復元には製品別の plan / apply / revert を使う。既存の plugin_parameters への直接書き込みにはこの対象照合は付かない。
 
-以下は bitwig-mcp ディレクトリからの例。通常は読み取りのみ。検証用トラックを選択して停止し、変更を許可する場合だけ --round-trip を追加する。M1〜M4 を20/40/60/80%（同じ場合は0）へ動かし、他の公開値と復元後の全項目を比較する。--audition も指定すると変更前後の単音を鳴らす。プロジェクト切替などで中断した場合は標準エラーに出た change_id と対象を確認して復元する。内部経路や実際の GUI 操作はこの検証の対象外。
+以下は bitwig-mcp ディレクトリからの例。通常は読み取りのみ。検証用トラックを選択して停止し、変更を許可する場合だけ --round-trip を追加する。DENS8 と PHAZ6 は M1〜M4、MORPH は Osc1Pos・Osc1Bend・FilterCutoff・AmpRelease を20/40/60/80%（同じ場合は0）へ動かし、他の公開値と復元後の全項目を比較する。--audition も指定すると変更前後の単音を鳴らす。プロジェクト切替などで中断した場合は標準エラーに出た change_id と対象を確認して復元する。内部経路や実際の GUI 操作はこの検証の対象外。
 
 ```sh
 python3 tools/check_synth.py dens8 "New 2" 0
+python3 tools/check_synth.py morph "New 1" 0
 python3 tools/check_synth.py phaz6 "New 1" 0 --device 0
 python3 tools/check_synth.py dens8 "New 2" 0 --round-trip --audition
 ```
@@ -227,6 +228,8 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `fm4_parameters` | FM-4 の基準値を一覧取得し、周波数比、レベル、ADSR などをまとめて設定する。 |
 | `fm4_matrix` | FM-4 の変調マトリクス20セルを一覧取得し、変調元と変調先を指定して個別に読み書きする。 |
 | `phaz6_get_view` / `phaz6_set_view` | [PHAZ6 0.9.4](../vst/phaz6/docs/bitwig-mcp.md) の表示を取得・切り替え。inspect の target_id を使い、view に fm_lab または expert を指定する。 |
+| `morph_inspect` / `morph_plan` | [MORPH](../vst/morph/README.md) の CLAP ID を照合し、31項目の値を取得して正規化値で変更を計画する。 |
+| `morph_apply` / `morph_audition` / `morph_revert` | 停止中に変更を適用し、単音試聴と変更前の値への復元を行う。 |
 | `dens8_get_view` / `dens8_set_view` / `dens8_get_routes` | dens8_inspect の target_id で内部画面を確認・切替し、4×8行のマクロ経路と BASE / NOW を読み取る。 |
 | `dens8_inspect` / `dens8_plan` | [DENS8 v0.7](../vst/dens8/docs/bitwig-mcp.md) のEDGEを含む13項目と任意の4ノブ（include_macros）を取得し、正規化値で変更を計画する。Hz、ms、%、cents の変更前後も確認できる。 |
 | `dens8_apply` / `dens8_audition` / `dens8_revert` | 停止中に適用・再取得、単音試聴、競合を保護した復元を行う。試聴には最新の revision、復元には change_id を使用する。 |
@@ -1329,3 +1332,47 @@ python3 bitwig-mcp/tools/bitwig-mcp.py call device_chain_restore '{"project_name
 ```
 
 保存は新規ディレクトリに1〜64台分の .bwpreset と順序・表示名・有効状態を記録する chain.json を作成します。復元には自分で保存した信頼できるディレクトリを使い、空トラックを指定してください。既存チェーンは置き換えません。復元失敗時は対象が変わっていない場合のみ今回追加したデバイスを取り除きます。外部プラグインと必要な音源ライブラリは別途必要です。トラック間の経路やオートメーションは複製後に確認してください。
+
+## MIDIの直接配置、オートメーション、Prism XT、役割別ミックス
+
+リポジトリ直下で実行する例。Demo を実際のプロジェクト名に置き換える。トラックとデバイスは0始まり。MIDI配置とオートメーションの5操作は既定でプレビューを返す。書き込む場合は再生・録音・オートメーション書き込みを止め、同じ引数に `"dry_run":false` を追加する。
+
+### 11　MIDI
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call arrangement_create_midi_clip '{"project_name":"Demo","track_index":0,"name":"Pulse","start_beat":16,"length_beats":4,"notes":[{"key":64,"start_beat":0.5,"duration_beats":0.25,"velocity":96}]}'
+```
+
+- クリップ開始は曲頭から、ノート開始はクリップ先頭からの拍数。`midi_validate` には `length_beats` と `notes` を渡す。音域、長さ、範囲外、同じチャンネルの同音重複を検査する。`midi_humanize` は同じ入力に任意で `seed`、`velocity_range`、`timing_beats` を加え、調整済みの notes を返す。
+- `arrangement_batch_create` は共通の project_name と dry_run を外側に置き、残りの項目を clips 配列にまとめる。最大256クリップ、各16,384音、合計65,536音。Instrument / Hybrid の空き区間に配置する。全クリップを事前検査し、まとめて編集する。
+
+### 12　オートメーション
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call automation_generate_curve '{"project_name":"Demo","track_index":0,"parameter":"pan","start_beat":0,"end_beat":8,"from":0.2,"to":0.8,"curve":"s_curve","steps":16}'
+```
+
+- volume / pan / mute または device_index とパラメーターのパスを指定。値は0〜1。最大2,048点。`automation_batch_set` は points に beat、value、任意の shape（linear / hold）と curvature を指定する。離散値は hold を使う。
+- カーブは linear / exponential / logarithmic / s_curve。`automation_generate_lfo` は period_beats で周期を指定し、sine / triangle / square / saw を選べる。steps は1周期の分割数。
+- `automation_copy` は start_beat から end_beat までの両端を含む点を同じレーンの destination_beat に複製。`automation_scale` は始点を基準に元の点を変換する。時間倍率は time_scale、値は元の値 × gain + offset。既存点と同じ拍への上書きは replace=true で許可する。区間内の他の点は保持する。
+
+### 13　Prism XT（CLAP）
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call prism_inspect '{"project_name":"Demo","track_index":0,"device_index":0}'
+```
+
+取得した target_id と revision を次の操作に渡す。編集後は再取得する。
+
+- `prism_preset_select` の preset は Init / Kawaii Future Bass / Melodic Dubstep / Trance / Progressive House。既定は差分確認、dry_run=false で直接適用。
+- `prism_plan` には changes 配列で key（PX から始まる正確な名前）、from と to（正規化値）を指定。`prism_generate_variations` は seed と count（1〜16）を受け取り変更案を返す。`prism_apply` は plan_id で適用し、`prism_revert` は change_id で復元する。
+- `prism_audition` は note、velocity、duration_ms で単音を鳴らす。`prism_analyze` は設定からレイヤーや声数を集計する。start_beat と end_beat を両方渡すと、後段の処理を含むトラックの実測値も track_audio に返す。
+- 旧VST3用Pythonサービスは独立。CLAP定義を更新した際は bitwig-mcp 内で `clang++ -std=c++17 tools/prism_catalog.cpp -o /tmp/prism-catalog && /tmp/prism-catalog > src/main/resources/prism/controls.tsv` を実行し、再ビルドする。
+
+### 14　役割別ミックス
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call mix_auto_balance '{"project_name":"Demo","genre":"trance","start_beat":0,"end_beat":16,"tracks":[{"track_index":0,"role":"lead"},{"track_index":1,"role":"bass","target_lufs":-22}]}'
+```
+
+trance（既定）/ house / techno / pop の目安と、指定区間の実測からフェーダー変更を提案する。役割は kick / bass / lead / snare / clap / drums / hats / arp / pad / fx / vocal。最大32トラック。target_lufs（−60〜−6）で個別に調整できる。増幅は最大6 dBで、ピークの余裕も考慮する。gain_limited は目標に届かない場合、predicted_lufs は変更後の予測値。提案を確認し、plan_id で batch_apply、change_id で batch_revert を実行する。

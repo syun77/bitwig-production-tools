@@ -1,0 +1,31 @@
+OSC1 Pos
+OSC1 Fine Tune
+OSC1 Detune
+OSC1 Spread
+OSC1 Pan
+OSC1 Formant
+OSC1 Bend
+OSC2 Pos
+OSC2 Fine Tune
+OSC2 Detune
+OSC2 Spread
+OSC2 Pan
+OSC2 Formant
+OSC2 Bend
+FLT Freq
+FLT Res
+FLT Amount
+FLT Attack
+AMP Attack
+FLT Decay
+AMP Decay
+FLT Sustain
+AMP Sustain
+FLT Release
+AMP Release
+LFO1 Rate
+LFO1 Depth
+LFO2 Rate
+LFO2 Depth
+LFO3 Rate
+LFO3 Depth

@@ -278,7 +278,7 @@ public final class MixSession {
         return Math.clamp(fader+Math.min(change,-1-peak),-100,6);
     }
 
-    private Map<String,Object> mix(String project,List<Integer> indices,double start,double end,Double target) throws Exception {
+    private Map<String,Object> mix(String project,List<Integer> indices,double start,double end,Double commonTarget,Map<Integer,Composition.Role> roles) throws Exception {
         Snapshot snap=capture(project,indices);
         var audio=new LinkedHashMap<Integer,Map<String,Object>>();
         var edits=new LinkedHashMap<Integer,Map<String,Double>>();
@@ -296,11 +296,23 @@ public final class MixSession {
                 audio.put(i,metrics);
                 var after=read(project,i,state);
                 require(state.values().equals(after.values()),"Settings changed during analysis");
+                Double target=commonTarget;
+                if(roles.containsKey(i)) {
+                    target=roles.get(i).target();
+                    metrics.put("role",roles.get(i).name());
+                    metrics.put("target_lufs",target);
+                    metrics.put("balance_status","unmeasurable_or_fader_out_of_range");
+                }
                 if(target!=null && metrics.get("integrated_lufs") instanceof Number measured &&
                     state.values().containsKey("volume_db")) {
                     double volume=state.values().get("volume_db");
                     if(volume< -100 || volume>6) continue;
                     double to=gain(target,measured.doubleValue(),number(metrics.get("peak_dbfs")),volume);
+                    if(!roles.isEmpty()) {
+                        double predicted=measured.doubleValue()+to-volume;
+                        metrics.put("predicted_lufs",predicted);
+                        metrics.put("balance_status",close(predicted,target)?"target":"gain_limited");
+                    }
                     if(!close(to,volume)) edits.put(i,Map.of("volume_db",to));
                 }
             } finally { if(rendered) Files.deleteIfExists(wav); }
@@ -309,7 +321,7 @@ public final class MixSession {
         var out=new LinkedHashMap<String,Object>();
         out.put("tracks",audio);
         out.put("possible_masking",conflicts(audio));
-        if(target!=null) out.putAll(preview(snap,edits,null));
+        if(commonTarget!=null || !roles.isEmpty()) out.putAll(preview(snap,edits,null));
         return out;
     }
 
@@ -363,13 +375,17 @@ public final class MixSession {
                     require(path.isAbsolute() && Files.isRegularFile(path),"Expected local WAV");
                     yield SampleAudio.measure(path);
                 }
-                case "mix_analyze","mix_balance","batch_ab" -> {
+                case "mix_analyze","mix_balance","mix_auto_balance","batch_ab" -> {
                     double start=number(args.get("start_beat")),end=number(args.get("end_beat"));
                     require(start>=0 && start<end,"Expected increasing beat range");
                     if(op.equals("batch_ab")) yield compare(args,start,end);
+                    if(op.equals("mix_auto_balance")) {
+                        var roles=Composition.roles(args);
+                        yield mix(text(args,"project_name"),new ArrayList<>(roles.keySet()),start,end,null,roles);
+                    }
                     double target=number(args.getOrDefault("target_lufs",-20));
                     require(target>=-60 && target<=-6,"Expected -60..-6 LUFS");
-                    yield mix(text(args,"project_name"),tracks(args),start,end,op.equals("mix_balance")?target:null);
+                    yield mix(text(args,"project_name"),tracks(args),start,end,op.equals("mix_balance")?target:null,Map.of());
                 }
                 default -> throw invalid("Unknown operation");
             };

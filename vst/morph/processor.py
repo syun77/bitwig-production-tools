@@ -25,4 +25,11 @@ source = source[:start] + '''    juce::File userResourceRoot()
 start = source.index('    launchCrashReporterOnce();')
 end = source.index('mtsClient = MTS_RegisterClient();', start)
 source = source[:start] + '    ' + source[end:]
+# The reverb also publishes "Decay". Preserve the original IDs for preset loading.
+start = source.index('void WavetableAudioProcessor::ADSRParams::setup')
+end = source.index('\n}', start)
+amp = source[start:end]
+for label in ("Attack", "Decay", "Sustain", "Release"):
+    amp = amp.replace(f'"{label}"', f'"AMP {label}"')
+source = source[:start] + amp + source[end:]
 Path(sys.argv[2]).write_text(source)

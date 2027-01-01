@@ -2119,3 +2119,14 @@
 
 ## MORPH の音源候補調査
 - FigBug/Wavetable（841805a）、Vaporizer2、Surge XT、Vital を公式 README で比較。curl で前2件の CMakeLists.txt に CLAP ターゲット、GitHub API で FigBug の発音・画面ソースを確認。2 OSC＋Sub＋Noise の FigBug を第一候補とした。調査完了。ビルド・導入は対象外。
+
+## MORPH 0.1.0 CLAP 専用プロジェクトと MCP
+- vst/morph に FigBug/Wavetable 841805a の固定取得・独自 CMake・設定分離と同梱リソース・README を追加。共通 CLAP テスト、BitwigMorph、SynthPlugin、DeviceInventory、SynthTool、McpServerManager、check_synth.py、テスト・README を更新。専用5ツールで31項目を扱う。
+- vst/morph/build.sh、vst/common/test-clap.sh morph / phaz6 / dens8 成功。MORPH は101項目、31項目変更復元、44.1/48 kHz 発音確認。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 204件、python3 -B -m unittest test_check_synth 7件成功。作成と単体検証完了。インストールとBitwig実機検証は未実施。
+
+## Bitwig MCP 制作機能11〜14 実装・導入
+- MidiBatchとAutomationBatch、PrismSession、Compositionとツール登録、MixSessionの役割別提案を実装。Prismのヘッダーから122項目を生成。18ツールのビルドを開始。
+- 開始。直接MIDI生成・一括配置と検査、オートメーション一括編集と生成、Prism XT CLAP統合、役割別ミックスを実装し、合成データのテストと専用プロジェクトで検証、使用例を記録する。並行作業のMorph等は維持。
+- 初回 test bwextension 成功。prism_analyze に区間指定時の実音解析を統合し再ビルド。
+- test bwextension 全211件成功。旧版退避・導入・cmp成功。Violet Relayが未保存で再生中のため再起動待ち。専用の新規プロジェクトで18ツールの確認を行う。
+- bitwig-mcp/README.md に使用例を追加しJSON確認。tools/prism_catalog.cpp 再生成の cmp 成功、git diff --check 成功。CompositionTest 7件含む Gradle --offline --settings-file local.settings.gradle.kts test bwextension 成功。実機検証は PROGRESS.md に継続。

@@ -1,4 +1,4 @@
-"""Check DENS8 or PHAZ6 in Bitwig. Read-only unless --round-trip is supplied."""
+"""Check DENS8, PHAZ6 or MORPH in Bitwig. Read-only unless --round-trip is supplied."""
 import argparse
 import json
 import math
@@ -80,8 +80,9 @@ def check(product, project, track, device=0, round_trip=False, audition=False, i
         return dict(report, ready=False)
     dens = product == "dens8"
     state = invoke(product + "_inspect", **target, **({"include_macros": True} if dens else {}))
-    report.update(ready=state["editable"] and state["macros_available"], unsupported=state["unsupported"],
-                  view=state.get("view", "unknown"), routes_available=state.get("routes_available", not dens and state["macros_available"]))
+    morph = product == "morph"
+    report.update(ready=state["editable"] and (morph or state["macros_available"]), unsupported=state["unsupported"],
+                  view=state.get("view", "unknown"), routes_available=state.get("routes_available", not dens and not morph and state["macros_available"]))
     if dens:
         report.update(editor_state=state.get("editor_state", "unknown"),
                       effective_values_available=state.get("effective_values_available", False))
@@ -94,18 +95,24 @@ def check(product, project, track, device=0, round_trip=False, audition=False, i
     before = read()
     expected = before.copy()
     changes = []
+    scale = 100 if product == "phaz6" else 1
     for i in range(1, 5):
-        key = f"M{i}" if dens else f"macro{i}.value"
-        macro = state["macros"][key if dens else f"macro{i}"]
-        path = macro["path"] if dens else state["paths"][key]
-        old = macro["normalized"] if dens else macro["value"]
-        new = i / 5 if dens else i * 20
-        if abs(before[path]["value"] - (old if dens else old / 100)) > 1e-6:
-            raise RuntimeError("Macro changed after inspection")
-        if abs(old - new) <= 2e-6:
-            new = 0
-        changes.append(dict(key=key, **{"from": old}, to=new))
-        expected[path] = dict(before[path], value=new if dens else new / 100)
+        if morph:
+            key = ("Osc1Pos", "Osc1Bend", "FilterCutoff", "AmpRelease")[i - 1]
+            control = state["values"][key]
+        elif dens:
+            key = f"M{i}"
+            control = state["macros"][key]
+        else:
+            key = f"macro{i}.value"
+            control = dict(path=state["paths"][key], normalized=state["macros"][f"macro{i}"]["value"] / 100)
+        path, old = control["path"], control["normalized"]
+        if abs(before[path]["value"] - old) > 1e-6:
+            raise RuntimeError("Control changed after inspection")
+        new = i / 5 if abs(old - i / 5) > 2e-6 else 0
+        changes.append(dict(key=key, **{"from": round(old * 100) if scale == 100 else old},
+                            to=round(new * 100) if scale == 100 else new))
+        expected[path] = dict(before[path], value=new)
     plan = invoke(product + "_plan", **ids(state), changes=changes)
     verify(before, read())
     if audition:
@@ -131,11 +138,11 @@ def check(product, project, track, device=0, round_trip=False, audition=False, i
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("product", choices=["dens8", "phaz6"])
+    parser.add_argument("product", choices=["dens8", "phaz6", "morph"])
     parser.add_argument("project")
     parser.add_argument("track", type=int)
     parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--round-trip", action="store_true", help="Temporarily change and restore all four macro levels")
+    parser.add_argument("--round-trip", action="store_true", help="Temporarily change and restore four synth controls")
     parser.add_argument("--audition", action="store_true", help="Play a test note before and after editing")
     args = parser.parse_args()
     if args.audition and not args.round_trip:

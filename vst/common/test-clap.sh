@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 extensions="${1:-}/libs/clap-juce-extensions"
 case "${1:-}" in
     morph) name=MORPH; id=audio.phaz6.morph; build=morph/build; target=MORPH; root="$build"
-           extensions=morph/upstream/modules/clap-juce-extensions ;;
+           extensions=morph/upstream/modules/clap-juce-extensions
+           export CLAP_CHECK_CONTROLS="$PWD/morph/controls.txt" ;;
     phaz6) name=PHAZ6; id=audio.phaz6.synth; build=phaz6/build; target=PHAZ6; root="$build/source" ;;
     dens8) name=DENS8; id=audio.phaz6.dens8; build=dens8/ignore/dens8; target=OB-Xf; root="$build" ;;
     *) echo "Usage: $0 phaz6|dens8|morph" >&2; exit 2 ;;
