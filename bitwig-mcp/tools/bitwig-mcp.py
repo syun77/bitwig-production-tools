@@ -122,12 +122,32 @@ def open_companion(tool, result):
     subprocess.run(["/usr/bin/open", "-a", str(app), str(manifest)], check=True)
 
 
+def diagnose(client, tools):
+    import filecmp
+    import re
+    root = Path(__file__).resolve().parents[1]
+    source = root / "src/main/java/io/github/march7/bitwigmcp/mcp/tool/FinishingTool.java"
+    expected = set(re.findall(r'new Spec\("([a-z_]+)"', source.read_text()))
+    version = re.search(r"(?m)^version=(.+)$", (root / "gradle.properties").read_text())[1].strip()
+    built = root / "build/extensions/BitwigMCP.bwextension"
+    installed = Path.home() / "Documents/Bitwig Studio/Extensions" / built.name
+    same = filecmp.cmp(built, installed, shallow=False) if built.is_file() and installed.is_file() else None
+    snapshot = client.request("tools/call", {"name": "project_snapshot", "arguments": {}})
+    body = json.loads(snapshot["content"][0]["text"])
+    live = body.get("data", body).get("bitwig_mcp_version")
+    missing = sorted(expected.difference(tools))
+    return {"source_version": version, "running_version": live, "tool_count": len(tools),
+            "checked_finishing_tools": len(expected), "missing": missing,
+            "default_install_matches_build": same, "running_features_match": bool(expected) and live == version and not missing}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=61169)
     parser.add_argument("--timeout", type=float, help="Seconds per request (15 by default, 720 for transcription, 120 for track and kit tools, longer for mix and chain exports)")
     parser.add_argument("--wait", type=float, default=0, help="Seconds to wait for Bitwig or the named tool")
     actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("doctor", help="Compare live production tools with source and local build")
     list_parser = actions.add_parser("list", help="List current tool names")
     list_parser.add_argument("--schema", action="store_true", help="Include full schemas")
     call_parser = actions.add_parser("call", help="Call a tool from the current tool list")
@@ -140,11 +160,11 @@ def main():
         parser.error("--open-companion requires sample_audition_batch or preset_audition_batch")
     if args.timeout is None:
         tool = getattr(args, "tool", None)
-        if tool in ("music_preview", "mix_analyze_sections", "master_finalize", "render_batch", "master_analyze", "master_export", "master_loudness_target", "master_ab", "project_export_bundle", "project_quality_check", "project_collect_samples", "sidechain_auto_setup", "preset_recommend_audio", "master_chain_create", "prism_analyze", "mix_auto_balance", "mix_analyze", "mix_balance", "device_chain_save", "device_chain_restore"):
+        if tool in ("mix_analyze_masking", "synth_bank_capture", "synth_bank_restore", "synth_validate_sound", "synth_bank_save", "synth_bank_validate", "synth_bank_audition", "synth_bank_normalize", "mix_compare_sections", "music_preview", "mix_analyze_sections", "master_finalize", "render_batch", "master_analyze", "master_export", "master_loudness_target", "master_ab", "project_export_bundle", "project_quality_check", "project_collect_samples", "sidechain_auto_setup", "preset_recommend_audio", "master_chain_create", "prism_analyze", "mix_auto_balance", "mix_analyze", "mix_balance", "device_chain_save", "device_chain_restore"):
             args.timeout = 2100
         elif tool == "arrangement_transcribe_to_midi":
             args.timeout = 720
-        elif tool in ("arrangement_expand", "arrangement_batch_create", "automation_batch_set", "automation_generate_lfo", "track_analyze", "track_render", "drum_kit_build", "batch_ab", "batch_apply",
+        elif tool in ("device_insert", "arrangement_expand", "arrangement_batch_create", "automation_batch_set", "automation_generate_lfo", "track_analyze", "track_render", "drum_kit_build", "batch_ab", "batch_apply",
                       "batch_revert", "batch_plan", "track_snapshot", "track_restore"):
             args.timeout = 120
         else:
@@ -158,7 +178,9 @@ def main():
             if not isinstance(arguments, dict):
                 raise McpError("Tool arguments must be a JSON object")
         client, tools = connect(args.port, args.timeout, args.wait, getattr(args, "tool", None))
-        if args.action == "list":
+        if args.action == "doctor":
+            result = diagnose(client, tools)
+        elif args.action == "list":
             result = list(tools.values()) if args.schema else sorted(tools)
         else:
             result = client.request("tools/call", {"name": args.tool, "arguments": arguments})
@@ -168,6 +190,8 @@ def main():
                 open_companion(args.tool, result)
             except (OSError, subprocess.CalledProcessError, KeyError, TypeError, ValueError, IndexError, McpError) as error:
                 raise McpError(f"Audition created but Companion could not open it: {error}") from error
+        if args.action == "doctor":
+            return int(not result["running_features_match"])
         return int(args.action == "call" and result.get("isError", False))
     except (urllib.error.URLError, TimeoutError, McpError, ValueError, KeyError) as failure:
         print(str(failure), file=sys.stderr)

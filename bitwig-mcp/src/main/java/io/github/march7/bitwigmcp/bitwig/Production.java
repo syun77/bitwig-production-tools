@@ -17,10 +17,15 @@ public final class Production {
     final BitwigApiFacade api;
     final PresetIndex presets;
     final MixModel model;
+    final BitwigPresetExport exporter;
     final Map<String,Job> jobs=new LinkedHashMap<>();
     final Map<CacheKey,Path> cache=new LinkedHashMap<>();
     record CacheKey(String project,String version,int track,double start,double end,Object tempo,Object clips,Object audio,Object settings) {}
     public Production(BitwigArrangementReader reader,BitwigApiFacade api,PresetIndex presets) {
+        this(reader,api,presets,new BitwigPresetExport(reader));
+    }
+    public Production(BitwigArrangementReader reader,BitwigApiFacade api,PresetIndex presets,BitwigPresetExport exporter) {
+        this.exporter=exporter;
         this.reader=reader;
         this.api=api;
         this.presets=presets;
@@ -74,12 +79,21 @@ public final class Production {
         j.check();
         j.state="running";
         j.total=1;
+        if(op.equals("mix_analyze_masking")) return Masking.run(this,a,j);
+        if(op.equals("synth_validate_sound")) return SynthSound.run(this,a);
+        if(op.equals("synth_bank_capture") || op.equals("synth_bank_restore"))
+            return new LiveSynthBank(this,j).run(a,op.endsWith("restore"));
+        if(op.startsWith("synth_bank_")) return new SynthBank(this,j).run(op,a);
+        if(op.equals("midi_generate_drums")) return DrumPattern.generate(a);
+        if(op.startsWith("midi_")) return Rhythm.run(op,a);
+        if(op.equals("mix_compare_sections")) return SectionComparison.run(a,j);
         String name=text(a,"project_name");
         var project=new ProjectAssets(reader,name);
         boolean dry=flag(a,"dry_run",true);
         boolean offline=a.containsKey("wav_path")||op.equals("preset_recommend_audio")||op.startsWith("plugin_");
         if(!offline) api.productionPosition(name,null);
         switch(op) {
+            case "arrangement_map": return ArrangementMap.build(project,a);
             case "job_status","job_cancel": throw invalid("Unexpected dispatch");
             case "master_chain_list": return Map.of("devices",master(name));
             case "master_chain_create": return chain(name,a,dry);
@@ -107,6 +121,8 @@ public final class Production {
                 }
                 return out;
             }
+            case "mix_snapshot": return MixVersions.run(project,api,a);
+            case "arrangement_batch_replace": return BitwigArrangementMidi.replace(reader,api,a);
             case "arrangement_expand": return ArrangementExpand.run(reader,name,a);
             case "music_preview","mix_analyze_sections","master_finalize":
                 return new StudioWorkflow(this, project, j).run(op,a);

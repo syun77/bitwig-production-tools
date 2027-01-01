@@ -87,13 +87,15 @@ class StudioWorkflowTest {
         var source=signal();
         var dest=dir.resolve("output.wav");
         var task=new MasterFinalize(null,null,new Production.Job());
-        Map<String,Object> args=Map.of("wav_path",source.toString(),"output_path",dest.toString(),"target_lufs",-16);
+        Map<String,Object> args=Map.of("wav_path",source.toString(),"output_path",dest.toString(),"comparison_dir",dir.resolve("compare").toString(),"target_lufs",-16);
         var result=task.run(args);
         assertEquals(true,result.get("within_tolerance"));
         assertTrue(Files.size(dest)>1000);
+        assertTrue(Files.size(dir.resolve("compare/AB.wav"))>1000);
         assertThrows(BitwigApiException.class,()->task.run(args));
         var failed=dir.resolve("failed.wav");
         var bad=new HashMap<>(args);
+        bad.remove("comparison_dir");
         bad.put("output_path",failed.toString());
         bad.put("target_lufs",-5);
         bad.put("true_peak",-9);

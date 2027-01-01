@@ -15,7 +15,27 @@ final class MixModel {
         this.facade=facade;
     }
 
-    record State(String name,List<java.lang.ref.WeakReference<Object>> objects,List<String> deviceNames,Map<String,Double> values) {
+    record State(String name,List<java.lang.ref.WeakReference<Object>> objects,List<String> deviceNames,Map<String,Double> values,
+                 Map<String,List<Map<String,Object>>> automation) {
+        State(String name,List<java.lang.ref.WeakReference<Object>> objects,List<String> deviceNames,Map<String,Double> values) {
+            this(name,objects,deviceNames,values,Map.of());
+        }
+
+        void checkAnalysis(int track, State after) {
+            check(after);
+            var keys = new LinkedHashSet<>(values.keySet());
+            keys.addAll(after.values.keySet());
+            for (String key : keys) {
+                Double before = values.get(key), now = after.values.get(key);
+                boolean automated = automation.containsKey(key);
+                if (before == null || now == null || !Objects.equals(automation.get(key), after.automation.get(key))
+                        || (!automated && !close(before,now))) {
+                    throw invalid("Settings changed during analysis: track " + track + " (" + name + "), " + key
+                        + " " + before + " -> " + now + (automated || after.automation.containsKey(key) ? " (automation)" : ""));
+                }
+            }
+        }
+
         void check(State now) {
             require(name.equals(now.name) && objects.size()==now.objects.size(),"Track or chain changed");
             for(int i=0;i<objects.size();i++) {
@@ -60,6 +80,9 @@ final class MixModel {
         return invoke(tracks.get(i),"asTrack");
     }
     State access(String projectName,int index,State expected,Map<String,Double> edits,boolean write) {
+        return access(projectName,index,expected,edits,write,false);
+    }
+    State access(String projectName,int index,State expected,Map<String,Double> edits,boolean write,boolean analysis) {
         return reader.readProject("mix",(project,note,group)->{
             var tracks=tracks(project,group,projectName);
             Object t=track(tracks,group,index);
@@ -101,7 +124,20 @@ final class MixModel {
                 double x=entry.getValue().read();
                 if(Double.isFinite(x)) values.put(entry.getKey(),x);
             }
-            var state=new State((String)invoke(t,"getTitle"),refs,names,values);
+            // Compare automation data instead of the instantaneous playback value on device lanes.
+            var automation = new LinkedHashMap<String,List<Map<String,Object>>>();
+            if (analysis) for (var entry : slots.entrySet()) {
+                String key = entry.getKey();
+                if (!key.startsWith("device/") || key.endsWith("/enabled")) continue;
+                Slot slot = entry.getValue();
+                var param = slot.nativeParam();
+                Object atom = param == null ? invoke(slot.target(),"getTarget") : param.atom();
+                if (!NativeDeviceParameters.automated(atom)) continue;
+                boolean discrete = param != null && (param.toggle() || param.labels() != null);
+                var points = new BitwigTrackAutomation.Lane(atom,loader,discrete).readPoints(null);
+                if (!points.isEmpty()) automation.put(key,points);
+            }
+            var state=new State((String)invoke(t,"getTitle"),refs,names,values,automation);
             if(expected!=null) expected.check(state);
             for(var edit:edits.entrySet()) {
                 String key=edit.getKey();

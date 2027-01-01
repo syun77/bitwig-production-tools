@@ -215,7 +215,7 @@ public class McpServerManager {
             arrangementController = new ArrangementController(arrangementReader, logger);
             presetExport = new BitwigPresetExport(arrangementReader);
             mixSession = new MixSession(arrangementReader,bitwigApiFacade,presetExport);
-            production = new io.github.march7.bitwigmcp.bitwig.Production(arrangementReader,bitwigApiFacade,PresetIndex.local());
+            production = new io.github.march7.bitwigmcp.bitwig.Production(arrangementReader,bitwigApiFacade,PresetIndex.local(),presetExport);
             composition = new Composition(arrangementReader,bitwigApiFacade,mixSession);
             phaz6 = new Phaz6Session(new BitwigPhaz6(arrangementReader, bitwigApiFacade, presetExport));
             dens8 = new BitwigDens8(arrangementReader, bitwigApiFacade);
@@ -298,6 +298,7 @@ public class McpServerManager {
                 CompositionTool.spec("prism_analyze", composition, mixSession, structuredLogger),
                 CompositionTool.spec("prism_audition", composition, mixSession, structuredLogger),
                 CompositionTool.spec("mix_auto_balance", composition, mixSession, structuredLogger),
+                MixTool.spec("synth_initialize", mixSession, structuredLogger),
                 MixTool.spec("track_snapshot", mixSession, structuredLogger),
                 MixTool.spec("track_restore", mixSession, structuredLogger),
                 MixTool.spec("batch_plan", mixSession, structuredLogger),
@@ -323,6 +324,7 @@ public class McpServerManager {
                 UtilityDeviceTool.inventory(presetIndex, structuredLogger),
                 UtilityDeviceTool.selectTrack(bitwigApiFacade, structuredLogger),
                 UtilityDeviceTool.nativeParameters(bitwigApiFacade, arrangementController, structuredLogger),
+                UtilityDeviceTool.mixerInspect(bitwigApiFacade, structuredLogger),
                 UtilityDeviceTool.deviceInsert(bitwigApiFacade, arrangementController, structuredLogger),
                 UtilityDeviceTool.fm4Insert(bitwigApiFacade, arrangementController, structuredLogger),
                 UtilityDeviceTool.fm4Modulation(arrangementController, structuredLogger, false),

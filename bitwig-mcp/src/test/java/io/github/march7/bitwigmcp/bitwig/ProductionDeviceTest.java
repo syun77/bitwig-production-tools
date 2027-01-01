@@ -47,6 +47,51 @@ class ProductionDeviceTest {
         bind("cursorTrack", cursor);
     }
 
+    @Test void mixerReadsOneBankTaskWithoutLauncherOrDeviceScans() throws Exception {
+        prepare();
+        when(track.trackType().get()).thenReturn("Instrument");
+        when(track.volume().displayedValue().get()).thenReturn("-3 dB");
+        var result = api.mixerInspect("Test", List.of(0), false, false);
+        assertEquals(1,result.get("track_count"));
+        var row = (Map<?,?>)((List<?>)result.get("tracks")).getFirst();
+        assertEquals("-3 dB",row.get("volume_str"));
+        assertFalse(row.containsKey("clips") || row.containsKey("sends") || row.containsKey("devices"));
+        verify(track,never()).clipLauncherSlotBank();
+        verify(track,never()).sendBank();
+        verify(host,times(1)).scheduleTask(any(Runnable.class),anyLong());
+    }
+
+    @Test void mixerRejectsDuplicateIndicesAndUsesAllByDefault() {
+        var facade = mock(BitwigApiFacade.class);
+        var tool = UtilityDeviceTool.mixerInspect(facade,logger);
+        var bad = new McpSchema.CallToolRequest("mixer_inspect",Map.of("project_name","Test","tracks",List.of(1,1)),null);
+        assertTrue(tool.callHandler().apply(null,bad).isError());
+        verifyNoInteractions(facade);
+        var good = new McpSchema.CallToolRequest("mixer_inspect",Map.of("project_name","Test"),null);
+        assertFalse(Boolean.TRUE.equals(tool.callHandler().apply(null,good).isError()));
+        verify(facade).mixerInspect("Test",List.of(),true,false);
+    }
+
+    @Test void timeoutDoesNotRepeatInsertion() {
+        var facade = mock(BitwigApiFacade.class);
+        var controller = mock(ArrangementController.class);
+        var tool = UtilityDeviceTool.deviceInsert(facade,controller,logger);
+        when(facade.insertAtCursor(eq("Test"),eq(0),eq("clap"),eq("test.id"),eq("Test"),eq(false),
+            eq(false),any(),eq("device_insert"))).thenReturn(Map.of("verified",true,"device_index",2));
+        when(controller.awaitPlugin(eq("Test"),eq(0),eq(2),eq("clap:test.id"),anyLong()))
+            .thenReturn(Map.of("ready",false,"parameter_count",0));
+        var args = new java.util.HashMap<String,Object>(Map.of("project_name","Test","track_index",0,
+            "format","clap","id","test.id","expected_name","Test","wait_ready",true,"timeout_ms",0));
+        assertTrue(tool.callHandler().apply(null,new McpSchema.CallToolRequest("device_insert",args,null)).isError());
+        verifyNoInteractions(facade);
+        args.put("timeout_ms",100);
+        var result = tool.callHandler().apply(null,new McpSchema.CallToolRequest("device_insert",args,null));
+        assertFalse(Boolean.TRUE.equals(result.isError()));
+        assertTrue(((McpSchema.TextContent)result.content().getFirst()).text().contains("\"ready\":false"));
+        verify(facade,times(1)).insertAtCursor(anyString(),anyInt(),anyString(),anyString(),anyString(),
+            anyBoolean(),anyBoolean(),any(),anyString());
+    }
+
     @Test void readbackWaitsForTheBankAndReturnsVerifiedVolume() throws Exception {
         prepare();
         when(track.volume().value().get()).thenReturn(.79, .56);

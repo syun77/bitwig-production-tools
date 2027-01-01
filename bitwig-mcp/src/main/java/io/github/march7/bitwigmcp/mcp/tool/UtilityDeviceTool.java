@@ -297,6 +297,33 @@ public final class UtilityDeviceTool {
             }, logger);
     }
 
+    public static McpServerFeatures.SyncToolSpecification mixerInspect(BitwigApiFacade api, StructuredLogger logger) {
+        String op = "mixer_inspect";
+        return tool(op, "Read mixer values in one controller task using list_tracks indices. No launcher or parameter scans.", """
+            {"type":"object","additionalProperties":false,"required":["project_name"],"properties":{
+              "project_name":{"type":"string","minLength":1},
+              "tracks":{"oneOf":[{"const":"all"},{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"integer","minimum":0}}]},
+              "include_devices":{"type":"boolean","default":true},"include_sends":{"type":"boolean","default":false}
+            }}
+            """, args -> {
+                String project = validateRequiredString(args,"project_name",op);
+                var indices = new ArrayList<Integer>();
+                Object tracks = args.getOrDefault("tracks","all");
+                if (!"all".equals(tracks)) {
+                    if (!(tracks instanceof List<?> list) || list.isEmpty()) throw invalid(op,"Supply all or track indices");
+                    for (Object item : list) {
+                        if (!(item instanceof Integer i) || i < 0 || indices.contains(i))
+                            throw invalid(op,"Expected unique nonnegative indices");
+                        indices.add(i);
+                    }
+                }
+                if (!(args.getOrDefault("include_devices",true) instanceof Boolean devices)
+                        || !(args.getOrDefault("include_sends",false) instanceof Boolean sends))
+                    throw invalid(op,"Expected boolean options");
+                return api.mixerInspect(project,indices,devices,sends);
+            },logger);
+    }
+
     private record Insert(String format, String id, String name) {}
 
     private static Insert resolveInsert(Map<?,?> args, DeviceInventory inventory) {
@@ -331,10 +358,12 @@ public final class UtilityDeviceTool {
             "name":{"type":"string","minLength":1},
             "id":{"type":["string","integer"]},"expected_name":{"type":"string","minLength":1}
             """;
-        return tool(op, "Insert by exact name or format/id/expected_name on an arranger track without selecting it. Optional devices array preserves order. Default end.", """
+        return tool(op, "Insert by exact name or format/id/expected_name on an arranger track without selecting it. Optional devices array preserves order. wait_ready checks external mappings after insertion. If ready=false inspect again, do not reinsert.", """
             {"type":"object","additionalProperties":false,"properties":{
               "track_index":{"type":"integer","minimum":0},"project_name":{"type":"string","minLength":1},
               "position":{"type":"string","enum":["start","end"]},%s,
+              "wait_ready":{"type":"boolean","default":false},
+              "timeout_ms":{"type":"integer","minimum":1,"maximum":60000,"default":15000},
               "devices":{"type":"array","minItems":1,"maxItems":16,"items":{
                 "type":"object","additionalProperties":false,"properties":{%s}}}
             },"required":["track_index","project_name"]}
@@ -345,7 +374,12 @@ public final class UtilityDeviceTool {
                 if (!Set.of("start","end").contains(position)) throw invalid(op,"Choose start or end");
                 boolean start = position.equals("start");
                 boolean batch = args.containsKey("devices");
-                if (batch && !Set.of("project_name","track_index","position","devices").containsAll(args.keySet()))
+                if (!(args.getOrDefault("wait_ready", false) instanceof Boolean wait))
+                    throw invalid(op, "Expected boolean wait_ready");
+                int timeout = args.containsKey("timeout_ms") ? index(args,"timeout_ms",op) : 15000;
+                if (timeout < 1 || timeout > 60000 || (!wait && args.containsKey("timeout_ms")))
+                    throw invalid(op, "timeout_ms requires wait_ready=true and 1–60000 ms");
+                if (batch && !Set.of("project_name","track_index","position","devices","wait_ready","timeout_ms").containsAll(args.keySet()))
                     throw invalid(op, "Cannot combine devices with single-device fields");
                 if (!(args.getOrDefault("devices",List.of(args)) instanceof List<?> list) || list.isEmpty() || list.size() > 16)
                     throw invalid(op, "Supply 1–16 devices");
@@ -372,8 +406,24 @@ public final class UtilityDeviceTool {
                                     + ": " + failure.getMessage());
                         }
                     }
+                    Map<String,Object> result = batch ? Map.of("track_index",track,"verified",true,
+                        "inserted",completed,"chain",last.get("chain")) : last;
+                    if (!wait) return result;
+                    long begin = System.nanoTime();
+                    long deadline = begin + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeout);
+                    int first = start ? 0 : (int)last.get("device_index") + 1 - plan.size();
+                    var checks = new ArrayList<Map<String,Object>>();
+                    for (var entry : plan) {
+                        int device = first + checks.size();
+                        checks.add(entry.format().equals("bitwig") ? Map.of("device_index",device,"ready",true)
+                            : arranger.awaitPlugin(project,track,device,entry.format()+":"+entry.id(),deadline));
+                    }
+                    var response = new LinkedHashMap<>(result);
+                    response.put("ready",checks.stream().allMatch(row -> Boolean.TRUE.equals(row.get("ready"))));
+                    response.put("readiness",checks);
+                    response.put("wait_ms",(System.nanoTime()-begin)/1_000_000);
+                    return response;
                 }
-                return batch ? Map.of("track_index",track,"verified",true,"inserted",completed,"chain",last.get("chain")) : last;
             }, logger);
     }
 

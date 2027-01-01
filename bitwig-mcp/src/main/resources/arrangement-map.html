@@ -1,0 +1,61 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Bitwig · Arrangement</title>
+<style>
+*{box-sizing:border-box}body{margin:3vw;color:#edf3f8;background:#14181d;font:14px system-ui}h1{margin:8px 0 22px}small{letter-spacing:.15em;color:#90a6bd}
+header,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}button,input,select,textarea{font:inherit;color:inherit;border:1px solid #46515d;background:#202730;border-radius:5px;padding:7px}
+button{cursor:pointer}button:hover,button:focus{outline:2px solid white;z-index:3}main{overflow:auto;margin:18px 0;border:1px solid #323940;max-height:62vh}
+.row{display:flex;height:37px;align-items:center;border-bottom:1px solid #2a323b}
+.label{position:sticky;left:0;background:#1b222b;z-index:4;width:170px;padding:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.line{position:relative;height:100%;background:linear-gradient(90deg,#36404b 1px,transparent 1px)}
+.line button{position:absolute;top:4px;height:28px;overflow:hidden;white-space:nowrap;text-align:left;padding:0 3px;border:1px solid #171b20;color:#11191e;font-size:12px;min-width:2px}
+.MIDI{background:#7ddac9}.Audio{background:#f5ae71}.section{background:#9fb2ee}.mute{opacity:.4}
+#chart>.row:first-child{position:sticky;top:0;background:#14181d;z-index:6}
+textarea{width:100%;height:85px;margin-top:12px}output{display:block;min-height:32px}span{color:#9eb2c7}
+</style>
+<small>BITWIG　/　ARRANGEMENT</small><h1></h1>
+<nav><select id="section"></select><input id="filter" placeholder="トラック名で絞り込み" aria-label="トラック名">
+<label>横幅 <input id="zoom" type="range" min="1" max="8" value="1"></label>
+<b style="color:#7ddac9">MIDI</b><b style="color:#f5ae71">Audio</b><span>密度は各小節でクリップが重なるトラック数</span></nav>
+<main><div id="chart"></div></main><output></output>
+<span>区間またはクリップを選択すると、mix_analyze_sections 用の引数を表示します。</span>
+<textarea readonly aria-label="MCP JSON"></textarea>
+<script>
+const data=/*DATA*/;
+const $=id=>document.querySelector(id),make=(tag,parent,text)=>{let el=document.createElement(tag);el.textContent=text;parent.append(el);return el};
+$('h1').textContent=data.project_name;
+const ranges=data.sections,lo=ranges[0].start_beat,hi=ranges.at(-1).end_beat,m=data.beats_per_bar;
+make('option',$('#section'),'全体');ranges.forEach(r=>make('option',$('#section'),r.name+' · '+r.track_count+' tracks'));
+function select(name,start,end,detail){
+ $('output').textContent=name+'　'+(1+start/m).toFixed(2)+' – '+(1+end/m).toFixed(2)+' 小節　'+detail;
+ $('textarea').value=JSON.stringify({project_name:data.project_name,ranges:[{name:name||'Selection',start_beat:start,end_beat:end}]},null,1);
+}
+function draw(){
+ let s=ranges[$('#section').selectedIndex-1],a=s?s.start_beat:lo,b=s?s.end_beat:hi,w=Math.max(550,$('main').clientWidth-171)*Number($('#zoom').value);
+ let chart=$('#chart');chart.replaceChildren();chart.style.width=(w+170)+'px';
+ function row(name){
+  let el=make('div',chart,'');el.className='row';let label=make('div',el,name);label.title=name;label.className='label';
+  let line=make('div',el,'');line.className='line';line.style.width=w+'px';line.style.backgroundSize=(w*m/(b-a))+'px 100%';line.style.backgroundPosition=(-w*(a%m)/(b-a))+'px 0';return line;
+ }
+ function block(line,start,end,label,style,detail){
+  let l=Math.max(start,a),r=Math.min(end,b);if(r<=l)return;
+  let el=make('button',line,label);el.className=style;el.style.left=(l-a)*100/(b-a)+'%';el.style.width=(r-l)*100/(b-a)+'%';
+  el.title=label+' · '+detail;el.onclick=()=>select(label,l,r,detail);return el;
+ }
+ let cues=row('セクション');ranges.forEach(r=>block(cues,r.start_beat,r.end_beat,r.name,'section',r.track_count+' tracks'));
+ let density=row('小節 / 密度'),tracks=new Map();
+ for(let c of data.blocks)if(c.end>a&&c.start<b&&data.tracks[c.track].toLowerCase().includes($('#filter').value.toLowerCase())){
+  if(!tracks.has(c.track))tracks.set(c.track,[]);tracks.get(c.track).push(c);
+ }
+ let stride=Math.max(1,Math.ceil((b-a)/m/1024)),step=m*stride;
+ for(let t=Math.floor(a/step)*step;t<b;t+=step){
+  let count=[...tracks.values()].filter(list=>list.some(c=>!c.muted&&c.start<Math.min(t+step,b)&&c.end>Math.max(t,a))).length;
+  let cell=block(density,t,t+step,String(1+t/m),'',count+' tracks / '+stride+' bars');
+  cell.style.background='hsl(195 50% '+(22+60*count/Math.max(1,tracks.size))+'%)';
+ }
+ for(let [i,list] of [...tracks].sort((x,y)=>x[0]-y[0])){
+  let line=row(i+'  '+data.tracks[i]);for(let c of list)block(line,c.start,c.end,c.name||c.type,c.type+(c.muted?' mute':''),c.events+(c.type==='MIDI'?' notes (content)':' events'));
+ }
+ select(s?s.name:'All',a,b,tracks.size+' tracks');
+}
+document.querySelectorAll('input,select').forEach(e=>e.oninput=draw);window.onresize=draw;draw();
+</script></html>

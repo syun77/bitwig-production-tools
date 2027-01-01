@@ -5142,6 +5142,67 @@ public class BitwigApiFacade {
         return value != null ? value : "";
     }
 
+    public Map<String,Object> mixerInspect(String project, List<Integer> indices, boolean devices, boolean sends) {
+        return onActiveProject(project, "mixer_inspect", active -> {
+            var rows = new ArrayList<Map<String,Object>>();
+            int size = trackBank.getSizeOfBank();
+            for (int i = 0; i < (indices.isEmpty() ? size : indices.size()); i++) {
+                int index = indices.isEmpty() ? i : indices.get(i);
+                if (index >= size || !trackBank.getItemAt(index).exists().get()) {
+                    if (indices.isEmpty()) continue;
+                    throw new BitwigApiException(ErrorCode.TRACK_NOT_FOUND, "mixer_inspect", "Missing track " + index);
+                }
+                Track track = trackBank.getItemAt(index);
+                var row = new LinkedHashMap<String,Object>();
+                row.put("index", index);
+                row.put("name", track.name().get());
+                row.put("type", track.trackType().get().toLowerCase(java.util.Locale.ROOT));
+                row.put("activated", track.isActivated().get());
+                if (devices) row.put("devices", getTrackDevices(index));
+                addMixerFields(row, track, index, sends);
+                rows.add(row);
+            }
+            return Map.of("project_name",active,"tracks",rows,"track_count",rows.size(),"bank_size",size);
+        });
+    }
+
+    private void addMixerFields(Map<String,Object> trackInfo, Track track, int index, boolean includeSends) {
+        // Channel parameters
+        trackInfo.put("volume", track.volume().value().get());
+        trackInfo.put("volume_str", safeDisplay(track.volume().displayedValue().get()));
+        trackInfo.put("pan", track.pan().value().get());
+        trackInfo.put("pan_str", safeDisplay(track.pan().displayedValue().get()));
+        trackInfo.put("muted", track.mute().get());
+        trackInfo.put("soloed", track.solo().get());
+        trackInfo.put("armed", track.arm().get());
+        // Monitoring (properties marked as interested in constructor)
+        boolean monitoring = track.isMonitoring().get();
+        String mode = track.monitorMode().get();
+        boolean autoMon = mode != null && mode.toLowerCase().contains("auto");
+        trackInfo.put("monitor_enabled", monitoring);
+        trackInfo.put("auto_monitor_enabled", autoMon);
+
+        if (!includeSends) return;
+        List<Map<String, Object>> sends = new ArrayList<>();
+        try {
+            SendBank sendBank = track.sendBank();
+            int sendCount = sendBank.getSizeOfBank();
+            for (int i = 0; i < sendCount; i++) {
+                Send send = sendBank.getItemAt(i);
+                Map<String, Object> sendMap = new LinkedHashMap<>();
+                sendMap.put("name", send.name().get());
+                sendMap.put("volume", send.value().get());
+                sendMap.put("volume_str", safeDisplay(send.displayedValue().get()));
+                sendMap.put("activated", send.isEnabled().get());
+                sends.add(sendMap);
+            }
+        } catch (Exception e) {
+            logger.warn("BitwigApiFacade: Error reading sends for track " + index + ": " + e.getMessage());
+        }
+        trackInfo.put("sends", sends);
+
+    }
+
     /**
      * Builds a detailed track info map including base fields, device summaries, channel params,
      * sends and clip launcher slots.
@@ -5166,39 +5227,7 @@ public class BitwigApiFacade {
             // Devices
             trackInfo.put("devices", getTrackDevices(index));
 
-            // Channel parameters
-            trackInfo.put("volume", track.volume().value().get());
-            trackInfo.put("volume_str", safeDisplay(track.volume().displayedValue().get()));
-            trackInfo.put("pan", track.pan().value().get());
-            trackInfo.put("pan_str", safeDisplay(track.pan().displayedValue().get()));
-            trackInfo.put("muted", track.mute().get());
-            trackInfo.put("soloed", track.solo().get());
-            trackInfo.put("armed", track.arm().get());
-            // Monitoring (properties marked as interested in constructor)
-            boolean monitoring = track.isMonitoring().get();
-            String mode = track.monitorMode().get();
-            boolean autoMon = mode != null && mode.toLowerCase().contains("auto");
-            trackInfo.put("monitor_enabled", monitoring);
-            trackInfo.put("auto_monitor_enabled", autoMon);
-
-            // Sends
-            List<Map<String, Object>> sends = new ArrayList<>();
-            try {
-                SendBank sendBank = track.sendBank();
-                int sendCount = sendBank.getSizeOfBank();
-                for (int i = 0; i < sendCount; i++) {
-                    Send send = sendBank.getItemAt(i);
-                    Map<String, Object> sendMap = new LinkedHashMap<>();
-                    sendMap.put("name", send.name().get());
-                    sendMap.put("volume", send.value().get());
-                    sendMap.put("volume_str", safeDisplay(send.displayedValue().get()));
-                    sendMap.put("activated", send.isEnabled().get());
-                    sends.add(sendMap);
-                }
-            } catch (Exception e) {
-                logger.warn("BitwigApiFacade: Error reading sends for track " + trackName + ": " + e.getMessage());
-            }
-            trackInfo.put("sends", sends);
+            addMixerFields(trackInfo, track, index, true);
 
             // Clips
             List<Map<String, Object>> clips = new ArrayList<>();

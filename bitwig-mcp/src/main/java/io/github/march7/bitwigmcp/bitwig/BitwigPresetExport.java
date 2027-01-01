@@ -270,6 +270,10 @@ public final class BitwigPresetExport {
     record ChainEntry(String name,boolean enabled) {}
 
     Map<String,Object> restoreChain(String projectName,int track,Path directory,BitwigApiFacade facade) throws Exception {
+        return restoreChain(projectName,track,directory,facade,null);
+    }
+
+    static ChainEntry[] checkChain(Path directory) throws Exception {
         Path marker=directory.resolve("chain.json");
         if (!Files.isRegularFile(marker,LinkOption.NOFOLLOW_LINKS) || Files.size(marker)>262144)
             throw invalid("Incomplete chain snapshot");
@@ -277,16 +281,24 @@ public final class BitwigPresetExport {
         for(var entry:entries) if(entry==null || entry.name()==null || entry.name().isBlank()) throw invalid("Missing device name");
         int count=entries.length;
         if(count<1 || count>64) throw invalid("Invalid device count");
-        var paths=new ArrayList<Path>();
         for(int i=0;i<count;i++) {
             Path path=directory.resolve("%03d.bwpreset".formatted(i));
             if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS) || Files.size(path)==0)
                 throw invalid("Missing device preset "+i);
-            paths.add(path);
         }
+        return entries;
+    }
+
+    Map<String,Object> restoreChain(String projectName,int track,Path directory,BitwigApiFacade facade,Target expected) throws Exception {
+        var entries=checkChain(directory);
+        int count=entries.length;
+        var paths=new ArrayList<Path>();
+        for(int i=0;i<count;i++) paths.add(directory.resolve("%03d.bwpreset".formatted(i)));
         acquireScratch();
         try {
             var target=target(projectName,track,false);
+            if(expected!=null && (target.document()!=expected.document() || target.chain()!=expected.chain()))
+                throw invalid("Destination changed after preflight");
             var api=new NativeExport(target.document.getClass().getClassLoader());
             var loaded=new ArrayList<Object>();
             try {

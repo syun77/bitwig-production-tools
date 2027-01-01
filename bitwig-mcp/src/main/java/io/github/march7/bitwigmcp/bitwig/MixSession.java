@@ -69,15 +69,22 @@ public final class MixSession {
     }
     private double position() { return number(api.getTransportStatus().get("current_beat")); }
     private State read(String project,int i,State expected) {
-        var state=model.access(project,i,expected,Map.of(),false);
+        return read(project,i,expected,false);
+    }
+    private State read(String project,int i,State expected,boolean analysis) {
+        var state=analysis ? model.access(project,i,expected,Map.of(),false,true)
+            : model.access(project,i,expected,Map.of(),false);
         var values=new LinkedHashMap<>(state.values());
         values.putAll(api.mixSwitches(project,i,state.name(),Map.of()));
-        return new State(state.name(),state.objects(),state.deviceNames(),values);
+        return new State(state.name(),state.objects(),state.deviceNames(),values,state.automation());
     }
     private Snapshot capture(String project,List<Integer> indices) {
+        return capture(project,indices,false);
+    }
+    private Snapshot capture(String project,List<Integer> indices,boolean analysis) {
         guard(project);
         var map=new LinkedHashMap<Integer,State>();
-        for(int i:indices) map.put(i,read(project,i,null));
+        for(int i:indices) map.put(i,read(project,i,null,analysis));
         return new Snapshot(project,map,position());
     }
     private Map<String,Object> snapshot(String project,List<Integer> indices) {
@@ -278,8 +285,9 @@ public final class MixSession {
         return Math.clamp(fader+Math.min(change,-1-peak),-100,6);
     }
 
-    private Map<String,Object> mix(String project,List<Integer> indices,double start,double end,Double commonTarget,Map<Integer,Composition.Role> roles) throws Exception {
-        Snapshot snap=capture(project,indices);
+    private Map<String,Object> mix(String project,List<Integer> indices,double start,double end,Double commonTarget,Map<Integer,Composition.Role> roles,boolean partial) throws Exception {
+        Snapshot snap=capture(project,indices,true);
+        var failures=new LinkedHashMap<Integer,String>();
         var audio=new LinkedHashMap<Integer,Map<String,Object>>();
         var edits=new LinkedHashMap<Integer,Map<String,Double>>();
         Path dir=Path.of(System.getProperty("java.io.tmpdir"));
@@ -293,9 +301,9 @@ public final class MixSession {
                 rendered=true;
                 var metrics=new LinkedHashMap<>(SampleAudio.measure(wav));
                 metrics.put("track_name",state.name());
+                guard(project);
+                state.checkAnalysis(i,read(project,i,state,true));
                 audio.put(i,metrics);
-                var after=read(project,i,state);
-                require(state.values().equals(after.values()),"Settings changed during analysis");
                 Double target=commonTarget;
                 if(roles.containsKey(i)) {
                     target=roles.get(i).target();
@@ -315,10 +323,19 @@ public final class MixSession {
                     }
                     if(!close(to,volume)) edits.put(i,Map.of("volume_db",to));
                 }
+            } catch (BitwigApiException | java.io.IOException failure) {
+                if (!partial || Thread.currentThread().isInterrupted()) throw failure;
+                guard(project);
+                failures.put(i,Objects.toString(failure.getMessage(),failure.getClass().getSimpleName()));
             } finally { if(rendered) Files.deleteIfExists(wav); }
         }
 
         var out=new LinkedHashMap<String,Object>();
+        if (partial) {
+            out.put("status",failures.isEmpty() ? "complete" : audio.isEmpty() ? "failed" : "partial");
+            out.put("failures",failures);
+            out.put("retry_tracks",List.copyOf(failures.keySet()));
+        }
         out.put("tracks",audio);
         out.put("possible_masking",conflicts(audio));
         if(commonTarget!=null || !roles.isEmpty()) out.putAll(preview(snap,edits,null));
@@ -350,9 +367,46 @@ public final class MixSession {
         return Map.of("directory",dir.toString(),"devices",count,"track_name",state.name());
     }
 
+    private Map<String,Object> initialize(Map<String,Object> args) {
+        String project=text(args,"project_name");
+        int track=index(args.get("track_index")), device=index(args.getOrDefault("device_index",0));
+        var profile=SynthProfile.parse(args);
+        var snap=capture(project,List.of(track));
+        State state=snap.states.get(track);
+        var edits=new LinkedHashMap<String,Double>();
+        var unavailable=new ArrayList<String>();
+        var labels=new LinkedHashMap<String,String>();
+        var synth=reader.readProject("synth_initialize",(doc,n,g)->{
+            var scan=SynthParameters.readExternal(doc,g,project,track,device,"synth_initialize",null);
+            require(state.objects().get(0).refersTo(scan.project()) && state.objects().get(1).refersTo(scan.track())
+                && state.objects().get(device+2).refersTo(scan.device()),"Device changed during inspection");
+            require(DeviceReadiness.mapped(new SynthEdits.Address(project,track,device),scan),"Wait for synth controls");
+            var product=SynthProfile.identify(scan);
+            profile.controls(product).forEach((label,x)->{
+                String path=scan.uniquePath(label);
+                if(path==null) { unavailable.add(label); return; }
+                String key="device/"+device+"/"+path;
+                require(state.values().containsKey(key) && close(state.values().get(key),scan.raw().get(path).value()),
+                    "Control changed during inspection: "+label);
+                if(!close(state.values().get(key),x)) { edits.put(key,x); labels.put(key,label); }
+            });
+            return product;
+        });
+        var result=new LinkedHashMap<>(preview(snap,Map.of(track,edits),null));
+        boolean dry=flag(args,"dry_run",true);
+        result.put("synth",synth.name());
+        result.put("profile",profile.role());
+        result.put("dry_run",dry);
+        result.put("unavailable",unavailable);
+        result.put("labels",labels);
+        if(!dry && result.remove("plan_id") instanceof String plan) result.putAll(apply(plan));
+        return result;
+    }
+
     public synchronized Map<String,Object> run(String op,Map<String,Object> args) {
         try {
             return switch(op) {
+                case "synth_initialize" -> initialize(args);
                 case "track_snapshot" -> snapshot(text(args,"project_name"),tracks(args));
                 case "track_restore" -> restore(known(snapshots,text(args,"snapshot_id")));
                 case "batch_plan" -> {
@@ -381,11 +435,12 @@ public final class MixSession {
                     if(op.equals("batch_ab")) yield compare(args,start,end);
                     if(op.equals("mix_auto_balance")) {
                         var roles=Composition.roles(args);
-                        yield mix(text(args,"project_name"),new ArrayList<>(roles.keySet()),start,end,null,roles);
+                        yield mix(text(args,"project_name"),new ArrayList<>(roles.keySet()),start,end,null,roles,false);
                     }
                     double target=number(args.getOrDefault("target_lufs",-20));
                     require(target>=-60 && target<=-6,"Expected -60..-6 LUFS");
-                    yield mix(text(args,"project_name"),tracks(args),start,end,op.equals("mix_balance")?target:null,Map.of());
+                    yield mix(text(args,"project_name"),tracks(args),start,end,op.equals("mix_balance")?target:null,Map.of(),
+                        op.equals("mix_analyze") && flag(args,"allow_partial",false));
                 }
                 default -> throw invalid("Unknown operation");
             };

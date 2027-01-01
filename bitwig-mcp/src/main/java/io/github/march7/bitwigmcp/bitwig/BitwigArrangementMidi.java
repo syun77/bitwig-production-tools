@@ -6,6 +6,9 @@ import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 
 import java.lang.reflect.Method;
+import java.util.IdentityHashMap;
+import java.util.UUID;
+import static io.github.march7.bitwigmcp.bitwig.MixSession.*;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -19,6 +22,131 @@ import static io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit.OPERATI
 
 /** Edits instrument events in a live arranger clip, leaving its clip metadata intact. */
 final class BitwigArrangementMidi {
+    interface ClipRewrite {
+        void apply() throws ReflectiveOperationException;
+        void rollback() throws ReflectiveOperationException;
+    }
+
+    static void applyRewrites(List<? extends ClipRewrite> work) throws ReflectiveOperationException {
+        int attempted=0;
+        try {
+            for(var item:work) {
+                attempted++;
+                item.apply();
+            }
+        } catch(ReflectiveOperationException | RuntimeException failure) {
+            boolean incomplete=false;
+            for(int i=attempted-1;i>=0;i--) {
+                try { work.get(i).rollback(); }
+                catch(Exception rollback) { incomplete=true; }
+            }
+            if(incomplete) throw invalid("Rollback incomplete. Inspect clips and Undo before retrying");
+            throw failure;
+        }
+    }
+
+    private record Rewrite(NativeTimeline lane,List<Change> changes,List<?> events,List<Note> original) implements ClipRewrite {
+        public void apply() throws ReflectiveOperationException {
+            lane.apply(changes);
+            var actual=asList(invoke(lane.apiTimeline,"getEvents"));
+            int delta=changes.stream().mapToInt(c->c.after()==null?-1:1).sum();
+            require(actual.size()==events.size()+delta,"Unexpected note count after rewrite");
+        }
+        public void rollback() throws ReflectiveOperationException {
+            // Only additions and removals are allowed here. Retain original native objects including expression.
+            var retained=new IdentityHashMap<Object,Boolean>();
+            for(Object e:events) retained.put(invoke(e,"getTarget"),false);
+            for(Object e:List.copyOf(asList(invoke(lane.apiTimeline,"getEvents")))) {
+                Object raw=invoke(e,"getTarget");
+                if(retained.containsKey(raw)) retained.put(raw,true);
+                else lane.remove.invoke(invoke(raw,"G3y"),raw);
+            }
+            for(int i=0;i<events.size();i++) {
+                Object raw=invoke(events.get(i),"getTarget");
+                if(!retained.get(raw)) {
+                    Note n=original.get(i);
+                    lane.insert.invoke(lane.findLane.invoke(lane.timeline,n.channel(),n.key(),true),raw,null);
+                }
+            }
+        }
+    }
+
+    static Map<String,Object> replace(BitwigArrangementReader reader,BitwigApiFacade api,Map<String,Object> args) {
+        String name=text(args,"project_name");
+        boolean dry=flag(args,"dry_run",true);
+        var rows=Composition.rows(args,"clips",128);
+        return reader.readProject("arrangement_batch_replace",(project,noteType,group)->{
+            var tracks=MixModel.tracks(project,group,name);
+            var references=new IdentityHashMap<Object,Integer>();
+            for(int i=0;i<tracks.size();i++) {
+                if(group.isInstance(tracks.get(i))) continue;
+                var track=MixModel.track(tracks,group,i);
+                for(Object c:asList(invoke(invoke(track,"clipTimeline"),"getEvents"))) if(noteType.isInstance(c)) {
+                    Object lane=invoke(invoke(c,"getContent"),"getEventTimeline");
+                    references.merge(invoke(lane,"getTarget"),1,Integer::sum);
+                }
+            }
+            var work=new ArrayList<Rewrite>();
+            var diffs=new ArrayList<Map<String,Object>>();
+            var stamp=new ArrayList<Object>();
+            stamp.add(System.identityHashCode(invoke(project,"getTarget")));
+            int count=0;
+            for(var row:rows) {
+                Composition.fields(row,"track_index","clip_index","name","start_beat","range_start_beat","range_end_beat","notes");
+                int i=index(row.get("track_index")),j=index(row.get("clip_index"));
+                Object track=MixModel.track(tracks,group,i);
+                var clips=asList(invoke(invoke(track,"clipTimeline"),"getEvents")).stream().filter(noteType::isInstance).toList();
+                require(j<clips.size(),"Missing note clip");
+                Object clip=clips.get(j);
+                String title=text(row,"name");
+                double length=doubleValue(invoke(clip,"getDuration"));
+                double start=doubleValue(invoke(clip,"getTime"));
+                require(title.equals(invoke(clip,"getTitle")) && close(start,number(row.get("start_beat"))),"Clip moved or renamed");
+                require(!Boolean.TRUE.equals(invoke(clip,"isLoopEnabled")) && doubleValue(invoke(clip,"getPlayStartOffset"))==0,
+                    "Unroll loops and consolidate trimmed clips first");
+                Object timeline=invoke(invoke(clip,"getContent"),"getEventTimeline");
+                var lane=new NativeTimeline(project,timeline);
+                require(Integer.valueOf(1).equals(references.remove(lane.timeline)),"Duplicate or aliased clip");
+                double from=number(row.getOrDefault("range_start_beat",0)),to=number(row.getOrDefault("range_end_beat",length));
+                require(from>=0 && to>from && to<=length+1e-7,"Invalid local range");
+                var events=List.copyOf(asList(invoke(timeline,"getEvents")));
+                var original=new ArrayList<Note>();
+                var edits=new ArrayList<ArrangementMidiEdit.Single>();
+                var desired=MidiBatch.notes(row,length+1e-7);
+                count+=events.size()+desired.size();
+                require(count<=65536,"Too many input and output notes");
+                for(int k=0;k<events.size();k++) {
+                    Note n=read(events.get(k));
+                    original.add(n);
+                    if(n.beat()>=from && n.beat()<to) {
+                        require(n.end()<=to+1e-7,"Note crosses end of replacement");
+                        edits.add(new ArrangementMidiEdit.Delete(k));
+                    } else require(n.end()<=from+1e-7 || n.beat()>=to,"Note crosses start of replacement");
+                }
+                int removed=edits.size();
+                for(var n:desired) edits.add(new ArrangementMidiEdit.Add(new NotePatch(n.start(),n.duration(),n.key(),
+                    n.channel(),n.velocity()/127.,n.releaseVelocity()/127.,false)));
+                var changes=plan(new ArrangementMidiEdit.Batch(edits),events,lane);
+                for(var change:changes) if(change.after()!=null)
+                    require(change.after().beat()>=from && change.after().end()<=to+1e-7,"New note outside range");
+                stamp.add(List.of(i,j,title,start,length,from,to,System.identityHashCode(lane.timeline),original,desired));
+                work.add(new Rewrite(lane,changes,events,original));
+                diffs.add(Map.of("track_index",i,"clip_index",j,"name",title,"removed",removed,"added",desired.size(),
+                    "before_count",events.size(),"after_count",events.size()-removed+desired.size()));
+            }
+            String revision=UUID.nameUUIDFromBytes(stamp.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            if(!dry) {
+                require(revision.equals(text(args,"expected_revision")),"Clip or request changed since preview");
+                BitwigArrangementReader.modifyProject(project,()->{
+                    require(!api.synthWriteBlocked(),"Stop playback, recording and automation writing");
+                    applyRewrites(work);
+                    return true;
+                });
+            }
+            return Map.of("dry_run",dry,"clips",diffs,"revision",revision);
+        });
+    }
+
     static Map<String,Object> transposeSection(BitwigArrangementReader reader,BitwigApiFacade api,String name,
             List<Integer> indices,double start,double end,int semitones,boolean dry) {
         MixSession.require(start>=0 && end>start && semitones!=0,"Invalid range or semitones");

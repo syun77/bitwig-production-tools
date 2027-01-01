@@ -19,7 +19,9 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ## 蓄積した知見
 
-- [制作工程の5機能](../bitwig-mcp/tools/STUDIO_WORKFLOW.md) は JDK 21 の StudioWorkflowTest で合成 WAV、MCP AudioContent 添付、目標未達時の出力抑止を検証できる。配置済みのファイルと実行中の版は別に確認する。再生中に 0.21.0 を配置しても project_snapshot は 0.20.0 のまま、新規ツール未登録だった。
+- [0.23.1の挿入待機とミキサー](../bitwig-mcp/README.md#ミキサーの一括取得とプラグインのロード待ち0231) は合成テストで検証。device_insert の wait_ready=true で ready=false の場合も挿入済み。inspect で再確認する。mix_analyze の allow_partial=true は照合済みトラックのみを比較し、retry_tracks は同一区間の再試行に使用する。mix_balance は全件成功時のみ提案する。
+
+- [制作工程の5機能](../bitwig-mcp/tools/STUDIO_WORKFLOW.md) は JDK 21 の StudioWorkflowTest で合成 WAV、MCP AudioContent 添付、目標未達時の出力抑止を検証できる。配置済みのファイルと実行中の版は別に確認する。再生中の配置後は旧版のままだったが、完全再起動後に project_snapshot と tools/list で 0.21.0 と追加4ツールを確認。実機では Peak Limiter → Tool の構成で master_finalize の目標未達・job_cancel 時に全リミッター値が復元され、出力先は作成されなかった。
 
 - PHAZ6・DENS8 の CLAP は device_insert に name と format=clap を渡す。inspect の plugin_id は clap:audio.phaz6.synth / clap:audio.phaz6.dens8、plugin_status には版も付く。実測303 / 143項目。DENS8 CLAP は Editor State と32経路が公開され、3モードの切替と実効値の読取りが可能。VST3 との差は view_available と routes_available で判定する。
 
@@ -275,3 +277,15 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - FinishingTest.audio はFFmpegがある環境で6秒の合成PCMに対し loudnorm 2パスと再測定、A/B、WAV・FLAC・MP3、音響推薦を実行する。CLAPのCFBundleIdentifierを挿入用のCLAP IDと推定しない。
 - マスターの未改名デバイスは getDisplayName が空文字になり得る。getTarget の aG_ を使うと EQ+、Tool、Peak Limiter の挿入順を照合できた。連続書き出しでは transport.setPosition が非同期で、次トラックの開始前に位置を再取得し復帰を確認する。
 - plugin_rescan の request_host=true は検証環境では host_rescan_unavailable。plugin_inspect のCLAPバンドル情報とホストの登録状況は取得可能。
+
+### 追加した制作ツールの反映確認
+- 導入済み拡張とビルド成果物が cmp で一致しても、稼働中の tools/list がソースの FinishingTool.SPECS と一致しない場合がある。件数に加えてツール名の差集合と nextCursor を確認する。ディスク上の一致だけで稼働版を判定しない。
+- 0.22.0 からは python3 bitwig-mcp/tools/bitwig-mcp.py doctor で稼働版、FinishingTool の不足、標準配置とビルドの一致を分けて確認する。配置後、旧版の稼働中はファイル一致でも追加8件を missing に表示した。使い方は bitwig-mcp/tools/PRODUCTION_EDITS.md。
+
+### Bitwig 同梱 Java での区間比較と復元
+- 同梱 Java 27 には java.desktop がなく、通常のJDKでテストが通っても javax.sound.sampled.AudioSystem の呼び出しで NoClassDefFoundError になる。mix_compare_sections は 0.22.1 で SampleAudio.measure と FFmpeg concat に変更し、4モードのPCM連結、添付、バックグラウンド処理を実機確認した。
+- mix_snapshot の restore 後は project_snapshot で復元先の名前と audio_engine_active を確認。false なら復元先で project_manage の activate_engine を実行してから track_snapshot を読む。
+
+### 0.23.0 制作支援の検証
+- [操作例](../bitwig-mcp/tools/PRODUCTION_SUITE.md)。Bitwig同梱Java 27で拡張単体のPCM読取、左右独立のFFT、音量合わせ、ピークA/B、構成図リソースの読込を確認。90 Hz・6 dB差の同時信号は既定値で60〜120 Hz帯に重なり率1.0。時間は区間先頭基準で、マスキングの聴感判定には試聴を併用する。
+- ホストを再起動する前は doctor の default_install_matches_build が true でも running_version は旧版のまま。0.23.0で追加した9件を含めFinishingToolの照合対象は45件。

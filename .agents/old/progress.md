@@ -2,9 +2,16 @@
 
 ## Bitwig Production Tools
 
+### Bitwig MCP 0.23.1 Phase 1 安定性（2027-01-01）
+- 実装・配置完了。DeviceReadiness、ArrangementController、UtilityDeviceTool、McpServerManager、BitwigApiFacade で device_insert の任意待機と mixer_inspect、MixModel、MixSession、BitwigTrackAutomation、MixTool でレーン照合・失敗箇所表示と部分結果に対応。CLIのタイムアウト、README、gradle.properties、ProductionDeviceTest、StabilityTest を更新。
+- JDK 21 の ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功。240件成功、スキップ0。旧0.23.0を ~/.bitwig-mcp/extension-backups/before-0231.NxuoZO に退避。配置版と成果物は cmp 一致。doctor は稼働版0.22.1のため終了値1。未保存タブを保護し再起動後の実機検証は PROGRESS.md に残す。
+
 ### Bitwig MCP 0.21.0 制作工程の5機能（2027-01-01）
 - 実装・導入完了。ArrangementExpand、ParameterUnits、StudioWorkflow、MasterFinalize、既存のパラメーター操作・ルーティング・CLI・版番号を変更。使い方は bitwig-mcp/tools/STUDIO_WORKFLOW.md と README。旧拡張は ~/.bitwig-mcp/extension-backups/before-021-gc8hb487 に退避。
-- JDK 21 で ./gradlew --settings-file local.settings.gradle.kts test bwextension 成功。FinishingTest、StudioWorkflowTest を含む224件成功、スキップ0。合成 WAV とモックで確認。ビルド成果物と導入ファイルは cmp 一致、git diff --check 成功。実機の再読込確認は PROGRESS.md 参照。
+- JDK 21 で ./gradlew --settings-file local.settings.gradle.kts test bwextension 成功。FinishingTest、StudioWorkflowTest を含む224件成功、スキップ0。合成 WAV とモックで確認。ビルド成果物と導入ファイルは cmp 一致、git diff --check 成功。実機の再読込と動作確認は下記のとおり完了。
+
+- 再起動後 project_snapshot と tools/list で 0.21.0 と4ツール・単位指定を確認。専用の New 2 に合成 WAV と MIDI を配置。arrangement_expand で8→192小節、MIDI20・音声24・キュー3、移動・重複拒否と project_undo 1回で復元。別途 alias も成功。ms/s、比率、%、kHz、dB、パン、異種単位拒否とマスターの dry_run を確認。
+- music_preview はMCP添付と保存WAVが一致、6 MiB超の添付省略と個別出力、A/Bともに−21.5 LUFS。mix_analyze_sections はキュー自動分割、無音警告、明示範囲の差−1.15 LUと再生位置復帰を確認。master_finalize は実機3回で−14.29 LUFS、−6.15 dBTP、FFmpeg ebur128 でも確認。未達・キャンセル時のリミッター復元と出力抑止、既存ファイル拒否、WAVからの−14.02 LUFS出力を確認。既存曲は未編集。並行作業のため未保存タブは閉じず停止。残作業なし。
 
 ### 制作工程からの MCP 改善案（2027-01-01）
 - 完了。ループ制作から全曲のミックス・マスタリングまでの再試行を既存機能と照合し、表示単位の明示、MIDI 衝突箇所の特定、区間別解析、マスター全編の再測定、編集可能なセクション配置を提案。
@@ -2185,3 +2192,24 @@
 - Production.java の master と bounce を修正。JDK21 Gradle --offline --settings-file local.settings.gradle.kts -I <独立出力用init> test bwextension 219件成功。旧版退避・導入cmp・Bitwig再起動。tools/list 204件中24件を専用FinishCheck24と-v2で実行。マスター3台・設定、Dynamics接続2件、キュー、MIDI複製移調、試聴3音源の順位、プラグイン情報と欠落検出を確認。
 - 目標−14 LUFSで実測−14.07 LUFS、−1 dBTP。A/Bは各−18.95 LUFS。project_export_bundle は5/5、cmpで保存版と素材一致、fileでMIDI 3トラック、ffprobeで3形式44.1 kHz stereo。再起動後にもチェーンとサイドチェイン一致。再生位置3.25拍の復帰は単体・2トラック・マスター・キャンセル・無音区間で確認。最後に先頭に戻して検証用を保存。git diff --check 成功。
 - 本体再スキャンの公開操作はなく host_rescan_unavailable を確認。ローカル再検出と区別する。素材はコピーのみで参照の自動更新は対象外。
+
+## Goa Trance 制作後の Bitwig MCP 改善候補（調査完了）
+- 制作時の操作と README、FinishingTool.java、稼働中の tools/list を照合。204件、続きなし。arrangement_expand、mix_analyze_sections、music_preview、master_finalize の4件は稼働一覧に未掲載。導入ファイルと build/extensions の cmp は一致、unzip -p と strings で双方に4名称を確認。未反映の原因は未確定。
+- 改善候補は公開機能の差分診断、複数クリップの安全なノート差し替え、複数区間の比較試聴。既存の automation_batch_set 等を確認。実装・再起動・曲の編集は対象外。残作業・ブロッカーなし。追跡時は再起動前後の tools/list を比較する。
+- 変更は PROGRESS.md の一時記録と .agents/old/progress.md、.agents/bitwig-mcp.md の知見。git diff --check で確認。
+
+## Bitwig MCP 0.22.0 Phase 1〜3 実装・配置
+- bitwig-mcp/tools/bitwig-mcp.py doctor で再起動後の0.21.0に先の4件を含む208件、FinishingTool 全28件を確認。0.22.0 配置後には未反映の追加8件を検出。
+- gradle.properties、FinishingTool、Production、Rhythm、BitwigArrangementMidi、MixVersions、SectionComparison、FinishingTest、ProductionEditsTest、README、tools/PRODUCTION_EDITS.md を変更。複数クリップ差し替え、リズム処理5種、保存済み曲の名前付き版管理、複数区間A/Bを追加。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension は229件成功、失敗・スキップ0。合成WAV連結、逆順復元、別表記の同じフォルダーへの復元を検証。旧版は build/before-phase123.LW7cH8DU に退避。最終版と配置先は cmp 一致。通常終了がキャンセルされ、再起動後の動作確認を PROGRESS.md に残した。
+
+## Bitwig MCP 0.22.1 Phase 1〜3 実機検証完了
+- 0.22.0 でリズム5種、複数クリップ差し替え、ミックス保存復元を実機検証。検証専用の2クリップで競合と境界越えの拒否、指定外の保持、Undo 1回で原状復帰、テンポ不変を確認。別名復元で保存ファイル一致、フェーダー−6 dB、パン左20%、Peak Limiter +2 dBに復帰。
+- 0.22.0 の区間比較で処理停止。同梱 Java 27 で AudioSystem の NoClassDefFoundError を再現。MasterAudio.java、SectionComparison.java、gradle.properties、README.md、tools/PRODUCTION_EDITS.md を更新。FFmpeg concatとSampleAudioを使う0.22.1で修正。旧版は build/before0221.WNc2Wu6U に退避。
+- JDK 21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 229件全通過。配置cmp一致。再起動後 doctor 0.22.1、216件、対象36件の不足0。同梱JVM単独と稼働MCP両方で合成48kHz WAV 2区間×4モードの比較成功。6秒288000フレーム、個別PCM連結と一致、各ペア差0.1 LU以内。同期添付一致・非同期完了・上書き拒否を確認。git diff --check 成功。残作業なし。
+
+## Bitwig MCP 0.23.0 Phase 4〜6 実装・配置完了
+- 区間の同時帯域エネルギー分析 Masking、SampleAudio.Frames、TrackMeter のピーク位置・クレスト・モノ合成、MasterFinalize の16拍試験と全体検証・ピークA/Bを追加。
+- SynthBank の4機種6操作と DrumPattern、ArrangementMap と arrangement-map.html を追加。BitwigPresetAudition と McpServerManager で既存ロード待機と排他を共有。Production、FinishingTool、CLI、gradle.properties、README、tools/PRODUCTION_SUITE.mdを更新。新規9ツール。
+- ProductionSuiteTest、FinishingTest、StudioWorkflowTest。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension は233件全通過。Bitwig同梱Java 27で合成90Hzの重なり1.0、試聴 -18.05/-17.95 LUFS、全体マスター合格・比較WAV・ドラム16発・HTML出力を確認。node --check と簡易DOMでクリック・検索・区間選択、CLI py_compile、git diff --check 成功。
+- 旧版を bitwig-mcp/build/before023.TaBA5tKc に退避し配置。cmp一致、doctor のdefault_install_matches_build=true。稼働版は0.22.1のため、再起動後のホスト検証はPROGRESS.mdに継続。

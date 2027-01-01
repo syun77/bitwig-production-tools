@@ -76,6 +76,10 @@ record MasterFinalize(Production host,ProjectAssets project,Job job) {
             "Bitwig mode requires live audio and uses only the final limiter");
         require(!offline || !args.containsKey("start_beat") && !args.containsKey("end_beat"),
             "wav_path uses the complete file");
+        boolean probe=flag(args,"peak_probe",false);
+        require(!probe || apply,"peak_probe requires Bitwig limiter mode");
+        Path ab=args.containsKey("comparison_dir")?fresh(text(args,"comparison_dir")):null;
+        require(!target.equals(ab),"Separate comparison_dir and output_path");
         var limiter=apply?new Limiter(index(args.get("limiter_index"))):null;
         var bounds=offline?null:project.range(args);
         var source=offline?input(text(args,"wav_path")):scratch();
@@ -101,6 +105,7 @@ record MasterFinalize(Production host,ProjectAssets project,Job job) {
                         host.bounce(project.name(),bounds,wav,null,null);
                         limiter.check();
                         metrics=analyze(wav);
+                        if(i==0 && ab!=null) Files.copy(wav,source);
                         metrics.put("limiter",limiter.current.values());
                     } else {
                         options.put("target_lufs",targetI);
@@ -109,12 +114,23 @@ record MasterFinalize(Production host,ProjectAssets project,Job job) {
                         metrics.remove("output_path");
                         metrics.remove("within_tolerance");
                     }
+                    metrics.put("warnings",warnings(metrics));
                     history.add(metrics);
                     job.done++;
                     job.check();
                     double error=goal-number(metrics.get("integrated_lufs"));
                     double excess=number(metrics.get("true_peak_dbtp"))-peak;
                     if(Math.abs(error)<=tolerance && excess<=0) {
+                        if(ab!=null) {
+                            double length=Math.min(number(metrics.get("duration_seconds")),
+                                number(io.github.march7.bitwigmcp.features.samples.SampleAudio.measure(source).get("duration_seconds")));
+                            double duration=Math.min(12,length);
+                            double start=Math.clamp(number(metrics.get("peak_seconds"))-duration/2,0,length-duration);
+                            result.put("comparison",SectionComparison.run(Map.of("wav_path",source.toString(),
+                                "after_path",wav.toString(),"output_dir",ab.toString(),"excerpts",
+                                List.of(Map.of("name","Peak","start_seconds",start,"duration_seconds",duration))),new Job()));
+                            job.check();
+                        }
                         if(apply) limiter.check();
                         Files.copy(wav,target);
                         committed=true;
@@ -123,7 +139,26 @@ record MasterFinalize(Production host,ProjectAssets project,Job job) {
                         break;
                     }
                     if(i+1==limit) break;
-                    if(apply) limiter.set(limiter.current.adjust(error,excess));
+                    if(apply) {
+                        limiter.set(limiter.current.adjust(error,excess));
+                        if(probe && bounds[1]-bounds[0]>16) {
+                            // Approximate the beat under tempo automation. Always verify the complete render.
+                            double center=bounds[0]+(bounds[1]-bounds[0])*number(metrics.get("peak_seconds"))
+                                /number(metrics.get("duration_seconds"));
+                            double start=Math.clamp(center-8,bounds[0],bounds[1]-16);
+                            Path test=scratch();
+                            try {
+                                host.bounce(project.name(),new double[]{start,start+16},test,null,null);
+                                limiter.check();
+                                var m=analyze(test);
+                                metrics.put("next_probe",Map.of("start_beat",start,"end_beat",start+16,
+                                    "limiter",limiter.current.values(),"measurement",m));
+                                job.check();
+                                if(m.get("true_peak_dbtp") instanceof Number tp && tp.doubleValue()>peak)
+                                    limiter.set(limiter.current.adjust(0,tp.doubleValue()-peak));
+                            } finally { discard(test); }
+                        }
+                    }
                     else {
                         targetI=Math.clamp(targetI+error,-40,-5);
                         if(excess>0) targetTP=Math.max(-9,targetTP-excess-.15);

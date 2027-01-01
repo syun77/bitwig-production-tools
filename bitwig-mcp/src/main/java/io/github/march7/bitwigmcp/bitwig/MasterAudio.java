@@ -21,16 +21,35 @@ final class MasterAudio {
             && Files.notExists(p,LinkOption.NOFOLLOW_LINKS),"Specify a new absolute output path under an existing directory");
         return p;
     }
+    private static List<String> ffmpeg() {
+        return new ArrayList<>(List.of(FFMPEG.stream().filter(x->Files.isExecutable(Path.of(x))).findFirst()
+            .orElseThrow(()->invalid("Install FFmpeg first")),"-nostdin","-hide_banner","-nostats","-n"));
+    }
+    // Bitwig ships a Java runtime without java.desktop. Use explicit WAV inputs, never a playlist.
+    static void join(List<Path> parts,Path output) throws Exception {
+        var args=ffmpeg();
+        var graph=new StringBuilder();
+        for(int i=0;i<parts.size();i++) {
+            args.addAll(List.of("-protocol_whitelist","file","-f","wav","-i",parts.get(i).toString()));
+            graph.append("[").append(i).append(":a:0]");
+        }
+        graph.append("concat=n=").append(parts.size()).append(":v=0:a=1[out]");
+        args.addAll(List.of("-filter_complex",graph.toString(),"-map","[out]","-map_metadata","-1",
+            "-c:a","pcm_s16le",output.toString()));
+        execute(args);
+    }
     static String process(Path wav,String filter,Path output,String codec) throws Exception {
-        var args=new ArrayList<>(List.of(FFMPEG.stream().filter(x->Files.isExecutable(Path.of(x))).findFirst()
-            .orElseThrow(()->invalid("Install FFmpeg first")),"-nostdin","-hide_banner","-nostats","-n",
-            "-protocol_whitelist","file","-f","wav","-i",wav.toString(),"-map","0:a:0","-map_metadata","-1","-af",filter));
+        var args=ffmpeg();
+        args.addAll(List.of("-protocol_whitelist","file","-f","wav","-i",wav.toString(),"-map","0:a:0","-map_metadata","-1","-af",filter));
         if(output==null) args.addAll(List.of("-f","null","-"));
         else {
             args.addAll(List.of("-ar",Integer.toString(((Number)SampleAudio.measure(wav).get("sample_rate")).intValue()),"-c:a",codec));
             if(codec.equals("libmp3lame")) args.addAll(List.of("-b:a","320k"));
             args.add(output.toString());
         }
+        return execute(args);
+    }
+    private static String execute(List<String> args) throws Exception {
         Path log=Files.createTempFile("bitwig-meter-",".log");
         try {
             Process p=new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(log.toFile()).start();

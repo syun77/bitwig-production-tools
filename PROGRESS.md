@@ -93,6 +93,14 @@
 ## MORPH 0.3.0 の追加確認
 - [導入・3音色・Bitwig実機レンダー・全106値復元完了](.agents/old/progress.md)。未保存タブを残すため再起動はしていない。次回再起動後に morph_inspect の36項目と音源画面のVowel・Glide表示を確認する。稼働中の旧拡張は専用32項目。新4項目は plugin_status と plugin_set_checked で検証済み。
 
-## Bitwig MCP 0.21.0 の実機確認
-- 5機能の実装・テスト・導入は完了済み。再生中の Bitwig は project_snapshot が 0.20.0、4ツール未登録。再生中のため再起動や曲の操作はしていない。
-- 再開：保存・再起動後、python3 bitwig-mcp/tools/bitwig-mcp.py list --schema で arrangement_expand / master_finalize / mix_analyze_sections / music_preview と単位入力を確認。検証専用の停止したプロジェクトで bitwig-mcp/tools/STUDIO_WORKFLOW.md の手順を実行し、展開の Undo・単位の読み戻し・マスター復元を確認する。
+## Bitwig MCP 0.23.0 Phase 4〜6 再起動後の実機検証
+- [実装・233テスト・配置完了](.agents/old/progress.md)。稼働中は0.22.1で新規9件が未反映。未保存タブ保護のため強制終了しない。
+- Bitwig再起動後に python3 bitwig-mcp/tools/bitwig-mcp.py doctor で0.23.1、照合対象45件の不足なしを確認。[操作例](bitwig-mcp/tools/PRODUCTION_SUITE.md) の専用単音プロジェクトで4機種の保存・再読込・試聴、ドラムと構成図、別の検証用コピーでトラック別マスキングとPeak Limiter試験・全体検証・失敗時復元を確認する。
+
+## Bitwig MCP 0.23.1 Phase 1 再起動後の実機検証
+- [実装・240テスト・配置完了](.agents/old/progress.md)。doctor は配置一致、稼働版0.22.1。既存曲の未保存タブを残し、再起動していない。
+- 次回起動後に doctor、mixer_inspect と get_track_details の各値を照合。検証用プロジェクトで4音源の wait_ready と inspect を確認し、オートメーションを含む複数トラックで mix_analyze と allow_partial を検証する。過去の Settings changed during analysis の直接原因は未確定。
+
+## Bitwig MCP Phase 2 シンセ操作
+- 着手。4音源の初期化、音程・定位検査、現行音色の一括保存と再利用を実装し、合成試験・全テスト・拡張ビルドで確認する。既存の0.23.1差分と未保存曲を保持。
+- SynthProfile と MixSession の初期化プラン、SynthSound の単音検査、LiveSynthBank の一括保存・復元を追加。0.24.0 のコンパイルと回帰試験を開始。

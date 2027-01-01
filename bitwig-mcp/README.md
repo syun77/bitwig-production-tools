@@ -2,6 +2,10 @@
 
 Bitwig Studio で開いているプロジェクトを、MCP クライアントから読み取ったり編集したりするコントローラー拡張です。[March7-code の Bitwig MCP 0.20.0](https://github.com/March7-code/Bitwig-mcp/releases/tag/0.20.0) をベースに、アレンジャーのオーディオ編集、MIDI ファイルからのノート挿入・差し替えとノート編集、プロジェクトの保存と履歴操作を組み込んでいます。拡張のソースはこのディレクトリの `src/` にあります。
 
+[0.23.0 のマスキング分析、マスター比較、音色バンク、ドラム、構成図](tools/PRODUCTION_SUITE.md)
+
+[0.22.1 の診断、複数クリップの差し替え、リズム変換、ミックス保存・比較](tools/PRODUCTION_EDITS.md)
+
 [0.21.0 のループ展開、単位指定、試聴、区間解析、マスター検証](tools/STUDIO_WORKFLOW.md)
 
 [← ツール一覧](../README.md) · [対応バージョン](#対応バージョン) · [ビルドと導入](#ビルドと導入) · [接続確認](#実行中のツール一覧を再取得) · [実装済み API](#実装済み-api) · [未実装 API](#未実装-api)
@@ -234,6 +238,7 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `device_preset_page_edit` | 既存のプリセットページで、指定したノブだけを追加・差し替えする。 |
 | `device_preset_page_create` | ネイティブデバイスにプリセット保存可能なリモートページを作成し、自身や子デバイスのパラメーターを最大8ノブに割り当てる。 |
 | `plugin_inventory` | macOS の内蔵デバイスと外部音源・エフェクトを一覧し、索引の有無、挿入用 ID、プリセット検索への対応を調べる。 |
+| `mixer_inspect` | ミキサーの音量、パン、ミュート、ソロ、録音待機、デバイス、センドをまとめて取得する。 |
 | `device_insert` | 未選択のトラックにも名前または ID でデバイスを追加する。複数指定と読み戻しに対応。 |
 | `track_select` | エディターでトラックを選択し、チャンネル ID の一致を確認する。 |
 | `native_device_parameters` | 内蔵デバイスの基準値・範囲・表示値を取得し、複数の値をまとめて変更・検証する。 |
@@ -450,6 +455,19 @@ python3 tools/bitwig-mcp.py call synthv_retake '{"track_name":"歌A","start_beat
 `track_control` の `move` では `anchor_track_index` に基準トラックを指定します。`before`／`after` は基準トラックと同じ親の直前／直後、`inside` は基準グループ内の末尾へ移動します。移動後はアレンジャーのトラック番号を取得し直してください。
 
 アレンジャーオートメーションの `list_parameters` は `track_index` と `device_index` から利用できるパラメーターのパスを取得します。`list` は全点または `beat` に一致する点を返します。`update` には対象の `beat` と、変更する `new_beat`、`value`、`shape`（`linear`／`hold`）、`curvature` を渡します。内蔵デバイスの真偽値・選択式パラメーターは `hold` で編集します。ミュートは0が解除、1が有効です。最初のポイントを追加したとき、Bitwig が0拍に初期値を補う場合があります。
+
+### ミキサーの一括取得とプラグインのロード待ち（0.23.1）
+
+停止した検証用プロジェクトで、プロジェクト名と挿入先を確認してから実行します。
+
+```sh
+python3 tools/bitwig-mcp.py call mixer_inspect '{"project_name":"Test","tracks":"all","include_sends":true}'
+python3 tools/bitwig-mcp.py call device_insert '{"project_name":"Test","track_index":0,"name":"DENS8","format":"clap","wait_ready":true,"timeout_ms":15000}'
+```
+
+- `mixer_inspect` は `list_tracks` と同じコントローラーバンク内の番号を使います。`tracks` は省略時に全件、配列は指定順です。デバイスは既定で含み、`include_devices:false` で省略できます。センドは既定で省略し、Launcher スロットや個々のデバイスのパラメーターは取得しません。
+- `device_insert` の待機は既定で無効です。有効にすると挿入後、外部音源の空でないパラメーターパスが連続2回一致するまで待ちます。PHAZ6・DENS8・Prism XT・MORPH は専用 inspect の基本項目も照合します。内蔵デバイスはチェーン確認のみです。プラグイン内部の音声読み込みまでは保証しません。
+- `timeout_ms` は待機有効時に1〜60000、既定15000。複数挿入では全体で共有します。挿入時間と進行中の読み取りは別です。`ready:false` でも挿入済みです。`readiness` のデバイス番号と項目数を確認し、再挿入せずに該当する inspect を再実行します。
 
 ### デバイスの挿入とリモートコントロール
 
@@ -1318,6 +1336,8 @@ python3 bitwig-mcp/tools/bitwig-mcp.py call mix_balance '{"project_name":"Test",
 python3 bitwig-mcp/tools/bitwig-mcp.py call sidechain_configure '{"project_name":"Test","track_index":1,"device_index":0,"source_track_index":2,"pre_fader":true}'
 ```
 
+- 0.23.1 では解析時にメインチェーンのデバイスパラメーターにオートメーション点がある場合、点の位置・値・形状・曲率を比較します。評価値だけの変化を許容し、設定が違う場合はトラックと項目を報告します。通常の連続値は絶対差 0.00001 未満を許容します。
+- `mix_analyze` に `"allow_partial":true` を追加すると、個別のレンダー・測定・照合に失敗した場合も検証済みの結果、`status`、`failures`、`retry_tracks` を返します。再試行は同じ区間で `tracks` に `retry_tracks` を指定します。マスキング比較はその回の成功分のみです。初期取得失敗やプロジェクト切替時などは中断します。省略時やバランス提案では失敗時に処理を中止します。
 - `mix_analyze` は同一区間を各トラック別にレンダーし、4帯域のエネルギー比の小さい方を帯域ごとに合計します。合計が0.55以上、かつ1帯域以上で0.25以上のペアを `possible_masking` に返します。時間的な重なりや聴感は判定しません。無音と同時発音の少ない素材では解釈に注意してください。
 - `mix_balance` は同じ解析と音量提案を返します。既定は各トラック −20 LUFS、通常の増減幅は −12〜+6 dB、個別ピークの目安は −1 dBFS で、フェーダーを −100〜+6 dB に制限します。測定不能なトラックは変更しません。合計のマスター出力は別途確認してください。提案だけでは変更されません。下記の `batch_apply` で適用できます。
 - `spectrum_analyze` と `stereo_analyze` は `{"wav_path":"/tmp/lead.wav"}` で同じ音響指標を返します。`estimated_fundamental_hz` は2048点FFTからの単音向け推定で、明瞭なピークがない場合は null です。複数音や倍音の強い音では誤差が出ます。

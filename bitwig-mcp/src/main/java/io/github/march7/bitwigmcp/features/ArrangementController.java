@@ -98,6 +98,10 @@ public class ArrangementController {
         return arrangementReader.drumPadSample(request);
     }
 
+    public Map<String,Object> awaitPlugin(String project, int track, int device, String id, long deadline) {
+        return io.github.march7.bitwigmcp.bitwig.DeviceReadiness.await(arrangementReader, project, track, device, id, deadline);
+    }
+
     public Map<String, Object> pluginParameters(int trackIndex, int deviceIndex, String parameter, Double value, List<Double> displayValues) {
         return arrangementReader.pluginParameters(trackIndex, deviceIndex, parameter, value, displayValues);
     }

@@ -25,7 +25,16 @@ public record SampleAudio(double duration, int channels, List<String> tags) {
         return meter.result();
     }
 
-    private static SampleAudio readWav(Path path,SampleSpectrum spectrum,TrackMeter meter) throws IOException {
+    public interface Frames {
+        void start(int rate,int channels);
+        void accept(double left,double right);
+    }
+
+    public static SampleAudio scan(Path path,Frames frames) throws IOException {
+        return readWav(path,null,frames);
+    }
+
+    private static SampleAudio readWav(Path path,SampleSpectrum spectrum,Frames meter) throws IOException {
         try (var file = new RandomAccessFile(path.toFile(), "r")) {
             if (file.readInt() != 0x52494646) throw new IOException("Expected RIFF WAV");
             file.skipBytes(4);

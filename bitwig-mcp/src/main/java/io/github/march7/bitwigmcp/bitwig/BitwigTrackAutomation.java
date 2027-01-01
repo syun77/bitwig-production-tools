@@ -114,12 +114,13 @@ final class BitwigTrackAutomation {
         }
 
         List<Map<String, Object>> read(TrackAutomation request) throws ReflectiveOperationException {
+            return readPoints(request.action().equals("list") && request.beat() != null
+                ? canonicalBeat(request.beat()) : null);
+        }
+
+        List<Map<String,Object>> readPoints(Double beat) throws ReflectiveOperationException {
             Object lane = lane();
-            if (lane == null) {
-                return List.of();
-            }
-            Double beat = request.action().equals("list") && request.beat() != null
-                ? canonicalBeat(request.beat()) : null;
+            if (lane == null) return List.of();
             Object policy = policy(lane);
             List<Map<String, Object>> result = new ArrayList<>();
             for (Object point : events(points(lane))) {

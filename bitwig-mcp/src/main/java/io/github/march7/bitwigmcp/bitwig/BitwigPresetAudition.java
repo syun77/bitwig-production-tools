@@ -238,7 +238,7 @@ public final class BitwigPresetAudition {
         }
     }
 
-    private void waitForInstrument(BitwigPresetExport.Target target, Object device) throws Exception {
+    void waitForInstrument(BitwigPresetExport.Target target, Object device) throws Exception {
         for (int attempt = 0; attempt < 50; attempt++) {
             boolean ready = reader.readProject(OPERATION, (project, note, group) -> {
                 if (target.document() != invoke(project, "getTarget")) throw invalid("The active project changed");
