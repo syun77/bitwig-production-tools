@@ -5142,6 +5142,31 @@ public class BitwigApiFacade {
         return value != null ? value : "";
     }
 
+    record BankChannel(String id,String type,String name) {}
+    private List<BankChannel> layout() {
+        var result=new ArrayList<BankChannel>();
+        for(int i=0;i<trackBank.getSizeOfBank();i++) {
+            Track t=trackBank.getItemAt(i);
+            if(!t.exists().get()) continue;
+            MixSession.require(result.size()==i,"Track bank is changing");
+            result.add(new BankChannel(t.channelId().get(),t.trackType().get().toLowerCase(java.util.Locale.ROOT),t.name().get()));
+        }
+        return result;
+    }
+
+    List<BankChannel> batchLayout(String project) {
+        return onActiveProject(project,"track_batch_create",name->layout());
+    }
+
+    void appendInstrument(String project,List<BankChannel> before,int position) {
+        onActiveProject(project,"track_batch_create",name->{
+            MixSession.require(!synthWriteBlocked() && before.equals(layout()) && before.size()<trackBank.getSizeOfBank(),
+                "Track layout changed, full bank or transport busy");
+            application.createInstrumentTrack(position);
+            return true;
+        });
+    }
+
     public Map<String,Object> mixerInspect(String project, List<Integer> indices, boolean devices, boolean sends) {
         return onActiveProject(project, "mixer_inspect", active -> {
             var rows = new ArrayList<Map<String,Object>>();

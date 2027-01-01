@@ -7,6 +7,30 @@ import static io.github.march7.bitwigmcp.bitwig.MixSession.*;
 import static io.github.march7.bitwigmcp.bitwig.MasterAudio.*;
 
 final class SectionComparison {
+    static Map<String,Object> compare(Map<String,Object> args,Production.Job job) throws Exception {
+        job.total=2;
+        var current=analyze(input(text(args,"wav_path")));
+        job.done++;
+        job.check();
+        var reference=analyze(input(text(args,"reference_path")));
+        require(current.get("sample_rate").equals(reference.get("sample_rate")),"Use matching sample rates");
+        var differences=new LinkedHashMap<String,Double>();
+        for(String key:List.of("integrated_lufs","true_peak_dbtp","lra_lu","crest_db","side_energy_ratio",
+                "phase_correlation","mono_fold_db")) {
+            if(current.get(key) instanceof Number x && reference.get(key) instanceof Number y)
+                differences.put(key,y.doubleValue()-x.doubleValue());
+        }
+        var bands=new ArrayList<Double>();
+        var x=(List<?>)current.get("band_energy_ratios");
+        var y=(List<?>)reference.get("band_energy_ratios");
+        for(int i=0;i<x.size();i++) {
+            double a=number(x.get(i)),b=number(y.get(i));
+            bands.add(a<1e-8 || b<1e-8?null:10*Math.log10(b/a));
+        }
+        return Map.of("current",current,"reference",reference,"reference_minus_current",differences,
+            "relative_band_delta_db",bands);
+    }
+
     static String monitor(String mode) {
         return switch(mode) {
             case "stereo" -> "anull";
@@ -60,7 +84,13 @@ final class SectionComparison {
         }
         Path output=dir.resolve("AB.wav");
         join(parts,output);
-        return new LinkedHashMap<>(Map.of("sections",results,"audio_uri",output.toUri().toString(),"order","A,B per section"));
+        Path player=dir.resolve("compare.html");
+        try(var stream=SectionComparison.class.getResourceAsStream("/section-monitor.html")) {
+            String json=tools.jackson.databind.json.JsonMapper.shared().writeValueAsString(results).replace("<","\\u003c");
+            Files.writeString(player,new String(stream.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)
+                .replace("DATA_JSON",json),StandardOpenOption.CREATE_NEW);
+        }
+        return new LinkedHashMap<>(Map.of("player_uri",player.toUri().toString(),"sections",results,"audio_uri",output.toUri().toString(),"order","A,B per section"));
     }
     static String textOrStereo(Map<String,Object> args) {
         return args.containsKey("monitor")?text(args,"monitor"):"stereo";

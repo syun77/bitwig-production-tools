@@ -21,6 +21,13 @@ record AutomationBatch(String op,Map<String,Object> args,BitwigApiFacade api) {
         return new Point(number(row.get("beat")),number(row.get("value")),
             row.containsKey("shape")?text(row,"shape"):discrete?"hold":"linear",number(row.getOrDefault("curvature",0)));
     }
+    static Point timedPoint(Map<String,Object> row,boolean discrete,double beats) {
+        require(row.containsKey("beat")!=row.containsKey("bar"),"Specify beat or bar");
+        if(row.containsKey("beat")) return point(row,discrete);
+        var converted=new HashMap<>(row);
+        converted.put("beat",(MidiBatch.integer(converted.remove("bar"),1,1000000)-1)*beats);
+        return point(converted,discrete);
+    }
     static List<Point> generate(String op,Map<String,Object> args) {
         double start=number(args.get("start_beat")),end=number(args.get("end_beat"));
         require(start>=0 && end>start,"Expected increasing beat range");
@@ -42,16 +49,17 @@ record AutomationBatch(String op,Map<String,Object> args,BitwigApiFacade api) {
                 case "triangle" -> 1-Math.abs(2*x-1);
                 case "square" -> x<.5?1:0;
                 case "saw" -> x;
+                case "pumping" -> Math.sin(x*Math.PI/2);
                 default -> throw invalid("Expected sine, square, saw or triangle");
             }:switch(curve) {
                 case "linear" -> x;
                 case "exponential" -> Math.expm1(4*x)/Math.expm1(4);
                 case "logarithmic" -> Math.log1p(Math.expm1(4)*x)/4;
-                case "s_curve" -> x*x*(3-2*x);
+                case "s_curve","smooth" -> x*x*(3-2*x);
                 default -> throw invalid("Expected linear, exponential, logarithmic or s_curve");
             };
             result.add(new Point(beat,Math.clamp(from+(to-from)*value,0,1),
-                curve.equals("square") || curve.equals("saw") && i%steps==steps-1?"hold":"linear",0));
+                curve.equals("square") || (curve.equals("saw") || curve.equals("pumping")) && i%steps==steps-1?"hold":"linear",0));
         }
         return result;
     }
@@ -88,7 +96,7 @@ record AutomationBatch(String op,Map<String,Object> args,BitwigApiFacade api) {
             require(dest>=0 && factor>0,"Expected positive time scale and nonnegative destination");
             planned=existing.subMap(start,true,end,true).values().stream().map(p->
                 new Point(dest+(p.beat-start)*factor,p.value*gain+offset,p.shape,p.curvature)).toList();
-        } else planned=rows(args,"points",2048).stream().map(r->point(r,lane.discrete())).toList();
+        } else planned=rows(args,"points",2048).stream().map(r->timedPoint(r,lane.discrete(),MasterAudio.option(args,"beats_per_bar",4,.125,64))).toList();
         require(!planned.isEmpty() && planned.size()<=2048,"Expected 1..2048 points");
         var updates=new TreeMap<Double,Point>();
         for(Point p:planned) {

@@ -104,3 +104,8 @@
 ## Bitwig MCP Phase 2 シンセ操作
 - 着手。4音源の初期化、音程・定位検査、現行音色の一括保存と再利用を実装し、合成試験・全テスト・拡張ビルドで確認する。既存の0.23.1差分と未保存曲を保持。
 - SynthProfile と MixSession の初期化プラン、SynthSound の単音検査、LiveSynthBank の一括保存・復元を追加。0.24.0 のコンパイルと回帰試験を開始。
+- 既存240テストとビルド成功。復元先の機種照合とロード確認を追加。SynthWorkflowTest で全プロファイル・単音と位相・バンクの異常系を追加検証する。
+
+## Bitwig MCP 改善項目の全体確認
+- 前回中断時の差分を保持。Phase 2 検証再開、制作効率・ミックス・比較・テンプレートの未対応機能を既存APIに統合し、合成試験・ビルドで検証する。
+- Phase 2 回帰試験成功。TrackSetup、MixerActions、SectionComposer、AutomationBatch、SectionComparison と MCP 登録に着手。0.25.0 のオフラインテストを開始。

@@ -16,6 +16,11 @@ final class NativeDeviceParameters {
 
     static Map<String,Object> execute(BitwigArrangementReader reader,String projectName,int track,int index,
             Map<String,?> values,boolean display,boolean preview) {
+        return execute(reader,projectName,track,index,values,display,preview,null);
+    }
+
+    static Map<String,Object> execute(BitwigArrangementReader reader,String projectName,int track,int index,
+            Map<String,?> values,boolean display,boolean preview,String expectedName) {
         return reader.readProject(OP, (project, noteType, group) -> {
             BitwigFm4.requireProject(project, projectName, OP);
             List<Object> tracks = new ArrayList<>();
@@ -27,6 +32,8 @@ final class NativeDeviceParameters {
             ClassLoader loader = project.getClass().getClassLoader();
             if (!loader.loadClass("com.bitwig.flt.document.core.master.device.ahC").isInstance(device))
                 throw invalid("Expected a native Bitwig device");
+            if(expectedName!=null && !expectedName.equalsIgnoreCase((String)invoke(device,"aG_")))
+                throw invalid("Device changed before write");
             var parameters = parameters(device,loader);
             var edits = new LinkedHashMap<String, Double>();
             for (var entry : values.entrySet()) {

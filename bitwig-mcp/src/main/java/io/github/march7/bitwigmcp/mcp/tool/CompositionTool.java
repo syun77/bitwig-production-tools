@@ -23,7 +23,8 @@ public final class CompositionTool {
             case "clips" -> "{\"type\":\"array\",\"minItems\":1,\"maxItems\":256,\"items\":"+object(CLIP)+"}";
             case "points" -> """
                 {"type":"array","minItems":1,"maxItems":2048,"items":{"type":"object","additionalProperties":false,
-                "required":["beat","value"],"properties":{"beat":{"type":"number","minimum":0},
+                "required":["value"],"oneOf":[{"required":["beat"]},{"required":["bar"]}],
+                "properties":{"bar":{"type":"integer","minimum":1},"beat":{"type":"number","minimum":0},
                 "value":{"type":"number","minimum":0,"maximum":1},"curvature":{"type":"number","minimum":-1,"maximum":1},
                 "shape":{"type":"string","enum":["hold","linear"]}}}}
                 """;
@@ -42,7 +43,7 @@ public final class CompositionTool {
             case "track_index","device_index","seed","steps","velocity_range","count","note","velocity","duration_ms" ->
                 "{\"type\":\"integer\",\"minimum\":0}";
             case "start_beat","end_beat","length_beats","destination_beat","timing_beats","from","to","period_beats",
-                    "gain","offset","time_scale" -> "{\"type\":\"number\"}";
+                    "gain","offset","time_scale","beats_per_bar" -> "{\"type\":\"number\"}";
             default -> "{\"type\":\"string\",\"minLength\":1}";
         };
     }
@@ -64,7 +65,7 @@ public final class CompositionTool {
             case "midi_humanize" -> "length_beats notes ?seed ?velocity_range ?timing_beats";
             case "arrangement_create_midi_clip" -> "project_name ?dry_run "+CLIP;
             case "arrangement_batch_create" -> "project_name ?dry_run clips";
-            case "automation_batch_set" -> LANE+"points";
+            case "automation_batch_set" -> LANE+"points ?beats_per_bar";
             case "automation_generate_curve" -> LANE+"start_beat end_beat from to ?curve ?steps";
             case "automation_generate_lfo" -> LANE+"start_beat end_beat from to period_beats ?curve ?steps";
             case "automation_copy" -> LANE+"start_beat end_beat destination_beat ?time_scale ?gain ?offset";

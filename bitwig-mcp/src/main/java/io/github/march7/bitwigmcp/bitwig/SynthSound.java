@@ -131,7 +131,7 @@ final class SynthSound implements SampleAudio.Frames {
 
     static Map<String,Object> run(Production host,Map<String,Object> a) throws Exception {
         double tolerance=option(a,"tolerance_cents",35,1,100);
-        boolean bass=text(a.containsKey("role")?a:Map.of("role","general"),"role").startsWith("bass");
+        boolean bass=a.containsKey("role") && text(a,"role").toLowerCase(Locale.ROOT).startsWith("bass");
         if(a.containsKey("wav_path")) {
             require(Collections.disjoint(a.keySet(),Set.of("project_name","track_index","end_beat","test_note")),
                 "Choose WAV or arranger track");
@@ -146,6 +146,8 @@ final class SynthSound implements SampleAudio.Frames {
         var query=new ArrangementNoteQuery(ArrangementNoteQuery.Detail.NOTES,track,null,null,16);
         var snapshot=host.reader.readNoteClips(query);
         var note=SynthBank.singleNote(snapshot,end);
+        require(snapshot.tracks().getFirst().index()==track && ProjectAssets.clips(host.reader.listArrangerAudio(track),track).isEmpty(),
+            "Use a single MIDI note without audio clips");
         if(a.containsKey("test_note")) require(MidiBatch.integer(a.get("test_note"),0,127)==note.midiNote(),"Wrong test note");
         int expected=MidiBatch.integer(a.getOrDefault("expected_pitch",note.midiNote()),0,127);
         var state=host.model.access(project,track,null,Map.of(),false,true);

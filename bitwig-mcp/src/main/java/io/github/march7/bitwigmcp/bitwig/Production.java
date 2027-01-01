@@ -79,6 +79,8 @@ public final class Production {
         j.check();
         j.state="running";
         j.total=1;
+        if(op.equals("production_template")) return TrackSetup.template(text(a,"genre"));
+        if(op.equals("reference_compare")) return SectionComparison.compare(a,j);
         if(op.equals("mix_analyze_masking")) return Masking.run(this,a,j);
         if(op.equals("synth_validate_sound")) return SynthSound.run(this,a);
         if(op.equals("synth_bank_capture") || op.equals("synth_bank_restore"))
@@ -93,6 +95,11 @@ public final class Production {
         boolean offline=a.containsKey("wav_path")||op.equals("preset_recommend_audio")||op.startsWith("plugin_");
         if(!offline) api.productionPosition(name,null);
         switch(op) {
+            case "sidechain_trigger": return SectionComposer.trigger(this,a);
+            case "track_batch_create": return TrackSetup.run(this,a,j);
+            case "arrangement_compose_sections": return SectionComposer.run(this,a);
+            case "drum_pad_mixer": return MixerActions.drum(this,a);
+            case "eq_set","effect_set": return MixerActions.effect(this,op,a);
             case "arrangement_map": return ArrangementMap.build(project,a);
             case "job_status","job_cancel": throw invalid("Unexpected dispatch");
             case "master_chain_list": return Map.of("devices",master(name));
@@ -196,6 +203,13 @@ public final class Production {
         int source=index(a.get("source_track_index"));
         boolean pre=flag(a,"pre_fader",true);
         var targets=Composition.rows(a,"targets",64);
+        double threshold=option(a,"threshold_db",-22,-60,0), ratio=option(a,"ratio",4,1,20);
+        boolean configure=!Collections.disjoint(a.keySet(),Set.of("attack_ms","release_ms","threshold_db","ratio"));
+        var params=new LinkedHashMap<String,Object>();
+        if(a.containsKey("attack_ms")) params.put("CONTENTS/ATTACK",option(a,"attack_ms",1,.1,100)+" ms");
+        if(a.containsKey("release_ms")) params.put("CONTENTS/RELEASE",option(a,"release_ms",100,1,2000)+" ms");
+        if(a.containsKey("threshold_db")) params.put("CONTENTS/HIGH_THRESHOLD",threshold);
+        if(a.containsKey("ratio")) params.put("CONTENTS/HIGH_RATIO",1-1/ratio);
         var indices=new LinkedHashMap<Integer,Integer>();
         var dynamics=DeviceInventory.local().resolve("Dynamics","bitwig");
         model.access(name,source,null,Map.of(),false);
@@ -205,6 +219,7 @@ public final class Production {
             model.access(name,i,null,Map.of(),false);
             int device=target.containsKey("device_index")?index(target.get("device_index")):-1;
             if(device>=0) {
+                if(configure) NativeDeviceParameters.execute(reader,name,i,device,params,false,true,"Dynamics");
                 var plan=model.sidechain(name,i,device,source,pre,false,true);
                 require(!Boolean.TRUE.equals(plan.get("previously_connected")) || Boolean.TRUE.equals(plan.get("verified")),"Refusing to replace existing sidechain");
             }
@@ -216,13 +231,16 @@ public final class Production {
             if(!dry && device<0) {
                 var added=api.insertAtCursor(name,i,"bitwig",dynamics.id(),dynamics.name(),false,false,reader::deviceChains,"sidechain_auto_setup");
                 device=index(added.get("device_index"));
-                NativeDeviceParameters.execute(reader,name,i,device,
-                    Map.of("CONTENTS/HIGH_THRESHOLD",-22.0,"CONTENTS/HIGH_RATIO",.75),false);
+                var settings=new LinkedHashMap<>(params);
+                settings.put("CONTENTS/HIGH_THRESHOLD",threshold);
+                settings.put("CONTENTS/HIGH_RATIO",1-1/ratio);
+                NativeDeviceParameters.execute(reader,name,i,device,settings,false,false,"Dynamics");
             }
-            if(device<0) result.add(Map.of("track_index",i,"append","Dynamics","threshold_db",-22,"ratio",4));
+            else if(!dry && configure) NativeDeviceParameters.execute(reader,name,i,device,params,false,false,"Dynamics");
+            if(device<0) result.add(Map.of("track_index",i,"append","Dynamics","threshold_db",threshold,"ratio",ratio));
             else result.add(model.sidechain(name,i,device,source,pre,false,dry));
         }
-        return Map.of("dry_run",dry,"source_track_index",source,"targets",result);
+        return Map.of("dry_run",dry,"source_track_index",source,"targets",result,"parameters",params);
     }
     static Path scratch() throws IOException {
         Path dir=Files.createTempDirectory("bw-production-");

@@ -30,7 +30,7 @@ record SynthProfile(String role, boolean pitch, boolean pan, boolean modulation,
                 var d=new LinkedHashMap<String,Double>();
                 for(String key:SynthFactory.DENS.labels().keySet()) {
                     if(key.startsWith("PanVoice")) {
-                        if(pan) d.put(key,wide()?(key.endsWith("1") || key.endsWith("3") || key.endsWith("5") || key.endsWith("7")?.32:.68):.5);
+                        if(pan) d.put(key,wide() ? (Integer.parseInt(key.substring(8))%2==1 ? .32 : .68) : .5);
                     } else if(Set.of("Tune","Transpose","Osc1Pitch","Osc2Pitch").contains(key)) {
                         if(pitch) d.put(key,.5);
                     } else if(key.startsWith("LFO") || key.startsWith("EnvTo") || key.endsWith("Slop")) {
@@ -56,8 +56,8 @@ record SynthProfile(String role, boolean pitch, boolean pan, boolean modulation,
             }
             case PRISM -> {
                 PrismSession.CONTROLS.forEach((key,c)->{
-                    if(!pitch && (key.endsWith("Octave") || key.contains("Detune"))) return;
-                    if(!pan && (key.endsWith("Pan") || key.contains("Width"))) return;
+                    if(!pitch && (key.endsWith("Octave") || key.contains("Detune") || key.endsWith("Pitch"))) return;
+                    if(!pan && (key.endsWith("Pan") || key.contains("Width") || key.endsWith("Spread"))) return;
                     if(!modulation && key.contains("Motion")) return;
                     if(!fx && key.startsWith("PX FX ")) return;
                     v.put(key,c.factory()[0]);
@@ -132,6 +132,8 @@ record SynthProfile(String role, boolean pitch, boolean pan, boolean modulation,
                 if(fx) {
                     v.put("PHAZ6 FX Bypass",shortNote()?0.:1.);
                     v.put("PHAZ6 Pluck",pluck());
+                    for(String stage:List.of("Drive","EQ","Compressor","Phaser","Chorus","Delay","Reverb","Harmonizer"))
+                        v.put("PHAZ6 Bypass "+stage,1.);
                     v.put("PHAZ6 Bypass Pluck",0.);
                 }
             }

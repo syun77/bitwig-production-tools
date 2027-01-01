@@ -69,6 +69,14 @@ final class BitwigTrackAutomation {
                 atom = invoke(device, "lmR", new Class<?>[]{String.class}, request.parameter());
                 if (atom == null && isPlugin) {
                     atom = BitwigPluginParameters.parameter(device, request.parameter());
+                    if(atom==null && batch!=null) {
+                        var scan=SynthParameters.readExternal(project,groupType,MixSession.text(batch.args(),"project_name"),
+                            request.track(),request.deviceIndex(),OPERATION,null);
+                        String path=scan.uniquePath(request.parameter());
+                        if(path==null || Dens8Bridge.reserved(scan.raw().get(path).name()))
+                            throw invalid("Missing, reserved or ambiguous parameter name");
+                        atom=BitwigPluginParameters.parameter(device,path);
+                    }
                 }
                 discrete = toggle.isInstance(atom) || indexed.isInstance(atom);
                 if (!decimal.isInstance(atom) && !pluginParameter.isInstance(atom) && !discrete) {

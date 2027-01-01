@@ -160,7 +160,7 @@ def main():
         parser.error("--open-companion requires sample_audition_batch or preset_audition_batch")
     if args.timeout is None:
         tool = getattr(args, "tool", None)
-        if tool in ("mix_analyze_masking", "synth_bank_capture", "synth_bank_restore", "synth_validate_sound", "synth_bank_save", "synth_bank_validate", "synth_bank_audition", "synth_bank_normalize", "mix_compare_sections", "music_preview", "mix_analyze_sections", "master_finalize", "render_batch", "master_analyze", "master_export", "master_loudness_target", "master_ab", "project_export_bundle", "project_quality_check", "project_collect_samples", "sidechain_auto_setup", "preset_recommend_audio", "master_chain_create", "prism_analyze", "mix_auto_balance", "mix_analyze", "mix_balance", "device_chain_save", "device_chain_restore"):
+        if tool in ("mix_analyze_masking", "sidechain_trigger", "track_batch_create", "drum_pad_mixer", "reference_compare", "arrangement_compose_sections", "synth_bank_capture", "synth_bank_restore", "synth_validate_sound", "synth_bank_save", "synth_bank_validate", "synth_bank_audition", "synth_bank_normalize", "mix_compare_sections", "music_preview", "mix_analyze_sections", "master_finalize", "render_batch", "master_analyze", "master_export", "master_loudness_target", "master_ab", "project_export_bundle", "project_quality_check", "project_collect_samples", "sidechain_auto_setup", "preset_recommend_audio", "master_chain_create", "prism_analyze", "mix_auto_balance", "mix_analyze", "mix_balance", "device_chain_save", "device_chain_restore"):
             args.timeout = 2100
         elif tool == "arrangement_transcribe_to_midi":
             args.timeout = 720

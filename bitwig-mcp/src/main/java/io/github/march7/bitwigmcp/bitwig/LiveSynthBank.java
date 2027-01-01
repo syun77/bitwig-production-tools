@@ -86,8 +86,14 @@ record LiveSynthBank(Production host,Production.Job job) {
             Path path=directory(root,k);
             guard(project);
             try {
-                if(restore) host.exporter.restoreChain(project,i,path,host.api,targets.get(k));
-                else save(project,i,states.get(k),path,bank.slots.get(k).devices);
+                if(restore) {
+                    host.exporter.restoreChain(project,i,path,host.api,targets.get(k));
+                    SynthPlugin product=bank.slots.get(k).synth;
+                    String id=host.reader.readProject("synth_bank_restore",(doc,n,g)->
+                        SynthParameters.read(doc,g,project,i,0,"synth_bank_restore",product).pluginId());
+                    var readiness=DeviceReadiness.await(host.reader,project,i,0,id,System.nanoTime()+15_000_000_000L);
+                    require(Boolean.TRUE.equals(readiness.get("ready")),"Chain inserted but loading unconfirmed. Inspect before retry.");
+                } else save(project,i,states.get(k),path,bank.slots.get(k).devices);
             } catch(Exception failure) {
                 throw invalid("Completed tracks "+completed+", failed track "+i+": "+failure.getMessage());
             }

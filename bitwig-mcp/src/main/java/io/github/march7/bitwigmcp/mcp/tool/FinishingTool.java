@@ -15,6 +15,13 @@ public final class FinishingTool {
     static final String TRACKS=RANGE+"tracks ?cache_key ?refresh_tracks ?background ";
     static final String LEVEL=" ?target_lufs ?true_peak ?lra ?highpass_hz ?width";
     static final List<Spec> SPECS=List.of(
+        new Spec("production_template","genre","Return supported synth channels, suggested tempo, section lengths and mastering target."),
+        new Spec("track_batch_create","project_name ?channels ?genre ?background ?dry_run","Append named instrument tracks with profile or Prism preset. Choose channels or a genre template. Preview by default."),
+        new Spec("arrangement_compose_sections","project_name source parts ?beats_per_bar ?destination_beat ?seed ?dry_run","Copy exact MIDI phrase clips with per-section density, velocity, rests and transposition. Destination must be empty."),
+        new Spec("drum_pad_mixer","project_name track_index ?device_index ?pads ?dry_run","Read pads or edit normalized volume, pan (center 0.5), solo and mute by note or kit role. Preview by default."),
+        new Spec("eq_set","project_name ?track_index ?master device_index bands ?dry_run","Set EQ+ bands on one track or master. Frequency in Hz, physical Q, cuts in dB/oct. Preview by default."),
+        new Spec("effect_set","project_name ?track_index ?master device_index device_name values ?dry_run","Set named native effect with short parameter keys and explicit units. Preview by default."),
+        new Spec("reference_compare","wav_path reference_path ?background","Compare two local WAV files by loudness, peak, dynamics, phase, stereo and relative band levels."),
         new Spec("mix_analyze_masking","?project_name ?tracks ?ranges ?stems ?floor_dbfs ?gap_db ?background",
             "Compare simultaneous energy in six bands. Supply 2..12 aligned WAV stems or a stopped project and track indices with optional beat ranges."),
         new Spec("midi_generate_drums","bars lanes ?fill_every ?seed ?swing ?variation",
@@ -59,7 +66,8 @@ public final class FinishingTool {
         new Spec("master_export",RANGE+"output_dir ?wav_path ?formats ?background"+LEVEL,"Export new WAV/MP3/FLAC files. Supply target_lufs to master first."),
         new Spec("render_batch",TRACKS+"?output_dir","Render selected tracks, optionally reusing a caller-versioned cache. Omit bounds to use arrangement extent."),
         new Spec("render_cache_clear","project_name","Invalidate in-memory render references and discard private temporary renders."),
-        new Spec("sidechain_auto_setup","project_name source_track_index targets ?pre_fader ?dry_run","Connect a source to a set of compressors. Each target needs track_index and optional device_index. Omit device_index to append Dynamics. Preview by default."),
+        new Spec("sidechain_trigger","project_name source_track_index track_index ?note ?trigger_note ?duration_beats ?dry_run","Extract kick events (default 36) to a dedicated empty instrument track at -100 dB for pre-fader sidechaining."),
+        new Spec("sidechain_auto_setup","project_name source_track_index targets ?pre_fader ?attack_ms ?release_ms ?threshold_db ?ratio ?dry_run","Connect a source to a set of compressors. Each target needs track_index and optional device_index. Omit device_index to append Dynamics. Preview by default."),
         new Spec("project_collect_samples","project_name project_path ?dry_run ?samples","Copy arranger audio and supplied sample paths to the saved project Samples folder with a manifest. Does not rewrite references."),
         new Spec("project_validate","project_name ?samples ?plugins","Check arranger audio, supplied sample paths and plug-in names, and report suspicious device names."),
         new Spec("project_save_version","project_name output_path ?dry_run","Save As a new .bwproject version and switch to it. Preview by default."),
@@ -77,6 +85,13 @@ public final class FinishingTool {
     );
     static Object type(String key) {
         return switch(key) {
+            case "channels" -> array(object("name instrument ?volume_db ?pan ?preset ?profile"));
+            case "parts" -> array(object("name bars tracks ?density ?velocity_scale ?semitones ?rest_beats"));
+            case "pads" -> array(object("?note ?role ?pan ?volume ?mute ?solo"));
+            case "bands" -> array(object("type ?band ?frequency_hz ?slope ?q ?gain_db"));
+            case "trigger_note","note","band","slope" -> Map.of("type","integer","minimum",0);
+            case "master","mute","solo" -> Map.of("type","boolean");
+            case "frequency_hz","q","gain_db","volume_db","pan","volume","density","velocity_scale","rest_beats","attack_ms","release_ms","threshold_db","ratio" -> Map.of("type","number");
             case "stems" -> array(object("name wav_path"));
             case "previews" -> array(object("wav_path"));
             case "patches" -> array(object("name synth preset_path values"));

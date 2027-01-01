@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitwig MCP · A/B 試聴</title>
+<style>
+body{margin:10vh auto;width:min(90%,660px);color:#f3f5f7;background:#12161a;font:16px system-ui}
+main{padding:5%;background:#1e252b;border-radius:16px}
+h1{font-size:24px;margin:.4em 0 1em}
+button,select{border:1px solid #62717d;border-radius:8px;color:inherit;background:#262f37;padding:.75em 1em;font:inherit}
+select,audio{width:100%;margin:10px 0}button{flex:1;cursor:pointer}
+button[aria-pressed=true]{background:#ffab54;color:#15191e;border-color:#ffab54}
+nav{display:flex;gap:12px;margin:12px 0}p,small{color:#c3cdd3}output{display:block;margin:1em 0;font-variant-numeric:tabular-nums}
+</style>
+<main>
+<small>BITWIG MCP　/　A/B MONITOR</small><h1>音量をそろえて聴き比べる</h1>
+<label>区間<select id="range"></select></label>
+<nav><button id="a">A　変更前</button><button id="b">B　変更後</button></nav>
+<audio controls preload="metadata" loop></audio>
+<output></output><p>再生位置を保って A / B を切り替えます。区間を変えると先頭に戻ります。</p>
+</main>
+<script>
+const sections=DATA_JSON;
+const choose=document.querySelector('select'), audio=document.querySelector('audio');
+const buttons=[document.querySelector('#a'),document.querySelector('#b')];
+sections.forEach((s,i)=>choose.add(new Option(s.name,i)));
+let active=0, token=0, desiredTime=0, playing=false;
+function load(side,reset) {
+ const i=choose.selectedIndex, section=sections[i], id=++token;
+ if(audio.readyState){desiredTime=audio.currentTime; playing=!audio.paused}
+ if(reset) desiredTime=0;
+ active=side;
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===side)));
+ document.querySelector('output').textContent='A '+section.before_lufs.toFixed(1)+' → B '+section.after_lufs.toFixed(1)+' LUFS　比較時 '+section.target_lufs.toFixed(1)+' LUFS';
+ audio.onloadedmetadata=()=>{if(id!==token)return; audio.currentTime=Math.min(desiredTime,audio.duration);if(playing)audio.play().catch(()=>{})};
+ audio.src=(i+1)+'-'+(side?'B':'A')+'.wav';
+}
+buttons.forEach((b,j)=>b.onclick=()=>load(j,false));
+choose.onchange=()=>load(active,true);
+document.onkeydown=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&/^[ab]$/i.test(e.key))load(e.key.toLowerCase()==='a'?0:1,false)};
+load(0,true);
+</script>
+</html>
