@@ -5,11 +5,12 @@ public record ProjectObjectChange(String projectName, int trackIndex, Action act
     public static final String DEVICE = "device_manage";
     public static final String LAUNCHER = "launcher_clip_manage";
 
-    public sealed interface Action permits TrackName, TrackSwitch, TrackLevel, TrackStructural, MoveTrack,
+    public sealed interface Action permits TrackName, TrackSwitch, TrackLevel, MixerLevel, TrackStructural, MoveTrack,
         DeviceEnable, DeviceDelete, DeviceMove, DevicePage, DeviceResource, DevicePreset, LauncherCopy, LauncherAction, LauncherRename, LauncherLoop, LauncherQuantize {}
 
     public record TrackName(String name) implements Action {}
     public record TrackSwitch(String control, boolean enabled) implements Action {}
+    public record MixerLevel(String control,double value) implements Action {}
     public record TrackLevel(String control, double value) implements Action {}
     public record TrackStructural(boolean duplicate) implements Action {}
     public record MoveTrack(int anchorIndex, boolean before, boolean inside) implements Action {}

@@ -19,6 +19,8 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ## 蓄積した知見
 
+- [制作工程の5機能](../bitwig-mcp/tools/STUDIO_WORKFLOW.md) は JDK 21 の StudioWorkflowTest で合成 WAV、MCP AudioContent 添付、目標未達時の出力抑止を検証できる。配置済みのファイルと実行中の版は別に確認する。再生中に 0.21.0 を配置しても project_snapshot は 0.20.0 のまま、新規ツール未登録だった。
+
 - PHAZ6・DENS8 の CLAP は device_insert に name と format=clap を渡す。inspect の plugin_id は clap:audio.phaz6.synth / clap:audio.phaz6.dens8、plugin_status には版も付く。実測303 / 143項目。DENS8 CLAP は Editor State と32経路が公開され、3モードの切替と実効値の読取りが可能。VST3 との差は view_available と routes_available で判定する。
 
 - [DENS8 v0.7](../vst/dens8/docs/bitwig-mcp.md) は DENS8 Edge を追加。Java は edge_available と values.Dens8Edge で判定し、経路の復号は拡張前が2400段階、追加後が2600段階（いずれも空の0を別に持つ）。VST3 と MCP は一緒に更新する。Pedalboard は145項目。Bitwig実測は110項目（既存104＋4ノブ＋View＋Edge）。withAutomatable(false) の Editor State と経路32枠が plugin_parameters に存在せず、view_available と routes_available は false。dens8_get_view の view は選択値であり、実画面の証明にはならない。LAB の Compare EDGE では A がマクロ合算後もゼロ。

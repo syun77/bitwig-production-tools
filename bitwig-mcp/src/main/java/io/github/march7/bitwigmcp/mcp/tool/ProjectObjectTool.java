@@ -28,11 +28,14 @@ public final class ProjectObjectTool {
                 "action":{"type":"string","enum":["rename","duplicate","delete","move","mute","solo","arm","volume","pan"]},
                 "name":{"type":"string"},
                 "enabled":{"type":"boolean"},
-                "value":{"type":"number","minimum":0,"maximum":1,"description":"Normalized value. Pan center is 0.5."},
+                "value":{"oneOf":[{"type":"number","minimum":0,"maximum":1},{"type":"string"}],"description":"Normalized 0..1 or -6 dB, 12% R, 8% L."},
                 "anchor_track_index":{"type":"integer","minimum":0},
                 "placement":{"type":"string","enum":["before","after","inside"]}
                 """, request -> request.action() instanceof MoveTrack move
-                    ? arranger.moveTrack(request, move) : api.changeTrack(request), logger),
+                    ? arranger.moveTrack(request, move)
+                    : request.action() instanceof MixerLevel level
+                        ? arranger.mixerLevel(api,request.projectName(),request.trackIndex(),level.control(),level.value())
+                        : api.changeTrack(request), logger),
             tool(ProjectObjectChange.DEVICE, "Bypass or enable a device, delete or reorder it, or select its MCP remote-control page, or inspect or load its resource.", """
                 "action":{"type":"string","enum":["enable","delete","move","select_page","resource_status","load_resource","replace_preset"]},
                 "device_index":{"type":"integer","minimum":0},
@@ -100,6 +103,22 @@ public final class ProjectObjectTool {
             }
             case "volume", "pan" -> {
                 args.fields("value");
+                if (args.values.get("value") instanceof String raw) {
+                    var m=java.util.regex.Pattern.compile("([+-]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+))\\s*(db|%)\\s*([lr]?)",
+                        java.util.regex.Pattern.CASE_INSENSITIVE).matcher(raw.trim());
+                    if (!m.matches()) throw args.invalid("Expected -6 dB or 12% R");
+                    double amount=Double.parseDouble(m.group(1));
+                    String side=m.group(3);
+                    if (action.equals("volume")) {
+                        if (!m.group(2).equalsIgnoreCase("db") || !side.isEmpty() || amount< -100 || amount>6)
+                            throw args.invalid("Expected -100..6 dB");
+                    } else {
+                        if (!m.group(2).equals("%") || Math.abs(amount)>100 || !side.isEmpty() && amount<0)
+                            throw args.invalid("Expected signed % or 0..100% L/R");
+                        amount/=side.equalsIgnoreCase("L")?-100:100;
+                    }
+                    yield new MixerLevel(action,amount);
+                }
                 double value = args.number("value");
                 if (value > 1) {
                     throw args.invalid("value must be between 0 and 1");

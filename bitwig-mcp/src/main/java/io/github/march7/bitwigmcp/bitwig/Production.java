@@ -84,10 +84,10 @@ public final class Production {
             case "master_chain_list": return Map.of("devices",master(name));
             case "master_chain_create": return chain(name,a,dry);
             case "master_device_parameters": {
-                var values=new LinkedHashMap<String,Double>();
-                ((Map<?,?>)a.getOrDefault("values",Map.of())).forEach((k,v)->values.put((String)k,number(v)));
+                var values=new LinkedHashMap<String,Object>();
+                ((Map<?,?>)a.getOrDefault("values",Map.of())).forEach((k,v)->values.put((String)k,v));
                 var result=new LinkedHashMap<>(NativeDeviceParameters.execute(reader,name,-1,index(a.get("device_index")),
-                    dry?Map.of():values,flag(a,"display",false)));
+                    values,flag(a,"display",false),dry));
                 result.put("dry_run",dry);
                 if(dry) result.put("requested",values);
                 return result;
@@ -107,6 +107,9 @@ public final class Production {
                 }
                 return out;
             }
+            case "arrangement_expand": return ArrangementExpand.run(reader,name,a);
+            case "music_preview","mix_analyze_sections","master_finalize":
+                return new StudioWorkflow(this, project, j).run(op,a);
             case "arrangement_fit_view": return Map.of("action",api.productionAction(name,op));
             case "arrangement_structure": return project.structure(a);
             case "arrangement_duplicate_section": return project.duplicate(a,api);
@@ -144,7 +147,7 @@ public final class Production {
             default: return processMaster(op,project,a,j);
         }
     }
-    private List<String> master(String name) {
+    List<String> master(String name) {
         return reader.readProject("master_chain_list",(p,n,g)->{
             BitwigFm4.requireProject(p,name,"master_chain_list");
             var devices=asList(invoke(invoke(invoke(invoke(p,"getTrackGroup"),"masterTrack"),"deviceChain"),"getDevices"));
@@ -217,7 +220,7 @@ public final class Production {
         try { Files.deleteIfExists(wav.getParent()); }
         catch(DirectoryNotEmptyException pending) { /* Host export may still own a staging folder. */ }
     }
-    private void bounce(String project,double[] range,Path wav,Integer track,String name) throws InterruptedException {
+    void bounce(String project,double[] range,Path wav,Integer track,String name) throws InterruptedException {
         double beat=api.productionPosition(project,null);
         String selected=api.productionSelection(project,null);
         try {

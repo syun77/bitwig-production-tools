@@ -10,7 +10,12 @@ final class NativeDeviceParameters {
     static final String OP = "native_device_parameters";
 
     static Map<String, Object> execute(BitwigArrangementReader reader, String projectName, int track, int index,
-            Map<String, Double> values, boolean display) {
+            Map<String, ?> values, boolean display) {
+        return execute(reader,projectName,track,index,values,display,false);
+    }
+
+    static Map<String,Object> execute(BitwigArrangementReader reader,String projectName,int track,int index,
+            Map<String,?> values,boolean display,boolean preview) {
         return reader.readProject(OP, (project, noteType, group) -> {
             BitwigFm4.requireProject(project, projectName, OP);
             List<Object> tracks = new ArrayList<>();
@@ -29,14 +34,22 @@ final class NativeDeviceParameters {
                 var parameter = parameters.get(key);
                 if (parameter == null) throw invalid("Unknown native parameter: " + key);
                 if (automated(parameter.atom())) throw invalid("Automation exists on " + key);
-                double value = entry.getValue();
-                if (display && !parameter.toggle() && parameter.labels() == null) {
-                    value = parseDisplay(loader, parameter.atom(), key, value);
+                double value;
+                if (entry.getValue() instanceof String raw) {
+                    if (parameter.toggle() || parameter.labels()!=null || raw.length()>64)
+                        throw invalid("Use a numeric choice for "+key);
+                    String current=String.valueOf(invoke(parameter.atom(),"Zab"));
+                    value=parseInput(loader,parameter.atom(),ParameterUnits.input(raw,current));
+                } else {
+                    value=MixSession.number(entry.getValue());
+                    if (display && !parameter.toggle() && parameter.labels() == null) {
+                        value = parseDisplay(loader, parameter.atom(), key, value);
+                    }
                 }
                 if (!parameter.accepts(value)) throw invalid("Value outside native range: " + key);
                 edits.put(key, value);
             }
-            if (!edits.isEmpty()) {
+            if (!preview && !edits.isEmpty()) {
                 Class<?> sourceType = loader.loadClass("com.bitwig.ramona.core.nFb");
                 Object source = loader.loadClass("GGv").getField("DkT").get(null);
                 modifyProject(project, () -> {
@@ -53,6 +66,10 @@ final class NativeDeviceParameters {
                 var row = new LinkedHashMap<>(parameter.snapshot(key));
                 row.put("automated", automated(parameter.atom()));
                 if (edits.containsKey(key)) {
+                    row.put("requested",values.get(key));
+                    row.put("requested_native",edits.get(key));
+                }
+                if (!preview && edits.containsKey(key)) {
                     double actual = parameter.value();
                     if (!Double.isFinite(actual) || Math.abs(actual - edits.get(key)) > 1e-6)
                         throw new BitwigApiException(ErrorCode.OPERATION_FAILED, OP,
@@ -61,7 +78,7 @@ final class NativeDeviceParameters {
                 rows.add(row);
             }
             return Map.of("track_index", track, "device_index", index, "device_name", invoke(device, "aG_"),
-                "device_uuid", invoke(device, "DkT").toString(), "parameters", rows, "verified", !edits.isEmpty());
+                "device_uuid", invoke(device, "DkT").toString(), "parameters", rows, "verified", !preview && !edits.isEmpty());
         });
     }
 
@@ -91,10 +108,14 @@ final class NativeDeviceParameters {
 
     // Use Bitwig's own parser so percentages and nonlinear time scales match the editor.
     private static double parseDisplay(ClassLoader loader, Object atom, String key, double number) throws ReflectiveOperationException {
-        Object definition = invoke(atom, "qNx");
         // Bitwig parses bare times as seconds even for pre-delay, whose UI uses ms.
         String input = java.math.BigDecimal.valueOf(number).toPlainString();
         if ("CONTENTS/PRE-DELAY".equals(key)) input += " ms";
+        return parseInput(loader,atom,input);
+    }
+
+    private static double parseInput(ClassLoader loader,Object atom,String input) throws ReflectiveOperationException {
+        Object definition=invoke(atom,"qNx");
         return doubleValue(loader.loadClass("Zu2").getMethod("DkT", String.class, loader.loadClass("WC"))
             .invoke(null, input, definition));
     }

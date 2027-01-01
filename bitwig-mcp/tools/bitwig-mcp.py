@@ -140,11 +140,11 @@ def main():
         parser.error("--open-companion requires sample_audition_batch or preset_audition_batch")
     if args.timeout is None:
         tool = getattr(args, "tool", None)
-        if tool in ("render_batch", "master_analyze", "master_export", "master_loudness_target", "master_ab", "project_export_bundle", "project_quality_check", "project_collect_samples", "sidechain_auto_setup", "preset_recommend_audio", "master_chain_create", "prism_analyze", "mix_auto_balance", "mix_analyze", "mix_balance", "device_chain_save", "device_chain_restore"):
+        if tool in ("music_preview", "mix_analyze_sections", "master_finalize", "render_batch", "master_analyze", "master_export", "master_loudness_target", "master_ab", "project_export_bundle", "project_quality_check", "project_collect_samples", "sidechain_auto_setup", "preset_recommend_audio", "master_chain_create", "prism_analyze", "mix_auto_balance", "mix_analyze", "mix_balance", "device_chain_save", "device_chain_restore"):
             args.timeout = 2100
         elif tool == "arrangement_transcribe_to_midi":
             args.timeout = 720
-        elif tool in ("arrangement_batch_create", "automation_batch_set", "automation_generate_lfo", "track_analyze", "track_render", "drum_kit_build", "batch_ab", "batch_apply",
+        elif tool in ("arrangement_expand", "arrangement_batch_create", "automation_batch_set", "automation_generate_lfo", "track_analyze", "track_render", "drum_kit_build", "batch_ab", "batch_apply",
                       "batch_revert", "batch_plan", "track_snapshot", "track_restore"):
             args.timeout = 120
         else:

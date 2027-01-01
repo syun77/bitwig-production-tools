@@ -338,8 +338,19 @@ public class BitwigArrangementReader {
             amount, Map.of(), projectName);
     }
 
+    public Map<String,Object> mixerLevel(BitwigApiFacade api,String name,int track,String control,double value) {
+        var model=new MixModel(this,api);
+        String key=control.equals("volume")?"volume_db":"pan";
+        var before=model.access(name,track,null,Map.of(),false);
+        model.access(name,track,before,Map.of(key,value),true);
+        double actual=model.access(name,track,before,Map.of(),false).values().get(key);
+        MixSession.require(MixSession.close(value,actual),"Mixer readback mismatch; inspect track");
+        return Map.of("project_name",name,"track_index",track,"parameter",key,"verified",true,
+            "value",actual,"display_value",control.equals("volume")?actual+" dB":actual*100+" %");
+    }
+
     public Map<String, Object> nativeParameters(String project, int track, int device,
-            Map<String, Double> values, boolean display) {
+            Map<String, ?> values, boolean display) {
         return NativeDeviceParameters.execute(this, project, track, device, values, display);
     }
 

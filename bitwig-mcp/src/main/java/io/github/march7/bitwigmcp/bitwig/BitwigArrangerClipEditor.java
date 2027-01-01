@@ -18,7 +18,7 @@ import static io.github.march7.bitwigmcp.common.data.ArrangerClipChange.OPERATIO
 final class BitwigArrangerClipEditor {
     private static final double BEAT_EPSILON = 1e-6;
 
-    private record Target(Object timeline, String type) {}
+    record Target(Object timeline, String type) {}
 
     static Map<String, Object> edit(BitwigArrangementReader reader, ArrangerClipChange request) {
         return reader.readProject(OPERATION, (project, noteClip, group) -> {
@@ -216,7 +216,7 @@ final class BitwigArrangerClipEditor {
         });
     }
 
-    private static Target target(List<Object> tracks, Class<?> group, int index, String operation) throws ReflectiveOperationException {
+    static Target target(List<Object> tracks, Class<?> group, int index, String operation) throws ReflectiveOperationException {
         if (index < 0 || index >= tracks.size()) {
             throw new BitwigApiException(ErrorCode.TRACK_NOT_FOUND, operation, "Arranger track was not found");
         }
@@ -227,7 +227,7 @@ final class BitwigArrangerClipEditor {
         return new Target(invoke(track, "clipTimeline"), ((Enum<?>) invoke(track, "getTrackType")).name());
     }
 
-    private static Object findClip(Object timeline, double beat, String operation) throws ReflectiveOperationException {
+    static Object findClip(Object timeline, double beat, String operation) throws ReflectiveOperationException {
         Object found = null;
         for (Object clip : asList(invoke(timeline, "getEvents"))) {
             if (Math.abs(time(clip) - beat) <= BEAT_EPSILON) {
@@ -243,7 +243,7 @@ final class BitwigArrangerClipEditor {
         return found;
     }
 
-    private static Object copyClip(Object clip) throws ReflectiveOperationException {
+    static Object copyClip(Object clip) throws ReflectiveOperationException {
         Object raw = invoke(invoke(clip, "getTarget"), "clone");
         for (var constructor : clip.getClass().getConstructors()) {
             if (constructor.getParameterCount() == 1 && constructor.getParameterTypes()[0].isInstance(raw)) {
@@ -253,12 +253,12 @@ final class BitwigArrangerClipEditor {
         throw new NoSuchMethodException("No API clip wrapper accepts the copied arranger clip");
     }
 
-    private static void remove(Object timeline, Object clip, ClassLoader loader) throws ReflectiveOperationException {
+    static void remove(Object timeline, Object clip, ClassLoader loader) throws ReflectiveOperationException {
         invoke(invoke(timeline, "getTarget"), "EsT", new Class<?>[]{loader.loadClass("yse")},
             invoke(clip, "getTarget"));
     }
 
-    private static double nativeBeat(ClassLoader loader, double value) throws ReflectiveOperationException {
+    static double nativeBeat(ClassLoader loader, double value) throws ReflectiveOperationException {
         return doubleValue(loader.loadClass("YO").getMethod("DkT", double.class).invoke(null, value));
     }
 
@@ -270,15 +270,15 @@ final class BitwigArrangerClipEditor {
             "loop_duration_beats", invoke(clip, "getLoopDuration"));
     }
 
-    private static double time(Object clip) throws ReflectiveOperationException {
+    static double time(Object clip) throws ReflectiveOperationException {
         return doubleValue(invoke(clip, "getTime"));
     }
 
-    private static double duration(Object clip) throws ReflectiveOperationException {
+    static double duration(Object clip) throws ReflectiveOperationException {
         return doubleValue(invoke(clip, "getDuration"));
     }
 
-    private static void set(Object clip, String method, double value) throws ReflectiveOperationException {
+    static void set(Object clip, String method, double value) throws ReflectiveOperationException {
         invoke(clip, method, new Class<?>[]{double.class}, value);
     }
 

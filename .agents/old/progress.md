@@ -2,6 +2,14 @@
 
 ## Bitwig Production Tools
 
+### Bitwig MCP 0.21.0 制作工程の5機能（2027-01-01）
+- 実装・導入完了。ArrangementExpand、ParameterUnits、StudioWorkflow、MasterFinalize、既存のパラメーター操作・ルーティング・CLI・版番号を変更。使い方は bitwig-mcp/tools/STUDIO_WORKFLOW.md と README。旧拡張は ~/.bitwig-mcp/extension-backups/before-021-gc8hb487 に退避。
+- JDK 21 で ./gradlew --settings-file local.settings.gradle.kts test bwextension 成功。FinishingTest、StudioWorkflowTest を含む224件成功、スキップ0。合成 WAV とモックで確認。ビルド成果物と導入ファイルは cmp 一致、git diff --check 成功。実機の再読込確認は PROGRESS.md 参照。
+
+### 制作工程からの MCP 改善案（2027-01-01）
+- 完了。ループ制作から全曲のミックス・マスタリングまでの再試行を既存機能と照合し、表示単位の明示、MIDI 衝突箇所の特定、区間別解析、マスター全編の再測定、編集可能なセクション配置を提案。
+- git status --short と rg、sed で README、NativeDeviceParameters.java、MidiBatch.java、MasterAudio.java を確認。調査のみ。進捗記録以外の変更・実機操作なし。残作業・障害なし。実装時は Dynamics の Release と複数クリップの重複エラーから再現する。
+
 ### 2027-01-01 MORPH 0.3.0 導入・Brostep 3音色
 - vst/morph/presets の3 XML と build.sh、README.md、BROSTEP.md を更新。ユーザー保存先が書き込み不可のため署名前に同梱。旧版を退避して導入し codesign --verify --strict と diff -qr 成功。
 - vst/morph/build.sh、vst/common/test-clap.sh morph、JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension、git diff --check 成功。Bitwig 実機で0.3.0を確認、plugin_set_checkedで新4値を変更・復元して全106値一致。

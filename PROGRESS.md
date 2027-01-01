@@ -92,3 +92,7 @@
 
 ## MORPH 0.3.0 の追加確認
 - [導入・3音色・Bitwig実機レンダー・全106値復元完了](.agents/old/progress.md)。未保存タブを残すため再起動はしていない。次回再起動後に morph_inspect の36項目と音源画面のVowel・Glide表示を確認する。稼働中の旧拡張は専用32項目。新4項目は plugin_status と plugin_set_checked で検証済み。
+
+## Bitwig MCP 0.21.0 の実機確認
+- 5機能の実装・テスト・導入は完了済み。再生中の Bitwig は project_snapshot が 0.20.0、4ツール未登録。再生中のため再起動や曲の操作はしていない。
+- 再開：保存・再起動後、python3 bitwig-mcp/tools/bitwig-mcp.py list --schema で arrangement_expand / master_finalize / mix_analyze_sections / music_preview と単位入力を確認。検証専用の停止したプロジェクトで bitwig-mcp/tools/STUDIO_WORKFLOW.md の手順を実行し、展開の Undo・単位の読み戻し・マスター復元を確認する。

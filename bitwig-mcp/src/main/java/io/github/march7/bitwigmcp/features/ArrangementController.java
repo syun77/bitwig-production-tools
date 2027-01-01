@@ -196,8 +196,12 @@ public class ArrangementController {
         return arrangementReader.fm4Velocity(track, device, modulator, operator, amount, projectName);
     }
 
+    public Map<String,Object> mixerLevel(BitwigApiFacade api,String name,int track,String control,double value) {
+        return arrangementReader.mixerLevel(api,name,track,control,value);
+    }
+
     public Map<String, Object> nativeParameters(String project, int track, int device,
-            Map<String, Double> values, boolean display) {
+            Map<String, ?> values, boolean display) {
         return arrangementReader.nativeParameters(project, track, device, values, display);
     }
 

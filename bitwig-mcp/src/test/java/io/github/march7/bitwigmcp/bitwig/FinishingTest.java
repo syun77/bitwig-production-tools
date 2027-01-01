@@ -12,8 +12,8 @@ class FinishingTest {
     @TempDir Path dir;
     @Test void schemas() {
         var tools=FinishingTool.all(null,null);
-        assertEquals(24,tools.size());
-        assertEquals(24,tools.stream().map(t->t.tool().name()).distinct().count());
+        assertEquals(28,tools.size());
+        assertEquals(28,tools.stream().map(t->t.tool().name()).distinct().count());
     }
     @Test void namesAndValidation() throws Exception {
         assertThrows(BitwigApiException.class,()->MasterAudio.fresh("relative.wav"));

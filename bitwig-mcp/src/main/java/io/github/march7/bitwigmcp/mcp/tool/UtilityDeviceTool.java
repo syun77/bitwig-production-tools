@@ -267,14 +267,14 @@ public final class UtilityDeviceTool {
     public static McpServerFeatures.SyncToolSpecification nativeParameters(BitwigApiFacade api,
             ArrangementController arranger, StructuredLogger logger) {
         String op = "native_device_parameters";
-        return tool(op, "List Bitwig native main-chain parameters or edit base values in one verified undo step. Automated parameters are protected.", """
+        return tool(op, "List Bitwig native main-chain parameters or edit base values in one verified undo step. Explicit strings such as 94 ms, 1.2 kHz and -3 dB override unit. Automated parameters are protected.", """
             {"type":"object","additionalProperties":false,"properties":{
               "action":{"type":"string","enum":["list","set"]},
               "project_name":{"type":"string","minLength":1},
               "track_index":{"type":"integer","minimum":0},"device_index":{"type":"integer","minimum":0},
               "unit":{"type":"string","enum":["native","display"]},
               "verify":{"type":"boolean","const":true},
-              "values":{"type":"object","minProperties":1,"maxProperties":64,"additionalProperties":{"type":"number"}}
+              "values":{"type":"object","minProperties":1,"maxProperties":64,"additionalProperties":{"type":["number","string"]}}
             },"required":["action","track_index","device_index"]}
             """, args -> {
                 int track = index(args, "track_index", op);
@@ -287,11 +287,10 @@ public final class UtilityDeviceTool {
                 if (!"set".equals(args.get("action")) || !(args.get("values") instanceof Map<?,?> raw)
                         || raw.isEmpty() || raw.size() > 64 || !Set.of("native","display").contains(args.getOrDefault("unit","native"))
                         || !Boolean.TRUE.equals(args.getOrDefault("verify",true))) throw invalid(op, "Invalid native edit");
-                Map<String,Double> values = new LinkedHashMap<>();
+                Map<String,Object> values = new LinkedHashMap<>();
                 for (var entry : raw.entrySet()) {
-                    if (!(entry.getKey() instanceof String key) || key.isBlank() || !(entry.getValue() instanceof Number n)
-                            || !Double.isFinite(n.doubleValue())) throw invalid(op, "Supply finite values by path");
-                    values.put(key, n.doubleValue());
+                    if (!(entry.getKey() instanceof String key) || key.isBlank() || !(entry.getValue() instanceof String || entry.getValue() instanceof Number n && Double.isFinite(n.doubleValue()))) throw invalid(op, "Supply finite values by path");
+                    values.put(key, entry.getValue());
                 }
                 if (api.synthWriteBlocked()) throw invalid(op, "Stop transport, recording and automation write before editing");
                 return arranger.nativeParameters(project, track, device, values, "display".equals(args.get("unit")));
