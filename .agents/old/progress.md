@@ -2,6 +2,26 @@
 
 ## Bitwig Production Tools
 
+### Polysynth MCP と XNB 3音色（2027-01-02）
+- Polymer 完了後、PhasePatch、Fm4Patch、Polymer、UtilityDeviceTool、McpServerManager、CLI、README、PolysynthPatchToolTest、polysynth_trio.py、test_polysynth_trio.py と知見を更新。初回退避 before-polysynth.4L4qfO。並行ビルド中の一時的なクラス欠落を再試験で解消。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功。tools で python3 -B -m unittest test_polysynth_trio test_fm4_voices test_polymer_bass 9件成功。doctor は missing 空、running_features_match true、配置 cmp 成功。
+- 新規 Polysynth Trio で自作MIDI 4/8/8音、Dry/FX 各3種を保存、レンダー、再読込して32/39/37、49/54/52項目と変調を照合。FXは標準機器で近似。Music にプロジェクト、プリセット、試聴、検査済みZIPを保存。完了。
+
+### Polymer ベース音色の操作拡張（2027-01-02）
+- Polymer、BitwigFm4Modulation、NativeDeviceParameters、BitwigNestedChains、BitwigArrangementReader、ArrangementController、McpServerManager、UtilityDeviceTool、PolymerTest、PolymerToolTest、polymer_bass.py、test_polymer_bass.py、README と知見を更新。polymer_patch でモジュール交換、波形、変調、Poly Grid 変換。空の帯域スロットも列挙。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension は260件成功、tools で python3 -B -m unittest test_polymer_bass は3件成功。git diff --check、配置 cmp、一覧登録成功。開始前の拡張は ~/.bitwig-mcp/extension-backups/before-polymer.6VzI81 に退避。
+- New 1 の先頭で2モジュール交換・波形読込・正負変調・解除・循環と異種交換の拒否・Poly Grid 化後の Undo を確認。新規 Inst 3 で --fx --wavetable により95項目、Macro 65%、追加3経路と3帯域4デバイスを確認。検証用2トラックを残し後者を選択。未保存、再生なし。作者固有の波形と設定値の一致は検証対象外。変換後の自由配線は対象外。
+
+### Polymer MCP 対応（2027-01-02）
+- Polymer、NativeDeviceParameters、BitwigNativeParameter、BitwigArrangementReader、ArrangementController、UtilityDeviceTool、McpServerManager に polymer_insert と polymer_parameters を追加。PolymerToolTest、README、.agents/bitwig-mcp.md にテスト・手順・知見を追加。
+- 通常設定の Nyx は入れ子の Git 判定で失敗。JDK 21 の ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension は logger モック修正後に255件成功、失敗・スキップ0。git diff --check 成功。旧版を ~/.bitwig-mcp/extension-backups/before-polymer.aNHqPL に退避、導入版は cmp 一致。起動中の list で2件確認。
+- New 1 の選択中の空トラックで専用挿入、38項目取得、3項目の変更と Undo 後の全件一致を確認。検証用 Polymer 自体の取り消しは他の編集を戻すリスクで自動承認レビューが拒否したため残置。保存なし。
+
+### Bitwig MCP 0.25.0 シンセ操作と制作機能の改善（2027-01-01）
+- Phase 2 は SynthProfile、MixSession、MixTool、SynthSound、LiveSynthBank、SynthBank で4音源の役割別初期化、単音測定、現行バンク保存・復元を実装。SynthWorkflowTest を含め247件成功。
+- TrackSetup、BitwigApiFacade、SectionComposer、AutomationBatch、BitwigTrackAutomation、MixerActions、NativeDeviceParameters、SectionComparison、section-monitor.html でテンプレート、一括作成、変奏、小節指定、パッド、EQ、サイドチェイン、リファレンス比較、ローカル試聴に対応。Production、FinishingTool、CompositionTool、CLI、gradle.properties、README、PRODUCTION_ACTIONS.md、ProductionActionsTest、ProductionEditsTest、FinishingTest も更新。
+- JDK 21 で ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功。252件、失敗・スキップ0。node --check と git diff --check 成功。0.23.1 は ~/.bitwig-mcp/extension-backups/before-0250.hNtHm2 に退避、0.25.0 配置後に cmp 一致。doctor は稼働0.22.1で22件不足のため終了値1。未保存タブ保護のため再起動せず、実機確認を PROGRESS.md に残した。
+
 ### Bitwig MCP 0.23.1 Phase 1 安定性（2027-01-01）
 - 実装・配置完了。DeviceReadiness、ArrangementController、UtilityDeviceTool、McpServerManager、BitwigApiFacade で device_insert の任意待機と mixer_inspect、MixModel、MixSession、BitwigTrackAutomation、MixTool でレーン照合・失敗箇所表示と部分結果に対応。CLIのタイムアウト、README、gradle.properties、ProductionDeviceTest、StabilityTest を更新。
 - JDK 21 の ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功。240件成功、スキップ0。旧0.23.0を ~/.bitwig-mcp/extension-backups/before-0231.NxuoZO に退避。配置版と成果物は cmp 一致。doctor は稼働版0.22.1のため終了値1。未保存タブを保護し再起動後の実機検証は PROGRESS.md に残す。
@@ -2213,3 +2233,67 @@
 - SynthBank の4機種6操作と DrumPattern、ArrangementMap と arrangement-map.html を追加。BitwigPresetAudition と McpServerManager で既存ロード待機と排他を共有。Production、FinishingTool、CLI、gradle.properties、README、tools/PRODUCTION_SUITE.mdを更新。新規9ツール。
 - ProductionSuiteTest、FinishingTest、StudioWorkflowTest。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension は233件全通過。Bitwig同梱Java 27で合成90Hzの重なり1.0、試聴 -18.05/-17.95 LUFS、全体マスター合格・比較WAV・ドラム16発・HTML出力を確認。node --check と簡易DOMでクリック・検索・区間選択、CLI py_compile、git diff --check 成功。
 - 旧版を bitwig-mcp/build/before023.TaBA5tKc に退避し配置。cmp一致、doctor のdefault_install_matches_build=true。稼働版は0.22.1のため、再起動後のホスト検証はPROGRESS.mdに継続。
+
+## FM-4 機能確認（2027-01-01）
+- 指定動画と現行MCPの対応範囲を調査。実装・テスト・接続可能なら読み取りで確認し、未確認点を区別して報告する。
+- 稼働0.25.0、list で5件確認。FM-4専用テストは検索で該当なし。動画の4章と実装を照合済み。
+- 完了。YouTube Q67bKaX_4Bo の英語字幕を確認。project_snapshot、list_tracks、device_chain_list で楽器トラックにFM-4なし。Polymer に対する4種の list が INVALID_PARAMETER を返した。挿入・試聴・保存は対象外。変更は進捗と .agents/bitwig-mcp-fm4.md のみ。残作業なし。
+
+## FM-4 動画4音色のMCP拡張（2027-01-02 完了）
+- 目的・完了条件：不足する経路・Stack・FX・LFOを実装し、テスト、導入、専用プロジェクトで4音色の実機検証。既存Polymer等の差分を保持。
+- project_manage new 直後にBitwig終了。未保存内容の破棄操作なし。javapでNEz、Vgr、Classic LFO UUIDを確認。拡張ビルド後に起動して状態確認。
+- Fm4Patch、UtilityDeviceTool、登録・Controller・Reader、Polymer/NativeDeviceParameters共通処理を変更。list/set/route/stackをビルド・検証する。
+- 初回Gradle test bwextension成功。旧拡張 /private/tmp/FM4-MCP-backup.PY6xD3FZ。起動後の空New 1を専用FM4 Labとして保存。4トラックにFM-4。AEG→Filter・Stack4→Pitch・Classic LFO追加・Ladder一覧を確認。mode/polyphony追加後に再ビルド。
+- 追加テスト込みGradle成功・配置。実機 polyphony=1、Classic LFO polyphonic=true/false、ADSR→Classic LFO Depth→OP4を確認。tools/fm4_voices.py に4音色設定・独立読戻しを追加。
+- 262テスト成功。合成2音×4を0/12/24/36拍に挿入しtrack_render・track_analyze成功、Musicへ検証用コピーと試聴WAVを保存。空トラック4つからbuildも成功。負深度と解除、循環拒否確認。共有経路のエラー名polymer_patchを修正する。
+- Fm4Patch のエラー名修正、モジュレーターなしの保護、doctor と --verify-only を追加。最終ビルド・再読込検証へ。
+- 最終確認：./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 262件、tools で python3 -B -m unittest test_fm4_voices test_polymer_bass 6件、git diff --check 成功。Fm4PatchToolTest、test_fm4_voices、README、.agents/bitwig-mcp-fm4.md 更新。doctor 242件、missing空、配置一致、稼働機能一致。循環拒否の operation は fm4_patch に修正済み。
+- FM4 - Four Voices を別ファイルとして開き、最終拡張で155値、80セル、13経路、声数、モードを再照合。試聴用連結WAVピーク−4.94 dBFS。動画は字幕を参考にした独自設定で音響一致は判定外。作業開始時のNew 1終了原因と未保存内容は確認不能。機能検証の残作業なし。
+
+## Polymer 3.3 チュートリアル対応（FM-4完了後、完了）
+- Polymer.java、NativeDeviceParameters.java、UtilityDeviceTool.java で Pulse、Low-pass、Unison モデル、位相、列挙ラベル、内部FX、変換後の Sawtooth＋Mixer 配線に対応。PolymerTest、PolymerToolTest、README、tools/bitwig-mcp.py、.agents/bitwig-mcp.md 更新。
+- ユーザー承認済み別タブ Polymer Tutorial Lab の追加トラック5で Pulse、Pressure、Low-pass LD 12/18/24、Unison 3/16/5と両モード全6種、LFO→解除→ADSR、内部DistortionとVoice Level、OutputのdB指定を検証。Poly Grid変換後に配線3本と再追加の拒否を確認。コピーは未保存、元曲の編集なし。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 266件成功、tools/ で python3 -B -m unittest test_polymer_bass test_fm4_voices 6件成功。配置後 cmp 一致、doctor 0.25.0、242ツール、missing空。既存拡張を before-polymer.joPhhc に退避。git diff --check 成功。残作業・障害なし。再検証は README の Polymer 例を空トラックで行う。
+
+## FM-4・Phase-4 動画 adDDTu4lOw0
+- 目的・完了条件：FM-4の直列変調、複数ADSR、Note FX、Phase-4本体・外部変調・Gridを実装し、専用コピーで読戻しと発音を確認。既存差分を保持。
+- 専用コピー Phase FM Lab を起動、Phase-4 91項目・Poly Grid・Instrument Layerの初期状態を確認。PhasePatch、Fm4Patch、Polymer、BitwigNestedDevices、登録とAPI変更。初回ビルド。
+- 初回テスト成功、バックアップQkdZIa3E。LAYER/0 Poly Grid＋Tool、LAYER/1 Phase-4、FM-4 Note Transpose・Note RepeatsとDelay+挿入成功。列挙時gZlの未定義メソッドを修正。子モジュレーター操作を追加。
+- Audio Rate追加と子のread成功。Grid追加が別リストに入るためgDuへ変更、整数の比率・Formant、親マクロと外部音声選択を実装。新しいコピーで再検証する。
+- 実機でPhase-4比率3/2、Formant 2、Grid 2系統で6本の配線成功。Audio Rateの経路照合が不一致。参照先を外側デバイスから実際の子へ変更し照合。
+- Grid配線成功。機器本体を指定すると無音、aUU出力端子経由でAudio Rateの差分を確認。PHASE_1は度数指定なので深度の許容範囲を拡張して再試験。
+
+- Audio Rate 0°/160°のRMS -35.16/-32.49 dBFS、マクロ差も確認。phase4_studies.pyの初回はlistがverified=false（読取のみ）で停止。書込のみ検証に変更。新規FM and Phase Studiesにて再実行。
+
+- 新規4トラックで全例を構築・レンダー。Grid出力を-20 dBに調整して再録。保存後の照合、テストと文書を実施。
+- 完了。README、tools/phase4_studies.py、bitwig-mcp.py、PhasePatchTest、PhasePatchToolTest、NativeDeviceParameters、BitwigNativeParameter、BitwigArrangementReader、ArrangementController、UtilityDeviceTool、McpServerManagerも更新。機器別action拒否テストの失敗を修正。並行Polysynth差分を保持。
+- ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 272件成功。拡張配置後doctor missing空、導入一致。python3 -B -m unittest test_fm4_voices test_polymer_bass 6件成功。選択ガード、git diff --check成功。
+- FM and Phase Studies 4例保存再読込・録音。最終版 - 520 Hz でFCFM2 520 Hz、Audio Rate、Grid配線5本、FMルート5件再照合。試聴WAVピーク -10.12 dBFS。動画の数値は近似、完全な音声一致は未評価。再試験はREADME手順で空の選択トラックを使う。
+
+## 動画 EddGS9iEPvU
+- PhaseBassTool・登録・doctor・Random・README・phase4_studies.py変更。並行Gradleの出力競合後、テスト出力を分離して276件成功。doctor一致。Phase Bass Checkで各94項目preview不変・apply照合、Hzのみ・centのみを含む4例を録音。Random経路の実機確認を継続。
+- 目的は動画の制作手法を既存MCPと比較し、有用な不足を実装、テスト・確認する。並行作業を保持。
+- 字幕から音程差とHz差の併用、XY、短いFEGとRandomを抽出。phase4_bassでReese/Donkの事前照合と適用、phase4_patchでRandom追加を実装。
+- 完了。PhaseBassTool、PhaseBassToolTest、UtilityDeviceTool、PhasePatch、Fm4Patch、McpServerManager、bitwig-mcp.py、phase4_studies.py、test_phase4_studies.py、README。Gradle test bwextension（テスト出力分離）276件、python3 -B -m unittest test_phase4_studies test_fm4_voices test_polymer_bass 8件成功。Phase Bass Checkで2トラック追加し作成スクリプト実行、半音符同期、Smooth 82%、RandomとFEGの経路、レンダーと保存確認。切替前タブに復帰しdoctor一致。再試験はREADMEのphase4_bass。動画の音は近似。
+
+## Phase-4 F3gEqCgSThk
+- 動画の手法と既存機能を比較し、有用な追加を実装・試験して実機で照合する。並行差分を保持。
+- 32〜40分のManual Stack Spreadを選択。実機の専用Phase Stack Labで5声、Stack Spreadの16マップ、Manual=4、SOURCEを確認。並行作業用タブへ復帰。
+- phase4_stack、phase4_patchのstack_spreadと変調範囲、PhaseStackTest、doctorを実装。Gradleを分離したテスト出力で実行。
+- 分離テスト278件成功。専用コピーでプレビュー不変、FILTER_FREQ 12半音・NUMERATOR_2深度4を読戻し、競合拒否と録音差を確認。peaks/harmonicsの作成例を追加。
+- 完了。PhaseStack、PhaseStackTool、PhasePatch、Polymer、McpServerManager、UtilityDeviceTool、PhaseStackTest、bitwig-mcp.py、phase4_studies.py、README。Gradle test bwextension（出力分離）278件成功、python3 -B -m unittest test_phase4_studies test_fm4_voices test_polymer_bass 8件成功、git diff --check成功。doctor missing空、配置一致。専用コピーでpeaksとharmonicsの作成、マクロ両端の録音差、Manualと経路を確認。試聴用WAVピーク -7.52 dBFS。検証前のタブとエンジンに復帰。再試験はREADME参照。
+
+## Polymer Melodic Techno Lead zXazxvKotxU（完了）
+- FM-4・Phase-4完了を確認。wiki 241 と動画の内容を照合し、未対応操作の実装、テスト、ドキュメント、実機確認を行う。
+- 動画日本語字幕の3:38〜6:46とwikiを照合。Scrawl、2台のPolymerを指定するpolymer_layer、子ADSR/LFOと共有FXを検証する。
+- polymer_layer、Scrawl対応と子モジュレーター共通処理を追加。別作業のビルドと重なりZIP作成が失敗したため、テスト追加後に再実行。
+- 出力先を専用化した test bwextension 276件成功。doctor missing空、配置一致。polymer_lead.py、test_polymer_lead.py を追加しPython9件成功。他の実機試験が終わり次第、専用コピーで実測。
+- Polymer Tutorial Lab のtrack 6に2台を挿入しScrawl、ADSR・LFO、Bell Saw、50ctを確認。Low-pass MGのページ移動に追従し、LFO表示1.78を0.25へ対数変換。別タブ切替を検出して書込停止、後で実測とFX試験。
+- 完了。Polymer、PhasePatch、BitwigArrangementReader、ArrangementController、UtilityDeviceTool、McpServerManager、PolymerTest、PolymerToolTest、bitwig-mcp.py、README、上記Python2本。track 6 のRateを0.25に修正、存在しないlayer 2を拒否。track 7にpolymer_lead.build(...,fx=True)成功。Noise 60%、Pitch 1、16th note Sync 0.25、Bell Saw 7声50ct、共有Mix 15/16/12%確認。単音60を60拍から配置、track_render＋track_analyzeでピーク−9.95dBFS。コピー未保存。doctor missing空、配置一致、python3 -B -m unittest discover 21件、git diff --check成功。再検証はREADMEの空トラック例。任意カーブとプリセットの再現は対象外。残作業なし。
+
+## Scrawlカーブと共有FXプリセット（完了）
+- Wiki 241 のカーブと指定プリセットをMCPで設定し実機で照合。前回の検証コピーを使い、既存差分を維持する。
+- Wiki画像で(0,0),(.5,1),(.5,-1),(1,0)とDelay+を確認。Hi Distortion、Smooth Verb、Multi-Compressionをインストール済みパッケージで確認。点列とプリセット選択を実装する。
+- 初回ビルド成功。track 6でScrawl 4点を別呼出しでも確認。指定3プリセットは実際の名前とUUID一致。Mix 15%、Delay+ PATTERN=2 Ping L、Reverb log10(2)で2.00sを確認。プリセット名照合とカーブ曲率に対応する。
+- ScrawlCurve、Polymer、BitwigNestedDevices、BitwigArrangementReader、ArrangementController、UtilityDeviceTool、McpServerManager、PolymerTest、bitwig-mcp.py、polymer_lead.pyと対応テスト、READMEを更新。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 280件、tools/ python3 -B -m unittest discover 22件、git diff --check成功。拡張退避後配置。doctor missing空、配置と機能一致。
+- Polymer Tutorial Lab のtrack 6で曲率0.4/-0.2を往復後に鋸波へ復元。track 8に --fx 一括生成し、4点、名前とUUID、設定を照合。68拍の単音をtrack_render＋track_analyzeで確認、ピーク−5.82dBFS。検証用コピーは未保存。再検証はREADMEの空トラック手順。残作業なし。

@@ -93,6 +93,10 @@ class ProductionEditsTest {
                 Map.of("name","A","start_seconds",0,"duration_seconds",1),
                 Map.of("name","B","start_seconds",2,"duration_seconds",1.5)));
         var result=SectionComparison.run(args,new Production.Job());
+        assertTrue(Files.exists(output.resolve("1-A.wav")));
+        assertFalse(Files.readString(output.resolve("compare.html")).contains("DATA_JSON"));
+        var comparison=SectionComparison.compare(Map.of("wav_path",wav.toString(),"reference_path",quiet.toString()),new Production.Job());
+        assertEquals(-6.,(double)((Map<?,?>)comparison.get("reference_minus_current")).get("integrated_lufs"),.15);
         var rows=Composition.rows(result,"sections",2);
         assertEquals(6.,(double)rows.getFirst().get("before_lufs")-(double)rows.getFirst().get("after_lufs"),.15);
         assertEquals(5.,(double)MasterAudio.analyze(output.resolve("AB.wav")).get("duration_seconds"),.001);

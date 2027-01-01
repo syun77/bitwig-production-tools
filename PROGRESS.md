@@ -95,17 +95,17 @@
 
 ## Bitwig MCP 0.23.0 Phase 4〜6 再起動後の実機検証
 - [実装・233テスト・配置完了](.agents/old/progress.md)。稼働中は0.22.1で新規9件が未反映。未保存タブ保護のため強制終了しない。
-- Bitwig再起動後に python3 bitwig-mcp/tools/bitwig-mcp.py doctor で0.23.1、照合対象45件の不足なしを確認。[操作例](bitwig-mcp/tools/PRODUCTION_SUITE.md) の専用単音プロジェクトで4機種の保存・再読込・試聴、ドラムと構成図、別の検証用コピーでトラック別マスキングとPeak Limiter試験・全体検証・失敗時復元を確認する。
+- Bitwig再起動後に python3 bitwig-mcp/tools/bitwig-mcp.py doctor で0.25.0、照合対象61件の不足なしを確認。[操作例](bitwig-mcp/tools/PRODUCTION_SUITE.md) の専用単音プロジェクトで4機種の保存・再読込・試聴、ドラムと構成図、別の検証用コピーでトラック別マスキングとPeak Limiter試験・全体検証・失敗時復元を確認する。
 
 ## Bitwig MCP 0.23.1 Phase 1 再起動後の実機検証
 - [実装・240テスト・配置完了](.agents/old/progress.md)。doctor は配置一致、稼働版0.22.1。既存曲の未保存タブを残し、再起動していない。
 - 次回起動後に doctor、mixer_inspect と get_track_details の各値を照合。検証用プロジェクトで4音源の wait_ready と inspect を確認し、オートメーションを含む複数トラックで mix_analyze と allow_partial を検証する。過去の Settings changed during analysis の直接原因は未確定。
 
-## Bitwig MCP Phase 2 シンセ操作
-- 着手。4音源の初期化、音程・定位検査、現行音色の一括保存と再利用を実装し、合成試験・全テスト・拡張ビルドで確認する。既存の0.23.1差分と未保存曲を保持。
-- SynthProfile と MixSession の初期化プラン、SynthSound の単音検査、LiveSynthBank の一括保存・復元を追加。0.24.0 のコンパイルと回帰試験を開始。
-- 既存240テストとビルド成功。復元先の機種照合とロード確認を追加。SynthWorkflowTest で全プロファイル・単音と位相・バンクの異常系を追加検証する。
+## Bitwig MCP 0.25.0 再起動後の実機検証
+- [実装・252テスト・配置記録](.agents/old/progress.md)。配置一致、稼働版0.22.1で22件未反映。未保存タブ保護のため再起動は保留。
+- 保存と本体再起動後に python3 bitwig-mcp/tools/bitwig-mcp.py doctor で0.25.0、missing空、running_features_match=true を確認。上記旧版分もまとめて検証。
+- [操作例](bitwig-mcp/tools/PRODUCTION_ACTIONS.md) に沿って検証用コピーで8トラック作成、4音源の初期化・復元、単音測定、保存再読込、変奏、オートメーション、パッド・EQ・Dynamicsの読戻し、ブラウザーでの試聴位置引継ぎを確認する。
 
-## Bitwig MCP 改善項目の全体確認
-- 前回中断時の差分を保持。Phase 2 検証再開、制作効率・ミックス・比較・テンプレートの未対応機能を既存APIに統合し、合成試験・ビルドで検証する。
-- Phase 2 回帰試験成功。TrackSetup、MixerActions、SectionComposer、AutomationBatch、SectionComparison と MCP 登録に着手。0.25.0 のオフラインテストを開始。
+## 任意のネイティブプリセット名指定
+- device_nested_insert の3件制限を撤廃し、デバイス照合・同名保護・新規プリセットの実機挿入・回帰試験まで確認する。
+- 既存PresetIndexはプラグイン中心。BitwigのFloatDeviceContentsFileFormatとEu1.acJを使ってメタデータを照合し、パッケージとユーザーライブラリを名前検索する。

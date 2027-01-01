@@ -45,6 +45,9 @@ final class BitwigNestedChains {
             } else if (containerType.isInstance(component)) {
                 List<Object> contained = new ArrayList<>();
                 invoke(component, "fab", new Class<?>[]{List.class}, contained);
+                // Qbi.fab only reports populated slots. JN also includes empty FX bands.
+                if (contained.isEmpty() && loader.loadClass(CORE+"Qbi").isInstance(component))
+                    contained.addAll(asList(invoke(component,"JN")));
                 if (!loader.loadClass(CORE + "cic").isInstance(component) && !loader.loadClass("sVf").isInstance(component)
                         && contained.size() == 1 && chainType.isInstance(contained.getFirst())) {
                     slots.add(new Slot((String) invoke(component, "aA_"), contained.getFirst()));

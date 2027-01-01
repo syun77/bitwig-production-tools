@@ -135,9 +135,13 @@ def diagnose(client, tools):
     snapshot = client.request("tools/call", {"name": "project_snapshot", "arguments": {}})
     body = json.loads(snapshot["content"][0]["text"])
     live = body.get("data", body).get("bitwig_mcp_version")
-    missing = sorted(expected.difference(tools))
+    related = {"synth_initialize", "mixer_inspect", "automation_batch_set",
+               "automation_generate_lfo", "automation_generate_curve", "fm4_patch", "polysynth_patch", "phase4_insert", "phase4_bass", "phase4_stack", "phase4_patch", "grid_patch",
+               "native_preset_search", "polymer_curve", "polymer_layer", "polymer_insert", "polymer_parameters", "polymer_patch"}
+    missing = sorted((expected | related).difference(tools))
     return {"source_version": version, "running_version": live, "tool_count": len(tools),
-            "checked_finishing_tools": len(expected), "missing": missing,
+            "checked_finishing_tools": len(expected), "checked_related_tools": sorted(related),
+            "missing": missing,
             "default_install_matches_build": same, "running_features_match": bool(expected) and live == version and not missing}
 
 

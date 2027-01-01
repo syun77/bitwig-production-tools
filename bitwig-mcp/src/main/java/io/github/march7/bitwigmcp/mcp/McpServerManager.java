@@ -29,6 +29,8 @@ import io.github.march7.bitwigmcp.mcp.tool.TransportTool;
 import io.github.march7.bitwigmcp.mcp.tool.TransportControlTool;
 import io.github.march7.bitwigmcp.mcp.tool.DeviceParamTool;
 import io.github.march7.bitwigmcp.mcp.tool.UtilityDeviceTool;
+import io.github.march7.bitwigmcp.mcp.tool.PhaseBassTool;
+import io.github.march7.bitwigmcp.mcp.tool.PhaseStackTool;
 import io.github.march7.bitwigmcp.mcp.tool.ProductionTool;
 import io.github.march7.bitwigmcp.mcp.tool.MixTool;
 import io.github.march7.bitwigmcp.mcp.tool.CompositionTool;
@@ -316,6 +318,7 @@ public class McpServerManager {
                 ProductionTool.track(arrangementController,structuredLogger,true),
                 ProductionTool.kit(sampleIndex,bitwigApiFacade,arrangementController,structuredLogger),
                 UtilityDeviceTool.utility(bitwigApiFacade, structuredLogger),
+                UtilityDeviceTool.nativePresetSearch(arrangementController, structuredLogger),
                 UtilityDeviceTool.nestedInsert(arrangementController, structuredLogger),
                 UtilityDeviceTool.nestedParameters(arrangementController, structuredLogger),
                 UtilityDeviceTool.devicePresetPage(arrangementController, structuredLogger, false),
@@ -326,6 +329,18 @@ public class McpServerManager {
                 UtilityDeviceTool.nativeParameters(bitwigApiFacade, arrangementController, structuredLogger),
                 UtilityDeviceTool.mixerInspect(bitwigApiFacade, structuredLogger),
                 UtilityDeviceTool.deviceInsert(bitwigApiFacade, arrangementController, structuredLogger),
+                UtilityDeviceTool.polymerCurve(bitwigApiFacade, arrangementController, structuredLogger),
+                UtilityDeviceTool.polymerLayer(bitwigApiFacade, arrangementController, structuredLogger),
+                UtilityDeviceTool.polymerPatch(bitwigApiFacade, arrangementController, structuredLogger),
+                UtilityDeviceTool.polymerInsert(bitwigApiFacade, arrangementController, structuredLogger),
+                UtilityDeviceTool.polymerParameters(bitwigApiFacade, arrangementController, structuredLogger),
+                UtilityDeviceTool.phase4Insert(bitwigApiFacade, arrangementController, structuredLogger),
+                PhaseBassTool.specification(bitwigApiFacade, arrangementController, structuredLogger),
+                PhaseStackTool.specification(bitwigApiFacade, arrangementController, structuredLogger),
+                UtilityDeviceTool.phasePatch(bitwigApiFacade, arrangementController, structuredLogger,"phase4_patch"),
+                UtilityDeviceTool.phasePatch(bitwigApiFacade, arrangementController, structuredLogger,"polysynth_patch"),
+                UtilityDeviceTool.phasePatch(bitwigApiFacade, arrangementController, structuredLogger,"grid_patch"),
+                UtilityDeviceTool.fm4Patch(bitwigApiFacade, arrangementController, structuredLogger),
                 UtilityDeviceTool.fm4Insert(bitwigApiFacade, arrangementController, structuredLogger),
                 UtilityDeviceTool.fm4Modulation(arrangementController, structuredLogger, false),
                 UtilityDeviceTool.fm4Modulation(arrangementController, structuredLogger, true),

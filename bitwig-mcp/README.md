@@ -2,6 +2,8 @@
 
 Bitwig Studio で開いているプロジェクトを、MCP クライアントから読み取ったり編集したりするコントローラー拡張です。[March7-code の Bitwig MCP 0.20.0](https://github.com/March7-code/Bitwig-mcp/releases/tag/0.20.0) をベースに、アレンジャーのオーディオ編集、MIDI ファイルからのノート挿入・差し替えとノート編集、プロジェクトの保存と履歴操作を組み込んでいます。拡張のソースはこのディレクトリの `src/` にあります。
 
+[0.25.0 のシンセ初期化と検査、8音色の再利用、曲の展開、ミックス、A/B試聴](tools/PRODUCTION_ACTIONS.md)
+
 [0.23.0 のマスキング分析、マスター比較、音色バンク、ドラム、構成図](tools/PRODUCTION_SUITE.md)
 
 [0.22.1 の診断、複数クリップの差し替え、リズム変換、ミックス保存・比較](tools/PRODUCTION_EDITS.md)
@@ -241,8 +243,10 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `mixer_inspect` | ミキサーの音量、パン、ミュート、ソロ、録音待機、デバイス、センドをまとめて取得する。 |
 | `device_insert` | 未選択のトラックにも名前または ID でデバイスを追加する。複数指定と読み戻しに対応。 |
 | `track_select` | エディターでトラックを選択し、チャンネル ID の一致を確認する。 |
+| `polymer_insert`、`polymer_parameters`、`polymer_patch`、`polymer_layer`、`polymer_curve` | [Polymer の挿入と音色編集](#polymer-の挿入と音色編集)。リモートコントロールに割り当てられた操作子も取得・変更。 |
 | `native_device_parameters` | 内蔵デバイスの基準値・範囲・表示値を取得し、複数の値をまとめて変更・検証する。 |
 | `fm4_insert` | 選択中の空インストゥルメントトラックに FM-4 を UUID で挿入し、チェーンの読み戻しで確認する。 |
+| `fm4_patch` | FM-4本体・モジュレーター・内部FXの一覧と編集、変調経路、Voice Stack、同時発音数、モノ／ポリ切替。 |
 | `fm4_velocity` | Expressions の Velocity を FM-4 の OP Mod に割り当て、深さの取得・更新・削除を行う。 |
 | `fm4_parameters` | FM-4 の基準値を一覧取得し、周波数比、レベル、ADSR などをまとめて設定する。 |
 | `fm4_matrix` | FM-4 の変調マトリクス20セルを一覧取得し、変調元と変調先を指定して個別に読み書きする。 |
@@ -498,6 +502,118 @@ ID を直接指定する場合、`format` と `id` には、`bitwig` の UUID、
 {"project_name":"My Project","track_index":0,"format":"bitwig","id":"0815cd9e-3a31-4429-a268-dabd952a3b68","expected_name":"Note Transpose","position":"start"}
 ```
 
+#### Polymer の挿入と音色編集
+
+空のインストゥルメントトラックを選択し、プロジェクト名とトラック番号を確認して挿入します。既存の Polymer は `list` から始めてください。トラックとデバイスの番号は 0 始まりです。
+
+```sh
+python3 tools/bitwig-mcp.py call polymer_insert '{"project_name":"Test","track_index":0}'
+python3 tools/bitwig-mcp.py call polymer_parameters '{"action":"list","track_index":0,"device_index":0}'
+python3 tools/bitwig-mcp.py call polymer_parameters '{"action":"set","project_name":"Test","track_index":0,"device_index":0,"values":{"REMOTE/3/0/Cutoff":"1.2 kHz","REMOTE/3/1/Reso":"30 %","REMOTE/1/0/Attack":"10 ms"}}'
+```
+
+`CONTENTS/…` は本体の値、`REMOTE/ページ番号/スロット番号/ラベル` はリモートに割り当てた連続値・スイッチ・列挙値です。同じ対象の重複は最初のパスにまとめます。上の例は初期音色用です。プリセットやモジュールで割り当てが変わるため、変更後は再度一覧を取得し、`parameter` をそのまま使ってください。リモート未割り当ての対応項目は `GRID/…` と `MOD/…` に現れます。各モジュールの `controls` でパス、`choices` で交換候補を確認できます。
+
+停止中に最大64項目をまとめて変更し、読み戻しに成功すると `verified: true` を返します。Undo 1回で一括変更を戻せます。数値は既定で内部値です。時間や周波数には単位付き文字列、列挙値には `labels` の数値IDまたは一意のラベル文字列を指定します。オートメーションポイントがある項目は編集できません。
+
+##### 動きのあるベースを作る
+
+[Alckemy の解説](https://www.youtube.com/watch?v=hbcr4Sil9pU) を参考にした [polymer_bass.py](tools/polymer_bass.py) は、停止中の選択済み空インストゥルメントトラックに音色を作ります。下記は `bitwig-mcp/` から実行します。プロジェクト名とトラック番号を置き換えてください。
+
+```sh
+python3 -B tools/polymer_bass.py "Test" 0 --fx --wavetable "$HOME/Library/Application Support/Bitwig/Bitwig Studio/installed-packages/5.0/Bitwig/Essentials/Wavetables/Digital/FM 1-2 Sweep.wt"
+```
+
+- 波形ファイルを省略すると Wavetable の初期波形を使います。上の例は Bitwig Essentials の代替波形です。数値はこの作例用の初期値で、作者の独自波形やプリセットは含みません。
+- Wavetable の Unison を3、XP を Notch に設定します。Macro が Random の Amount を制御し、Random が PhaseMod と Index を動かします。返された `macro` の値を0〜1で動かすと変化量を調整できます。
+- `--fx` は Multiband FX-3 を追加し、140 Hz 未満を Tool でモノ化、中域を Distortion、高域を Amp と Reverb で処理します。省略すると Polymer のみです。
+- 複数の操作を順に実行します。途中で失敗した場合は `device_chain_list` と `polymer_parameters` を確認してください。自動巻き戻し、再生、保存、Poly Grid への変換は行いません。
+
+##### 個別の操作
+
+`polymer_patch` は停止中に実行します。モジュール交換で元の設定や割り当てが変わる場合があります。各操作後に `polymer_parameters` の `list` を再取得し、次に指定するパスを確認してください。以下は初期状態からの例です。
+
+```sh
+python3 tools/bitwig-mcp.py call polymer_patch '{"project_name":"Test","track_index":0,"device_index":0,"action":"swap","source":"GRID/14/Union","target":"Wavetable"}'
+python3 tools/bitwig-mcp.py call polymer_patch '{"project_name":"Test","track_index":0,"device_index":0,"action":"swap","source":"GRID/4/Low-pass MG","target":"XP"}'
+python3 tools/bitwig-mcp.py call device_modulators '{"project_name":"Test","track_index":0,"device_index":0,"action":"insert","modulator":"macro"}'
+python3 tools/bitwig-mcp.py call device_modulators '{"project_name":"Test","track_index":0,"device_index":0,"action":"insert","modulator":"random"}'
+python3 tools/bitwig-mcp.py call polymer_parameters '{"action":"list","track_index":0,"device_index":0}'
+python3 tools/bitwig-mcp.py call polymer_patch '{"project_name":"Test","track_index":0,"device_index":0,"action":"route","source":"MOD/2/Macro/SOURCE","target":"REMOTE/7/7/Amount","amount":0.8}'
+python3 tools/bitwig-mcp.py call polymer_patch '{"project_name":"Test","track_index":0,"device_index":0,"action":"route","source":"MOD/3/Random/RANDOM","target":"REMOTE/2/3/PhaseMod","amount":0.15}'
+```
+
+`route` は `sources` の変調元と連続値のパスを接続します。深さは −1〜1、0 で解除します。`routes` で接続を確認できます。Random の Amount は基準値を0に下げておくと Macro から増やせます。`wavetable` は `source` に Wavetable のモジュールパス、`target` にローカルの .wt または Bitwig が波形として読める .wav の絶対パスを指定します（最大64 MiB）。
+
+##### Wavetable の広がりと内部 FX を調整する
+
+[Thomas Foster の Polymer 解説](https://www.youtube.com/watch?v=yNPaudL27sU) の操作例です。初期の Union から `swap` で Pulse に替えると Sync（`WRAP`）を調整できます。以下は Wavetable と Low-pass LD に交換した後の例です。毎回 `list` でパスと候補を確認してください。
+
+```sh
+python3 tools/bitwig-mcp.py call polymer_patch '{"project_name":"Test","track_index":0,"device_index":0,"action":"unison_model","source":"GRID/14/Wavetable","target":"prime"}'
+python3 tools/bitwig-mcp.py call polymer_patch '{"project_name":"Test","track_index":0,"device_index":0,"action":"phase_mode","source":"GRID/14/Wavetable","target":"aligned"}'
+python3 tools/bitwig-mcp.py call polymer_parameters '{"project_name":"Test","track_index":0,"device_index":0,"action":"set","values":{"REMOTE/2/4/Unison":5,"REMOTE/3/6/Slope":"18","REMOTE/6/6/Mode":"Pressure"}}'
+```
+
+- `unison_model` は flat / pyramid / prime、`phase_mode` は original / diffused / aligned。声数は Off / 3 / 5 / 7 / 16。広がりは `UNISON_DETUNE` と `UNISON_SPREAD` で調整します。Low-pass LD の傾きは文字列 `"18"` が数値ID `3` に対応します。
+- `device_modulators` で lfo または adsr を挿入後、`route` で `MOD/2/LFO/LFO` や `MOD/3/ADSR/EG` を Wavetable の `TABLE_INDEX` に接続できます。変調元を替えるときは元の深さを0にします。
+- 内部 Distortion の前で Voice Level を下げると歪み方が変わります。最終音量は Output で合わせます。次の例では内部 FX が空の状態から始め、挿入後の一覧で FX 番号と UUID を確認します。
+
+```sh
+python3 tools/bitwig-mcp.py call device_nested_insert '{"project_name":"Test","track_index":0,"parent_device_index":0,"component":"POST_FX","device_uuid":"b5b2b08e-730e-4192-be71-f572ceb5069b","position":"end"}'
+python3 tools/bitwig-mcp.py call polymer_parameters '{"action":"list","track_index":0,"device_index":0}'
+python3 tools/bitwig-mcp.py call polymer_parameters '{"project_name":"Test","track_index":0,"device_index":0,"action":"set","unit":"display","values":{"GRID/15/Gain - Vol/DRIVE":"-6 dB","FX/0/b5b2b08e-730e-4192-be71-f572ceb5069b/CONTENTS/DRIVE":"+10 dB","CONTENTS/OUTPUT":"-9 dB"}}'
+```
+
+##### Polymer を2台重ねて Melodic Techno Lead を作る
+
+[動画の3分38秒から](https://www.youtube.com/watch?v=zXazxvKotxU&t=218s) の音作りと [Bitwig Studio まとめ wiki の手順](https://w.atwiki.jp/bitwig/pages/241.html) を参考にした例です。停止中に空のインストゥルメントトラックを選択し、`bitwig-mcp/` から次を実行します。
+
+```sh
+python3 -B tools/polymer_lead.py "Test" 0 --fx
+```
+
+- Instrument Layer の先頭に Scrawl を使う Polymer、次に Bell Saw の Wavetable を使う Polymer を挿入します。前者は ADSR で発音直後にノイズを加え、同期 LFO でピッチを揺らします。後者は7声、50セントのデチューンで厚みを出します。
+- macOS の Essentials 以外の場所にある波形は `--wave "/path/to/Bell Saw.wt"` で指定できます。`--fx` は下記の共有FXを追加します。macOS の Bitwig 標準パッケージ保存先（installed-packages/5.0）に Essentials と Polarity Tools が必要です。挿入前にファイルの有無を確認します。実行中にエラーが出た場合はチェーンを確認してください。自動で巻き戻したり、再生・保存したりしません。
+- 動画の Serum を Polymer に置き換えた近似例です。Scrawl はWiki図の4点を使います。フィルターは通過帯域を広げて近似しています。
+- 共有FXは Hi Distortion（Mix 15%）、Delay+（Ping L、Mix 15%）、Smooth Verb（2.00秒）、Multi-Compression の順です。最後は Multiband FX-3 です。
+
+既存の Instrument Layer は `device_index` に親デバイス番号、`layer_index` に0始まりのレイヤー番号を指定します。各レイヤーの先頭が Polymer の場合だけ操作できます。例では1台目を確認して2台目の声数を変更します。
+
+```sh
+python3 tools/bitwig-mcp.py call polymer_layer '{"action":"list","track_index":0,"device_index":0,"layer_index":0}'
+python3 tools/bitwig-mcp.py call polymer_layer '{"action":"list","track_index":0,"device_index":0,"layer_index":1}'
+python3 tools/bitwig-mcp.py call polymer_layer '{"action":"set","project_name":"Test","track_index":0,"device_index":0,"layer_index":1,"values":{"REMOTE/2/4/Unison":5}}'
+```
+
+`modulator` は `source` に `adsr` または `lfo` を指定して追加します。`swap`、`route`、`wavetable`、`unison_model`、`phase_mode` は同じレイヤーの一覧から取得したパスで指定してください。親の共有 FX は `device_nested_parameters` で個別に調整できます。
+
+##### Scrawl の波形を編集する
+
+`polymer_curve` は単体の Polymer と Instrument Layer 内の Polymer に対応します。単体では `layer_index` を省略します。モジュールのパスは `polymer_parameters` または `polymer_layer` から取得します。停止中の `set` は波形全体を置き換えます。元の点列を残したい場合は先に `list` してください。
+
+```sh
+python3 tools/bitwig-mcp.py call polymer_curve '{"action":"list","track_index":0,"device_index":0,"layer_index":0,"module":"GRID/14/Scrawl"}'
+python3 tools/bitwig-mcp.py call polymer_curve '{"action":"set","project_name":"Test","track_index":0,"device_index":0,"layer_index":0,"module":"GRID/14/Scrawl","points":[[0,0],[0.5,1],[0.5,-1],[1,0]]}'
+```
+
+各点は `[位相,振幅,曲率]` です。曲率は省略すると0（直線）。振幅と曲率は−1〜1。位相は0から始め、1まで昇順に2〜256点を指定します。途中で同じ位相を2回続けると垂直な段差になります。上の例は[Wikiの波形図](https://w.atwiki.jp/bitwig/pages/241.html)の中央で上端から下端へ落ちる形です。
+
+`device_nested_insert` の任意引数 `preset` は上記3プリセットに対応し、デバイスUUIDとプリセット名を照合します。省略すると従来通り初期設定を使います。例は空の共有FXチェーンに1台追加します。
+
+```sh
+python3 tools/bitwig-mcp.py call device_nested_insert '{"project_name":"Test","track_index":0,"parent_device_index":0,"component":"FX","position":"end","device_uuid":"5a1cb339-1c4a-4cc7-9cae-bd7a2058153d","preset":"Smooth Verb"}'
+```
+
+##### Poly Grid で Sawtooth を重ねる
+
+変換は Polymer を置き換えます。先にフィルターのパスを控え、Polymer の音色調整を済ませてください。変換後は `polymer_parameters` が使えません。`grid_add_oscillator` は指定フィルターの IN 直前に Mixer を挿入し、元の入力と Sawtooth の配線を検証します。すでに Mixer が直結されている場合は追加を拒否します。追加後のレベル調整や任意の配線は Grid 画面で行います。
+
+```sh
+python3 tools/bitwig-mcp.py call polymer_patch '{"action":"convert_to_grid","confirm":true,"project_name":"Test","track_index":0,"device_index":0}'
+python3 tools/bitwig-mcp.py call polymer_patch '{"action":"grid_add_oscillator","source":"GRID/4/Low-pass LD","target":"Sawtooth","project_name":"Test","track_index":0,"device_index":0}'
+```
+
 #### 内蔵デバイスの基準値とミキサー
 
 `native_device_parameters` の `list` でメインチェーン上のデバイスのパス、値、表示値、範囲、オートメーションの有無を確認します。`set` は停止中に1〜64項目を事前検査して一括変更し、実際の基準値を検証します。1回の Undo で戻せます。オートメーションポイントのある項目、録音中、オートメーション書き込み中、外部プラグインは拒否します。読み戻し不一致時は再取得して確認してください。
@@ -577,6 +693,36 @@ python3 tools/bitwig-mcp.py call native_device_parameters '{"action":"set","proj
 ```
 
 Bitwig 6.2 Beta 3 の内部モデルを使用します。変更は Bitwig の Undo／Redo に入ります。20セルの個別変更、他セルの保持、画面と保存プリセットへの反映を確認済みです。
+
+#### FM-4 の変調経路と4音色の作成
+
+[解説動画](https://www.youtube.com/watch?v=Q67bKaX_4Bo) の音作りを参考に、[fm4_voices.py](tools/fm4_voices.py) で Bass、Bells、Keys、Pads の4種類を作れます。設定値は独自に調整しています。エンジンを有効にして再生・録音・オートメーション書き込みを止め、空の楽器トラックを選びます。`bitwig-mcp/` から実行し、プロジェクト名と0始まりのトラック番号を合わせます。
+
+```sh
+python3 -B tools/fm4_voices.py "Test" 0 pads
+python3 -B tools/fm4_voices.py "Test" 0 pads --verify-only
+```
+
+種類は `bass`（自己変調とAEG→Filter）、`bells`（非整数比とADSR）、`keys`（4声・Delay-2・Reverb）、`pads`（4声・Ladder・Classic LFO・Reverb）。作成は複数回の編集です。途中失敗時はチェーンと経路を確認してください。自動保存・再生はしません。`--verify-only` は先頭の FM-4 の指定値・20セル・指定経路・ボイス設定を読み取り専用で照合します。デフォルトプリセットの追加経路や未指定の値、音の一致は判定しません。
+
+`fm4_patch` は `track_index` と `device_index` を指定します。書き込みにはさらに `project_name` が必要です。
+
+| action | 引数と動作 |
+|---|---|
+| `list` | `parameters`、`modules`、`sources`、`routes`、`voices`、`polyphony` を取得。 |
+| `stack` | `voices` 1〜16 で重ねる声数を設定。 |
+| `polyphony` | `voices` 1〜64 で同時発音数を設定。1でモノ。 |
+| `mode` | `source` に `modules[].module`、`polyphonic` に真偽値を指定。対応するモジュレーターのみ。 |
+| `set` | `values` にパスと内部値、または単位付き文字列を最大64件指定。選択項目は `labels` の数値IDを使用。 |
+| `route` | `source` に変調元、`target` に連続値のパス、`amount` に −1〜1 を指定。0で解除。 |
+
+```sh
+python3 tools/bitwig-mcp.py call fm4_patch '{"action":"list","track_index":0,"device_index":0}'
+python3 tools/bitwig-mcp.py call fm4_patch '{"action":"stack","project_name":"Test","track_index":0,"device_index":0,"voices":4}'
+python3 tools/bitwig-mcp.py call fm4_patch '{"action":"route","project_name":"Test","track_index":0,"device_index":0,"source":"VOICE/STACK_SPREAD","target":"CONTENTS/PITCH","amount":0.004}'
+```
+
+内部FXはFM-4直下のネイティブFXが対象です。`device_modulators` の `classic_lfo` で Classic LFO を挿入できます。挿入・並べ替えの後は `list` を再取得し、`modules[].controls` のパスを使います。FMマトリクスの交点は `fm4_matrix` で編集します。
 
 #### FM-4 の OP Mod に ADSR を割り当てる
 
@@ -1494,3 +1640,93 @@ python3 bitwig-mcp/tools/bitwig-mcp.py call project_export_bundle '{"project_nam
 ```
 
 project_quality_check は無音、クリッピングの疑い、逆相、サイド成分過多を検査する。project_save_version は dry_run=false で別名保存を要求し、新しい版に切り替わる。project_export_bundle は最後に保存したプロジェクトファイルと、現在のMIDI（存在する場合）、マスター音声、検出した素材と対応表をまとめる。直前に保存し、同名の別プロジェクトを混同しないよう project_path を照合する。プラグイン本体は含まない。
+
+### FM-4 と Phase-4 の変調を試す
+
+[解説動画](https://www.youtube.com/watch?v=adDDTu4lOw0) の手法を使った設定例は [phase4_studies.py](tools/phase4_studies.py) にあります。数値は試聴用です。対象プロジェクトでエンジンを有効にし、再生・録音・オートメーション書き込みを停止してください。空のインストゥルメントトラックを選択し、プロジェクト名と0始まりのトラック番号を指定します。
+
+```sh
+python3 bitwig-mcp/tools/phase4_studies.py "My Project" 0 fm
+```
+
+| 最後の引数 | 作成する構成 |
+| --- | --- |
+| `fm` | FM-4 の OP3→2→1 と自己変調、短い ADSR と持続する ADSR、比率の下降、Note Transpose、Euclid、Filter、Delay+ |
+| `phase` | Phase-4 の比率 3/2、波形、Formant、相互変調、フィルター FM、XY の両軸 |
+| `grid` | Poly Grid の Wavetable を Phase-1 の位相と XP のカットオフに接続 |
+| `layer` | Instrument Layer の Poly Grid 出力を Phase-4 の Audio Rate に接続。2つの Macro が波形位置と変調の強さを調整。Tool で直接音を消し、Reverb を追加 |
+
+標準の初期パッチと英語のモジュール名を想定します。複数の編集を順に実行し、ノートの追加・再生・保存は行いません。途中で止まったときは、追加済みの機器を確認してください。
+
+- `phase4_insert` は選択中の空トラックに挿入します。`fm4_patch`、`phase4_patch`、`grid_patch` は `action=list` と `track_index`、`device_index` で現在のパスを返します。書き込みには `project_name` が必要です。追加後は一覧を再取得し、`modules[].controls` のパスを使ってください。
+- `set` は `values` にパスと値を指定します。比率の分子・分母と Formant は整数です。`route` の `amount` は通常 ±1、Phase-4 の PHASE_1〜4 は ±360 度、FM-4 の OP 比率は基準値の可動幅までです。0 で割り当てを解除します。
+- `grid_patch` の `add` は `source` に種類、`target` に空き位置（例 `6,4`）を指定します。`connect` は `ports.outputs` から `ports.inputs` に接続し、その入力の既存配線を置き換えます。`wavetable` はモジュールのパスとローカルファイルの絶対パスを受け取ります。
+- Instrument Layer では `grid_patch` の `layer` で末尾の番号を文字列で渡し、`device_nested_insert` の `component` に `LAYER/0` などを指定します。各レイヤー先頭の Poly Grid と Phase-4 をそれぞれ一意に識別できる構成が対象です。`phase4_patch` の `modulator` で `source=audio_rate`、`target=append` を指定し、`audio_rate` で `source=Poly Grid`、`target` に返されたモジュールパスを指定します。
+
+### Phase-4 のベースを作る
+
+[Alckemy の解説](https://www.youtube.com/watch?v=EddGS9iEPvU) を参考にした音作りの出発点です。既存の Phase-4 に対し、次の例のプロジェクト名と番号を合わせて実行します。新規の場合は選択した空のインストゥルメントトラックに `phase4_insert` で挿入します。
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call phase4_bass '{"project_name":"Bass Lab","track_index":0,"device_index":0,"action":"preview","style":"reese","detune_cents":8,"offset_hz":0.65}'
+```
+
+`preview` で現在値と適用予定値（`requested`、`requested_native`）を照合し、同じ引数で `action` を `apply` に変えると書き込みます。適用時は再生、録音、オートメーション書き込みを停止してください。音源本体の基準値をまとめて変更し、既存の変調経路と FX は残します。
+
+- `reese` は第1オシレーターを中央に残し、第2・第3を上下にずらします。`detune_cents`（片側0〜50セント）を0にすると固定Hz差だけ、`offset_hz`（片側0〜10 Hz）を0にすると音程に比例する差だけを試せます。
+- `donk` は整数比の位相変調と短いフィルターエンベロープで立ち上がりを強調します。初期設定では両方のずれを0にします。
+- `shape` と `modulation` は XY の各軸の内部値（0〜1）です。適用後に軸だけを調整する場合は `phase4_patch` の `set` で `CONTENTS/GLOBAL_SHAPE` と `CONTENTS/GLOBAL_MODULATION` を指定します。
+
+動きを加えた例を新規作成するには、空のインストゥルメントトラックを選び、次を実行します。
+
+```sh
+python3 bitwig-mcp/tools/phase4_studies.py "Bass Lab" 0 reese
+```
+
+最後の引数は `reese` または `donk`。2分音符同期、Smooth 82% の Random を追加し、Reese では第2オシレーターの Shape、Donk では PM21 を動かします。Donk では FEG を PM32 にも割り当てます。既存の音色に手動で追加するときは `phase4_patch` に `action=modulator`、`source=random`、`target=append` を指定し、再取得した controls と sources を使います。
+
+### Polysynth の音色作成
+
+[XNBの実演](https://www.youtube.com/watch?v=H8TJFnFpTdE) を参考に、[polysynth_trio.py](tools/polysynth_trio.py) で矩形波ベース、プラック、パッドを作れます。値は独自に調整し、FX はすべて内蔵デバイスを使います。対象の空の楽器トラックを選択し、エンジンを有効にして再生、録音、オートメーション書き込みを止めます。例は先頭トラックにベースを作成し、次に読み取りだけで検証します。
+
+```sh
+python3 bitwig-mcp/tools/polysynth_trio.py "Polysynth Trio" 0 bass --fx
+python3 bitwig-mcp/tools/polysynth_trio.py "Polysynth Trio" 0 bass --fx --verify-only
+```
+
+音色は `bass`、`pluck`、`pad`。Dry 版は作成、検証ともに `--fx` を外します。途中で失敗したらデバイスとチェーンを確認してください。自動保存や自動削除はありません。保存には `device_preset_save` を使えます。
+
+`polysynth_patch` の `list` は `track_index` と `device_index` を受け取り、パラメーター、モジュレーター、変調経路、内部FXを返します。変更は `project_name` も指定し、`set`（values は最大64項目）、`route`（source、target、amount、0で解除）、`stack`・`polyphony`（voices）、`mode`（source、polyphonic）を使います。モジュレーターの追加は `device_modulators` が担当します。
+
+### Phase-4 の声ごとにフィルターと音程を設定する
+
+[Garron の解説の32分以降](https://www.youtube.com/watch?v=F3gEqCgSThk&t=1920s) を参考にした例です。選択した空のインストゥルメントトラックで、プロジェクト名とトラック番号を合わせて実行します。
+
+```sh
+python3 bitwig-mcp/tools/phase4_studies.py "Stack Lab" 0 peaks
+```
+
+- `peaks` は5つのバンドパスのカットオフを −18、−9、0、+8、+15 半音ずらします。追加した Macro を動かすと各ピークの位置が異なる方向・幅で変わります。
+- `harmonics` は第2オシレーターの周波数比を声ごとに1〜5倍にして、位相変調とフィルター FM に使います。
+
+既存の Phase-4 には次の順で設定します。声数はデバイス全体に作用し、音量も変わるため先に出力を下げてください。
+
+1. `phase4_patch` の `action=modulator`、`source=stack_spread`、`target=append` で Stack Spread を追加します。すでにある場合は `list` でパスを確認します。
+2. 返された `module` のパスをそのまま使い、次の例で変更内容を確認します。
+3. `preview` を `apply` に変更すると Manual モード、各声のマップ、変調深度、声数を順に設定します。各段階で読み戻しを行います。途中で失敗した場合は `phase4_patch` の `list` で状態を確認してください。
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call phase4_stack '{"project_name":"Stack Lab","track_index":0,"device_index":0,"action":"preview","module":"MOD/2/Stack Spread","target":"CONTENTS/FILTER_FREQ","offsets":[-12,-5,0,7,12]}'
+```
+
+`offsets` は基準値からの差を2〜16個、声の順に指定します。すべて0にするとマップを0にし、変調経路を解除します。声数は配列の長さになります。別の対象にも割り当てる場合は専用の Stack Spread を追加します。既存のマクロ等による変調は残ります。
+
+| CONTENTS/ 以下のパス（n は1〜4） | 差の単位・上限 |
+| --- | --- |
+| FILTER_FREQ | ±96 半音 |
+| PITCH_MOD_n | ±48 半音 |
+| NUMERATOR_n | 周波数比の分子、±99 の整数 |
+| PHASE_n | ±360 度 |
+| SHAPE_AMOUNT_n、PAN | 内部値で ±1 |
+
+基準値と差の合計もパラメーターの範囲内に収めます。モジュールの追加と個別の経路編集には `phase4_patch` を使えます。

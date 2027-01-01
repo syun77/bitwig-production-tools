@@ -16,7 +16,7 @@ final class BitwigNestedDevices {
     private static final String CORE = "com.bitwig.flt.document.core.master.device.";
 
     static Map<String, Object> insert(BitwigArrangementReader reader, String projectName, int track,
-            int parent, String component, UUID uuid, boolean atStart) {
+            int parent, String component, UUID uuid, boolean atStart, NativePresetCatalog.Entry selected) {
         String operation = "device_nested_insert";
         var pending = reader.readProject(operation, (project, noteType, groupType) -> {
             BitwigFm4.requireProject(project, projectName, operation);
@@ -29,11 +29,15 @@ final class BitwigNestedDevices {
                     throw invalid(operation, "That native device already exists in the target chain");
                 }
             }
-            Class<?> appClass = loader.loadClass("com.bitwig.flt.app.WRT");
-            Object app = appClass.getMethod("frz").invoke(null);
-            if (!(invoke(app, "DkT", new Class<?>[]{UUID.class}, uuid) instanceof File preset) || !preset.isFile()) {
-                throw invalid(operation, "Bitwig could not resolve a factory preset for that UUID");
+            File preset;
+            if (selected==null) {
+                Class<?> appClass = loader.loadClass("com.bitwig.flt.app.WRT");
+                Object app = appClass.getMethod("frz").invoke(null);
+                preset=(File)invoke(app,"DkT",new Class<?>[]{UUID.class},uuid);
+            } else {
+                preset=selected.file().toFile();
             }
+            if (preset==null || !preset.isFile()) throw invalid(operation,"Missing installed preset for "+uuid);
             int index = atStart ? 0 : current.size();
             Class<?> pathType = loader.loadClass("com.bitwig.base.io.rkz");
             Object path = pathType.getConstructor(File.class).newInstance(preset);
@@ -63,8 +67,9 @@ final class BitwigNestedDevices {
                 if (devices.size() == pending.count() + 1) {
                     Object candidate = devices.get(pending.index());
                     if (project.getClass().getClassLoader().loadClass(CORE + "ahC").isInstance(candidate)
-                            && uuid.equals(invoke(candidate, "DkT"))) {
-                        return Map.of("verified", true, "track_index", track, "parent_device_index", parent,
+                            && uuid.equals(invoke(candidate, "DkT"))
+                            && (selected==null || NativePresetCatalog.same(selected.name(),(String)invoke(candidate,"aG_")))) {
+                        return Map.of("preset",selected==null ? "default" : selected.name(),"verified", true, "track_index", track, "parent_device_index", parent,
                             "component", component, "device_index", pending.index(), "device_uuid", uuid.toString(),
                             "device_name", invoke(candidate, "aG_"));
                     }
@@ -94,7 +99,7 @@ final class BitwigNestedDevices {
             if (!loader.loadClass(CORE + "ahC").isInstance(device)) {
                 throw invalid(operation, "The nested device must be a native Bitwig device");
             }
-            var parameters = BitwigNativeParameter.read(device, loader);
+            var parameters = NativeDeviceParameters.parameters(device, loader);
             for (var entry : values.entrySet()) {
                 var parameter = parameters.get(entry.getKey());
                 if (parameter == null || !parameter.accepts(entry.getValue())) {
@@ -135,6 +140,11 @@ final class BitwigNestedDevices {
         Object trackApi = at(tracks, track, ErrorCode.TRACK_NOT_FOUND, operation);
         List<?> devices = asList(invoke(invoke(trackApi, "deviceChain"), "getDevices"));
         Object device = invoke(at(devices, parent, ErrorCode.DEVICE_NOT_FOUND, operation), "getTarget");
+        if (component.matches("LAYER/[0-9]{1,2}")) {
+            Object layers = PhasePatch.layers(device,project.getClass().getClassLoader());
+            return invoke(at(asList(invoke(layers,"JN")),Integer.parseInt(component.substring(6)),
+                ErrorCode.DEVICE_NOT_FOUND,operation),"Hcz");
+        }
         var matches = BitwigNestedChains.singleSlots(device, project.getClass().getClassLoader()).stream()
             .filter(slot -> slot.component().equals(component)).toList();
         if (matches.size() != 1) throw invalid(operation, "Select a single-chain component from device_chain_list");

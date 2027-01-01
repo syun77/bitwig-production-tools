@@ -2,6 +2,7 @@ package io.github.march7.bitwigmcp.mcp.tool;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
 import io.github.march7.bitwigmcp.bitwig.DeviceInventory;
+import io.github.march7.bitwigmcp.bitwig.Polymer;
 import io.github.march7.bitwigmcp.features.presets.PresetIndex;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
@@ -26,8 +27,12 @@ import static io.github.march7.bitwigmcp.common.validation.ParameterValidator.va
 
 public final class UtilityDeviceTool {
     private static final Map<String, UUID> MODULATORS = Map.of(
+        "macro", UUID.fromString("fe2f9584-cc26-4aef-bb4c-c52299b5b77e"),
+        "random", UUID.fromString("bf29a7b0-91dc-4851-8a94-c63f358f3cda"),
         "adsr", UUID.fromString("fad02a39-b88e-48da-9c54-8413ae396264"),
         "expressions", UUID.fromString("dcacb71b-0f1a-4493-8916-bd460eee71d5"),
+        "audio_rate", UUID.fromString("8c3b21c1-8e3b-4b5a-89ca-d9c781bdb368"),
+        "classic_lfo", UUID.fromString("39f4b136-2946-4ac5-b34c-e5fde1e58fd8"),
         "lfo", UUID.fromString("ad947004-f1d3-40a1-bd15-3ec721ee7c65"),
         "segments", UUID.fromString("f892ec59-fe4f-4e32-8951-ee1fa3e941ad"));
 
@@ -39,7 +44,7 @@ public final class UtilityDeviceTool {
               "track_index":{"type":"integer","minimum":0},
               "device_index":{"type":"integer","minimum":0},
               "project_name":{"type":"string","minLength":1},
-              "modulator":{"type":"string","description":"lfo, segments, expressions, adsr, or a Bitwig modulator UUID"}
+              "modulator":{"type":"string","description":"macro, random, lfo, classic_lfo, audio_rate, segments, expressions, adsr, or a Bitwig modulator UUID"}
             },"required":["action","track_index","device_index"]}
             """, args -> {
                 int track = index(args, "track_index", operation);
@@ -59,7 +64,7 @@ public final class UtilityDeviceTool {
                             try {
                                 id = UUID.fromString(modulator);
                             } catch (IllegalArgumentException error) {
-                                throw invalid(operation, "modulator must be lfo, segments, expressions, adsr, or a Bitwig modulator UUID");
+                                throw invalid(operation, "modulator must be macro, random, lfo, classic_lfo, audio_rate, segments, expressions, adsr, or a Bitwig modulator UUID");
                             }
                             if (!id.toString().equalsIgnoreCase(modulator)) {
                                 throw invalid(operation, "Use a complete Bitwig modulator UUID");
@@ -100,16 +105,41 @@ public final class UtilityDeviceTool {
             }, logger);
     }
 
+    public static McpServerFeatures.SyncToolSpecification nativePresetSearch(ArrangementController arranger,
+            StructuredLogger logger) {
+        String op="native_preset_search";
+        return tool(op,"Search installed and user Bitwig .bwpreset files by partial name or native device UUID. "
+            + "Use the returned device_uuid and preset key with device_nested_insert. Read only.", """
+            {"type":"object","additionalProperties":false,"properties":{
+                "query":{"type":"string","minLength":1},"device_uuid":{"type":"string","format":"uuid"},
+                "offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":100}
+            },"anyOf":[{"required":["query"]},{"required":["device_uuid"]}]}
+            """,args->{
+                String query=args.containsKey("query") ? validateRequiredString(args,"query",op) : "";
+                UUID device=null;
+                if (args.containsKey("device_uuid")) {
+                    try { device=UUID.fromString(validateRequiredString(args,"device_uuid",op)); }
+                    catch (IllegalArgumentException e) { throw invalid(op,"Invalid device UUID"); }
+                }
+                if (query.isBlank() && device==null) throw invalid(op,"Supply query or device_uuid");
+                int offset=args.containsKey("offset") ? index(args,"offset",op) : 0;
+                int limit=args.containsKey("limit") ? index(args,"limit",op) : 20;
+                if (limit<1 || limit>100) throw invalid(op,"Use limit 1 to 100");
+                return arranger.nativePresetSearch(query,device,offset,limit);
+            },logger);
+    }
+
     public static McpServerFeatures.SyncToolSpecification nestedInsert(ArrangementController arranger,
             StructuredLogger logger) {
         String operation = "device_nested_insert";
-        return tool(operation, "Insert a native device by UUID into an explicitly named single device chain and verify the result.", """
+        return tool(operation, "Insert a native device by UUID into an explicitly named single device chain and verify the result. Optional preset selects a native preset by name or native_preset_search key for the matching UUID.", """
             {"type":"object","additionalProperties":false,"properties":{
               "project_name":{"type":"string","minLength":1},
               "track_index":{"type":"integer","minimum":0},
               "parent_device_index":{"type":"integer","minimum":0},
               "component":{"type":"string","minLength":1,"description":"Chain component from device_chain_list"},
               "device_uuid":{"type":"string","format":"uuid"},
+              "preset":{"type":"string","minLength":1,"description":"Exact preset name or unique preset key from native_preset_search"},
               "position":{"type":"string","enum":["start","end"]}
             },"required":["project_name","track_index","parent_device_index","component","device_uuid","position"]}
             """, args -> {
@@ -123,7 +153,8 @@ public final class UtilityDeviceTool {
                 if (!Set.of("start", "end").contains(position)) throw invalid(operation, "Choose start or end");
                 return arranger.insertNestedDevice(validateRequiredString(args, "project_name", operation),
                     index(args, "track_index", operation), index(args, "parent_device_index", operation),
-                    validateRequiredString(args, "component", operation), uuid, position.equals("start"));
+                    validateRequiredString(args, "component", operation), uuid, position.equals("start"),
+                    args.containsKey("preset") ? validateRequiredString(args,"preset",operation) : null);
             }, logger);
     }
 
@@ -266,8 +297,20 @@ public final class UtilityDeviceTool {
 
     public static McpServerFeatures.SyncToolSpecification nativeParameters(BitwigApiFacade api,
             ArrangementController arranger, StructuredLogger logger) {
-        String op = "native_device_parameters";
-        return tool(op, "List Bitwig native main-chain parameters or edit base values in one verified undo step. Explicit strings such as 94 ms, 1.2 kHz and -3 dB override unit. Automated parameters are protected.", """
+        return parameterTool(api, arranger, logger, false);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification polymerParameters(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        return parameterTool(api, arranger, logger, true);
+    }
+
+    private static McpServerFeatures.SyncToolSpecification parameterTool(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger, boolean polymer) {
+        String op = polymer ? "polymer_parameters" : "native_device_parameters";
+        return tool(op, polymer
+            ? "List or set Polymer main-chain, Grid, modulator and internal FX controls. Indexed values accept unique labels or choice IDs. List returns modules with choices and control paths, sources and routes for polymer_patch. List first, then use exact returned paths and project_name while stopped. Numeric native values or explicit units. One verified undo step."
+            : "List Bitwig native main-chain parameters or edit base values in one verified undo step. Explicit strings such as 94 ms, 1.2 kHz and -3 dB override unit. Automated parameters are protected.", """
             {"type":"object","additionalProperties":false,"properties":{
               "action":{"type":"string","enum":["list","set"]},
               "project_name":{"type":"string","minLength":1},
@@ -281,7 +324,8 @@ public final class UtilityDeviceTool {
                 int device = index(args, "device_index", op);
                 if ("list".equals(args.get("action"))) {
                     fields(args, op, "action", "track_index", "device_index");
-                    return arranger.nativeParameters(null, track, device, Map.of(), false);
+                    return polymer ? arranger.polymerParameters(null, track, device, Map.of(), false)
+                        : arranger.nativeParameters(null, track, device, Map.of(), false);
                 }
                 String project = validateRequiredString(args, "project_name", op);
                 if (!"set".equals(args.get("action")) || !(args.get("values") instanceof Map<?,?> raw)
@@ -293,7 +337,9 @@ public final class UtilityDeviceTool {
                     values.put(key, entry.getValue());
                 }
                 if (api.synthWriteBlocked()) throw invalid(op, "Stop transport, recording and automation write before editing");
-                return arranger.nativeParameters(project, track, device, values, "display".equals(args.get("unit")));
+                boolean display = "display".equals(args.get("unit"));
+                return polymer ? arranger.polymerParameters(project, track, device, values, display)
+                    : arranger.nativeParameters(project, track, device, values, display);
             }, logger);
     }
 
@@ -424,6 +470,236 @@ public final class UtilityDeviceTool {
                     response.put("wait_ms",(System.nanoTime()-begin)/1_000_000);
                     return response;
                 }
+            }, logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification polymerCurve(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        String op="polymer_curve";
+        return tool(op,"List Scrawl nodes or replace the waveform. Supply a listed Scrawl module path, "
+            + "optional Instrument Layer index, and for set, project_name and ordered [phase,amplitude] pairs "
+            + "starting at phase 0, up to 1, amplitude -1 to 1. Optional third entry is bend [-1,1], default 0. Repeat an interior phase for a vertical edge.", """
+            {"type":"object","additionalProperties":false,"required":["track_index","device_index","action","module"],
+             "properties":{"track_index":{"type":"integer","minimum":0},"device_index":{"type":"integer","minimum":0},
+             "layer_index":{"type":"integer","minimum":0},"project_name":{"type":"string","minLength":1},
+             "action":{"type":"string","enum":["list","set"]},"module":{"type":"string"},
+             "points":{"type":"array","minItems":2,"maxItems":256,"items":{"type":"array","minItems":2,"maxItems":3,
+             "items":{"type":"number","minimum":-1,"maximum":1}}}}}
+            """,args->{
+                int track=index(args,"track_index",op), device=index(args,"device_index",op);
+                Integer layer=args.containsKey("layer_index") ? index(args,"layer_index",op) : null;
+                String path=validateRequiredString(args,"module",op);
+                int required=layer==null ? 4 : 5;
+                if ("list".equals(args.get("action")) && args.size()==required)
+                    return arranger.polymerCurve(null,track,device,layer,path,null);
+                if (!"set".equals(args.get("action")) || args.size()!=required+2 ||
+                        !(args.get("points") instanceof List<?> points) || api.synthWriteBlocked())
+                    throw invalid(op,"Stop transport and supply points and project_name for set");
+                return arranger.polymerCurve(validateRequiredString(args,"project_name",op),track,device,layer,path,points);
+            },logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification polymerLayer(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        String op="polymer_layer";
+        return tool(op, "Edit the first Polymer device in a specified Instrument Layer slot (zero-based). "
+            + "List paths first. Set native values, units or labels. Modulator appends source adsr or lfo. "
+            + "Other actions use polymer_patch paths and depths within this layer. Writes require project_name and stopped transport.", """
+            {"type":"object","additionalProperties":false,"required":["track_index","device_index","layer_index","action"],
+             "properties":{"track_index":{"type":"integer","minimum":0},"device_index":{"type":"integer","minimum":0},
+             "layer_index":{"type":"integer","minimum":0},"project_name":{"type":"string","minLength":1},
+             "action":{"enum":["list","set","modulator","swap","route","wavetable","unison_model","phase_mode"]},
+             "values":{"type":"object","minProperties":1,"maxProperties":64,"additionalProperties":{"type":["number","string"]}},
+             "source":{"type":"string"},"target":{"type":"string"},"amount":{"type":"number","minimum":-1,"maximum":1}}}
+            """, args -> {
+                int track=index(args,"track_index",op), device=index(args,"device_index",op), layer=index(args,"layer_index",op);
+                String action=validateRequiredString(args,"action",op);
+                if ("list".equals(action)) {
+                    fields(args,op,"track_index","device_index","layer_index","action");
+                    return arranger.polymerLayer(null,track,device,layer,action,Map.of(),null,null,0);
+                }
+                String project=validateRequiredString(args,"project_name",op);
+                if (api.synthWriteBlocked()) throw invalid(op,"Stop transport, recording and automation write");
+                Map<String,Object> values=new LinkedHashMap<>();
+                String source=null,target=null;
+                double amount=0;
+                if ("set".equals(action)) {
+                    if (args.size()!=6 || !(args.get("values") instanceof Map<?,?> raw) || raw.isEmpty() || raw.size()>64)
+                        throw invalid(op,"Supply 1 to 64 values");
+                    for (var entry:raw.entrySet()) {
+                        if (!(entry.getKey() instanceof String key) || key.isBlank() ||
+                            !(entry.getValue() instanceof String || entry.getValue() instanceof Number n && Double.isFinite(n.doubleValue())))
+                            throw invalid(op,"Supply finite values by path");
+                        values.put(key,entry.getValue());
+                    }
+                } else {
+                    source=validateRequiredString(args,"source",op);
+                    if ("modulator".equals(action)) {
+                        if (args.size()!=6 || !Set.of("adsr","lfo").contains(source)) throw invalid(op,"Use adsr or lfo");
+                    } else {
+                        target=validateRequiredString(args,"target",op);
+                        if ("route".equals(action)) {
+                            if (args.size()!=8 || !(args.get("amount") instanceof Number n)
+                                || !Double.isFinite(n.doubleValue()) || Math.abs(n.doubleValue())>1) throw invalid(op,"Supply depth in [-1,1]");
+                            amount=n.doubleValue();
+                        } else if (args.size()!=7 || !Set.of("swap","wavetable","unison_model","phase_mode").contains(action))
+                            throw invalid(op,"Invalid layer action");
+                    }
+                }
+                return arranger.polymerLayer(project,track,device,layer,action,values,source,target,amount);
+            },logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification polymerPatch(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        String op = "polymer_patch";
+        return tool(op, "Use polymer_parameters list first. Swap an oscillator/filter (source=module path, target=choice; re-list afterwards) or route modulation (source=source path, target=decimal parameter path, amount=signed depth, 0 removes). wavetable loads an absolute .wt or .wav target on the listed Wavetable module. unison_model and phase_mode take a Wavetable module and a listed choice. convert_to_grid requires confirm=true and replaces Polymer. After conversion, grid_add_oscillator takes the original filter module path as source and Sawtooth as target to mix in a new oscillator.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "action":{"type":"string","enum":["swap","route","wavetable","unison_model","phase_mode","grid_add_oscillator","convert_to_grid"]},"confirm":{"type":"boolean","const":true},"project_name":{"type":"string","minLength":1},
+              "track_index":{"type":"integer","minimum":0},"device_index":{"type":"integer","minimum":0},
+              "source":{"type":"string","minLength":1},"target":{"type":"string","minLength":1},
+              "amount":{"type":"number","minimum":-1,"maximum":1}
+            },"required":["action","project_name","track_index","device_index"],
+              "oneOf":[{"properties":{"action":{"const":"convert_to_grid"}},"required":["confirm"]},
+                       {"properties":{"action":{"enum":["swap","wavetable","unison_model","phase_mode","grid_add_oscillator"]}},"required":["source","target"]},
+                       {"properties":{"action":{"const":"route"}},"required":["source","target","amount"]}]}
+            """, args -> {
+                String action = validateRequiredString(args,"action",op);
+                String project = validateRequiredString(args,"project_name",op);
+                boolean convert = "convert_to_grid".equals(action);
+                String source = convert ? null : validateRequiredString(args,"source",op);
+                String target = convert ? null : validateRequiredString(args,"target",op);
+                int track = index(args,"track_index",op);
+                int device = index(args,"device_index",op);
+                double amount = 0;
+                if ("route".equals(action)) {
+                    if (args.size()!=7 || !(args.get("amount") instanceof Number n)
+                            || !Double.isFinite(n.doubleValue()) || Math.abs(n.doubleValue())>1)
+                        throw invalid(op,"Supply amount in [-1,1]");
+                    amount = n.doubleValue();
+                } else if (convert) {
+                    if (args.size()!=5 || !Boolean.TRUE.equals(args.get("confirm"))) throw invalid(op,"Confirm conversion with confirm=true");
+                } else if (!Set.of("swap","wavetable","unison_model","phase_mode","grid_add_oscillator").contains(action) || args.size()!=6) throw invalid(op,"Invalid patch action");
+                if (api.synthWriteBlocked()) throw invalid(op,"Stop transport, recording and automation write");
+                return arranger.polymerPatch(project,track,device,action,source,target,amount);
+            },logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification polymerInsert(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        String operation = "polymer_insert";
+        return tool(operation, "Insert native Polymer at the start of the selected empty instrument track and verify its arranger chain.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "track_index":{"type":"integer","minimum":0,"description":"Arranger index of the selected empty instrument track"},
+              "project_name":{"type":"string","minLength":1}
+            },"required":["track_index","project_name"]}
+            """, args -> api.insertAtCursor(validateRequiredString(args, "project_name", operation),
+                index(args, "track_index", operation), "bitwig", Polymer.ID, "Polymer", true, true,
+                arranger::deviceChains, operation), logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification phase4Insert(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        String operation = "phase4_insert";
+        return tool(operation, "Insert native Phase-4 at the start of the selected empty instrument track and verify its arranger chain.", """
+            {"type":"object","additionalProperties":false,"properties":{
+              "track_index":{"type":"integer","minimum":0,"description":"Arranger index of the selected empty instrument track"},
+              "project_name":{"type":"string","minLength":1}
+            },"required":["track_index","project_name"]}
+            """, args -> api.insertAtCursor(validateRequiredString(args, "project_name", operation),
+                index(args, "track_index", operation), "bitwig", "252723bf-68a6-4ee6-81f8-95ba4d0fb467", "Phase-4", true, true,
+                arranger::deviceChains, operation), logger);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification fm4Patch(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger) {
+        return phasePatch(api,arranger,logger,"fm4_patch");
+    }
+
+    @FunctionalInterface
+    private interface PatchCall {
+        Map<String,Object> run(String project,int track,int device,String action,Map<String,?> values,
+                String source,String target,double amount);
+    }
+
+    public static McpServerFeatures.SyncToolSpecification phasePatch(BitwigApiFacade api,
+            ArrangementController arranger, StructuredLogger logger, String op) {
+        boolean fm = op.equals("fm4_patch");
+        boolean basic = fm || op.equals("polysynth_patch");
+        PatchCall edit = fm ? arranger::fm4Patch : (project,t,d,action,values,source,target,amount) ->
+            arranger.phasePatch(op,project,t,d,action,values,source,target,amount);
+        boolean grid = op.equals("grid_patch");
+        String extra = basic ? "" : grid ? ",\"layer\",\"add\",\"connect\",\"wavetable\",\"modulator\"" : ",\"audio_rate\",\"modulator\"";
+        String label = fm ? "FM-4" : basic ? "Polysynth" : op.equals("grid_patch") ? "Poly Grid" : "Phase-4";
+        return tool(op, "List "+label+" voices, modulator controls, native FX, sources and routes. "
+            + "Use listed paths for set (native values or units), route (signed depth ±1, Phase-4 FILTER_FREQ and Polysynth F1FREQ ±96 semitones, PITCH_MOD_n ±48, NUMERATOR_n ±99, PHASE_1..4 ±360 degrees, OP ratio up to its span, zero removes), "
+            + "stack (voices 1..16), polyphony (voices 1..64), or mode (module path as source, polyphonic boolean). Writes require project_name and stopped transport." + (basic ? "" : " Modulator: source=stack_spread, adsr, random, macro or audio_rate, target=append." + (grid ? " Layer: append using target=next zero-based layer number. Grid add: source=module type, target=x,y. Connect listed output to input. Wavetable: source=module, target=absolute file." : " Audio_rate: source=Poly Grid, target=Audio Rate module in sibling Phase-4.")), """
+            {"type":"object","additionalProperties":false,"properties":{
+              "action":{"enum":["list","set","route","stack","polyphony","mode"%s],"type":"string"},
+              "track_index":{"type":"integer","minimum":0},"device_index":{"type":"integer","minimum":0},
+              "project_name":{"type":"string","minLength":1},
+              "values":{"type":"object","minProperties":1,"maxProperties":64,"additionalProperties":{"type":["number","string"]}},
+              "voices":{"type":"integer","minimum":1,"maximum":64},"polyphonic":{"type":"boolean"},
+              "source":{"type":"string"},"target":{"type":"string"},
+              "amount":{"type":"number","minimum":-360,"maximum":360}
+            },"required":["action","track_index","device_index"]}
+            """.formatted(extra), args -> {
+                int t = index(args,"track_index",op), d = index(args,"device_index",op);
+                String action = validateRequiredString(args,"action",op);
+                if ("list".equals(action)) {
+                    fields(args,op,"action","track_index","device_index");
+                    return edit.run(null,t,d,action,Map.of(),null,null,0);
+                }
+                String project = validateRequiredString(args,"project_name",op);
+                if (api.synthWriteBlocked()) throw invalid(op,"Stop transport, recording and automation write");
+                if (grid && "layer".equals(action)) {
+                    fields(args,op,"action","track_index","device_index","project_name","target");
+                    return edit.run(project,t,d,action,Map.of(),null,validateRequiredString(args,"target",op),0);
+                }
+                if (!basic && ("modulator".equals(action) || (grid ? Set.of("add","connect","wavetable").contains(action) : "audio_rate".equals(action)))) {
+                    fields(args,op,"action","track_index","device_index","project_name","source","target");
+                    return edit.run(project,t,d,action,Map.of(),validateRequiredString(args,"source",op),
+                        validateRequiredString(args,"target",op),0);
+                }
+                return switch (action) {
+                    case "mode" -> {
+                        fields(args,op,"action","track_index","device_index","project_name","source","polyphonic");
+                        if (!(args.get("polyphonic") instanceof Boolean poly)) throw invalid(op,"Use true or false");
+                        yield edit.run(project,t,d,action,Map.of(),validateRequiredString(args,"source",op),
+                            null,poly ? 1 : 0);
+                    }
+                    case "stack", "polyphony" -> {
+                        fields(args,op,"action","track_index","device_index","project_name","voices");
+                        int voices = index(args,"voices",op);
+                        if (voices<1 || voices>("stack".equals(action) ? 16 : 64)) throw invalid(op,"Voice count out of range");
+                        yield edit.run(project,t,d,action,Map.of(),null,null,voices);
+                    }
+                    case "route" -> {
+                        fields(args,op,"action","track_index","device_index","project_name","source","target","amount");
+                        if (!(args.get("amount") instanceof Number n) || !Double.isFinite(n.doubleValue())
+                                || Math.abs(n.doubleValue()) > ("phase4_patch".equals(op) ? Math.max(1,
+                                    io.github.march7.bitwigmcp.bitwig.PhaseStack.limit(String.valueOf(args.get("target")))) :
+                                    "polysynth_patch".equals(op) && "CONTENTS/F1FREQ".equals(args.get("target")) ? 96 :
+                                    String.valueOf(args.get("target")).matches(
+                                    fm ? "CONTENTS/OP[1-4]_RATIO" : "CONTENTS/PHASE_[1-4]") ? 360 : 1)) throw invalid(op,"Invalid depth");
+                        yield edit.run(project,t,d,action,Map.of(),validateRequiredString(args,"source",op),
+                            validateRequiredString(args,"target",op),n.doubleValue());
+                    }
+                    case "set" -> {
+                        fields(args,op,"action","track_index","device_index","project_name","values");
+                        if (!(args.get("values") instanceof Map<?,?> raw) || raw.isEmpty() || raw.size()>64)
+                            throw invalid(op,"Supply 1 to 64 values");
+                        var values = new LinkedHashMap<String,Object>();
+                        for (var entry : raw.entrySet()) {
+                            if (!(entry.getKey() instanceof String key) || key.isBlank()
+                                    || !(entry.getValue() instanceof String || entry.getValue() instanceof Number n
+                                    && Double.isFinite(n.doubleValue()))) throw invalid(op,"Invalid value");
+                            values.put(key,entry.getValue());
+                        }
+                        yield edit.run(project,t,d,action,values,null,null,0);
+                    }
+                    default -> throw invalid(op,"Unknown action");
+                };
             }, logger);
     }
 
@@ -621,7 +897,7 @@ public final class UtilityDeviceTool {
                 () -> handler.apply(request.arguments() == null ? Map.of() : request.arguments()))).build();
     }
 
-    private static int index(Map<String, Object> args, String field, String operation) {
+    static int index(Map<String, Object> args, String field, String operation) {
         if (args.get(field) instanceof Number number) {
             double value = number.doubleValue();
             if (value == Math.rint(value) && value >= 0 && value <= Integer.MAX_VALUE) return (int) value;
@@ -633,7 +909,7 @@ public final class UtilityDeviceTool {
         if (!args.keySet().equals(Set.of(expected))) throw invalid(operation, "Supply the fields for the chosen action");
     }
 
-    private static BitwigApiException invalid(String operation, String message) {
+    static BitwigApiException invalid(String operation, String message) {
         return new BitwigApiException(ErrorCode.INVALID_PARAMETER, operation, message);
     }
 }

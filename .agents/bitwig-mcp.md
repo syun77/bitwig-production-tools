@@ -19,6 +19,17 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ## 蓄積した知見
 
+- [Polysynth の音色作成](../bitwig-mcp/README.md#polysynth-の音色作成)。実機 UUID a9ffacb5-33e9-4fc7-8621-b1af31e410ef。OSC1OCT と OSC2OCT は 0/1/2/3/4 が 32′/16′/8′/4′/2′。OSC1_UNISON_VOICES と OSC2_UNISON_VOICES は TJI の整数制御。内部 FX は挿入時 EFFECT_CHAIN、polysynth_patch の読取パスは FX/番号/UUID/CONTENTS/項目。Classic LFO の RATE_BEAT は 3 が 1/4、4 が 1/8。ADSR→F1FREQ 深度29の保存再読込を確認。
+
+- [Polymer の操作例](../bitwig-mcp/README.md#polymer-の挿入と音色編集)。実機 UUID 8f58138b-03aa-4e9d-83bd-a038c99a4ed5。Yy1 の5項目と SoY→RXB→frz→xFN の割当先に、BQx（Grid）と BcB（モジュレーター）の RXB→TJI を追加。重複は同一オブジェクトで判定し、現在の modules.controls からパスを引く。実機で Wavetable＋XP＋Macro＋Random は95項目、Notch は11。Random の時間単位 Hertz、RATE 内部値−0.5 は表示0.32。Macro→Random Amount→PhaseMod と Index を確認。PID の Poly Grid アクションと変換後の UUID 照合、Undo で Polymer に戻ることを確認。
+- Scrawl の CrA.xxZ().FU() で独立したカーブを作り、Ik.DkT(位相,(振幅+1)/2,曲率) で点を並べて CrA.DkT(QsY) で反映。点は VbI の gDu、DkT、gfE。中央の同位相2点と正負の曲率を実測。共有FX挿入は BitwigNestedDevices でファイルを選び、UUIDとaG_の名前を確認。Delay+ PATTERN 2 は Ping L、Smooth Verb の REVERB_TIME は log10(秒)。
+- Instrument Layerに複数のPolymerがある場合は polymer_layer の layer_index で先頭の子を指定する。Scrawlはリモートページがなく、Low-pass MGのCutoffがREMOTE/2、WavetableではREMOTE/3。必ずswap後にmodules.controlsで解決する。LFOは16th note＋SyncでRATEにlog10(0.25)を渡すと表示0.25。tools/polymer_lead.py --fx は2台の子と親FXを構築する。
+- Polymer の Wavetable は unison_model と phase_mode を波形の列挙値から取得。Unison の有効IDは 1/3/5/7/16。Low-pass LD の Slope はラベル "12"/"18"/"24" と数値ID 2/3/4 を区別する。POST_FX の Distortion は FX/番号/UUID/CONTENTS/DRIVE。変換前にフィルターのモジュールパスを控え、Poly Grid 変換後の grid_add_oscillator で Bitwig の Alt 挿入を使う。元信号と Sawtooth → Mixer → IN の接続を実機照合済み。
+- Multiband FX-3 の Qbi.fab は空帯域を列挙しない。JN で空の LOW_CHAIN、MID_CHAIN、HIGH_CHAIN を取得し device_nested_insert で Tool、Distortion、Amp、Reverb を挿入できる。
+
+- 0.25.0 の doctor は FinishingTool 56件とシンセ初期化・ミキサー・オートメーションの5件を照合する。配置一致でも稼働版は旧版のままの場合がある。未保存タブを保護し、本体再起動後に running_features_match を確認する。
+- [0.25.0 操作例](../bitwig-mcp/tools/PRODUCTION_ACTIONS.md)。合成WAVで reference_compare はリファレンス側を6 dB下げるとLUFS差が約−6、区間比較ではAB.wavとcompare.htmlを生成することを検証済み。試聴ページと番号付きWAVは同じ場所で使う。
+
 - [0.23.1の挿入待機とミキサー](../bitwig-mcp/README.md#ミキサーの一括取得とプラグインのロード待ち0231) は合成テストで検証。device_insert の wait_ready=true で ready=false の場合も挿入済み。inspect で再確認する。mix_analyze の allow_partial=true は照合済みトラックのみを比較し、retry_tracks は同一区間の再試行に使用する。mix_balance は全件成功時のみ提案する。
 
 - [制作工程の5機能](../bitwig-mcp/tools/STUDIO_WORKFLOW.md) は JDK 21 の StudioWorkflowTest で合成 WAV、MCP AudioContent 添付、目標未達時の出力抑止を検証できる。配置済みのファイルと実行中の版は別に確認する。再生中の配置後は旧版のままだったが、完全再起動後に project_snapshot と tools/list で 0.21.0 と追加4ツールを確認。実機では Peak Limiter → Tool の構成で master_finalize の目標未達・job_cancel 時に全リミッター値が復元され、出力先は作成されなかった。

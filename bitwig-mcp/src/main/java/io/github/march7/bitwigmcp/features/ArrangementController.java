@@ -162,9 +162,13 @@ public class ArrangementController {
         return arrangementReader.editArrangerAudio(request);
     }
 
+    public Map<String,Object> nativePresetSearch(String query,java.util.UUID device,int offset,int limit) {
+        return arrangementReader.nativePresetSearch(query,device,offset,limit);
+    }
+
     public Map<String, Object> insertNestedDevice(String project, int track, int parent, String component,
-            java.util.UUID uuid, boolean atStart) {
-        return arrangementReader.insertNestedDevice(project, track, parent, component, uuid, atStart);
+            java.util.UUID uuid, boolean atStart, String preset) {
+        return arrangementReader.insertNestedDevice(project, track, parent, component, uuid, atStart, preset);
     }
 
     public Map<String, Object> nestedDeviceParameters(String project, int track, int parent, String component,
@@ -207,6 +211,35 @@ public class ArrangementController {
     public Map<String, Object> nativeParameters(String project, int track, int device,
             Map<String, ?> values, boolean display) {
         return arrangementReader.nativeParameters(project, track, device, values, display);
+    }
+
+    public Map<String,Object> polymerCurve(String project,int track,int device,Integer layer,String path,java.util.List<?> points) {
+        return arrangementReader.polymerCurve(project,track,device,layer,path,points);
+    }
+
+    public Map<String,Object> polymerLayer(String project,int track,int device,int layer,String action,
+            Map<String,?> values,String source,String target,double amount) {
+        return arrangementReader.polymerLayer(project,track,device,layer,action,values,source,target,amount);
+    }
+
+    public Map<String,Object> phasePatch(String op, String project, int track, int device, String action,
+            Map<String,?> values, String source, String target, double amount) {
+        return arrangementReader.phasePatch(op,project,track,device,action,values,source,target,amount);
+    }
+
+    public Map<String,Object> fm4Patch(String project, int track, int device, String action,
+            Map<String,?> values, String source, String target, double amount) {
+        return arrangementReader.fm4Patch(project, track, device, action, values, source, target, amount);
+    }
+
+    public Map<String, Object> polymerPatch(String project, int track, int device,
+            String action, String source, String target, double amount) {
+        return arrangementReader.polymerPatch(project, track, device, action, source, target, amount);
+    }
+
+    public Map<String, Object> polymerParameters(String project, int track, int device,
+            Map<String, ?> values, boolean display) {
+        return arrangementReader.polymerParameters(project, track, device, values, display);
     }
 
     public Map<String, Object> fm4Parameters(int track, int device, Map<String, Double> values, String projectName) {

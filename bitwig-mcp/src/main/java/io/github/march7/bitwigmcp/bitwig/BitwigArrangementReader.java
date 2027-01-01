@@ -281,9 +281,14 @@ public class BitwigArrangementReader {
 
     private static final String MIDI_IMPORT_OPERATION = "arrangement_import_midi_notes";
 
+    public Map<String,Object> nativePresetSearch(String query,java.util.UUID device,int offset,int limit) {
+        return NativePresetCatalog.local(host.getClass().getClassLoader()).search(query,device,offset,limit);
+    }
+
     public synchronized Map<String, Object> insertNestedDevice(String project, int track, int parent, String component,
-            java.util.UUID uuid, boolean atStart) {
-        return BitwigNestedDevices.insert(this, project, track, parent, component, uuid, atStart);
+            java.util.UUID uuid, boolean atStart, String preset) {
+        var selected = preset == null ? null : NativePresetCatalog.local(host.getClass().getClassLoader()).resolve(preset,uuid);
+        return BitwigNestedDevices.insert(this, project, track, parent, component, uuid, atStart, selected);
     }
 
     public Map<String, Object> nestedDeviceParameters(String project, int track, int parent, String component,
@@ -352,6 +357,35 @@ public class BitwigArrangementReader {
     public Map<String, Object> nativeParameters(String project, int track, int device,
             Map<String, ?> values, boolean display) {
         return NativeDeviceParameters.execute(this, project, track, device, values, display);
+    }
+
+    public Map<String,Object> polymerCurve(String project,int track,int device,Integer layer,String path,java.util.List<?> points) {
+        return ScrawlCurve.run(this,project,track,device,layer,path,points);
+    }
+
+    public Map<String,Object> polymerLayer(String project,int track,int device,int layer,String action,
+            Map<String,?> values,String source,String target,double amount) {
+        return Polymer.layer(this,project,track,device,layer,action,values,source,target,amount);
+    }
+
+    public Map<String,Object> phasePatch(String op, String project, int track, int device, String action,
+            Map<String,?> values, String source, String target, double amount) {
+        return PhasePatch.execute(this, op,project,track,device,action,values,source,target,amount);
+    }
+
+    public Map<String,Object> fm4Patch(String project, int track, int device, String action,
+            Map<String,?> values, String source, String target, double amount) {
+        return Fm4Patch.execute(this, project, track, device, action, values, source, target, amount);
+    }
+
+    public Map<String, Object> polymerPatch(String project, int track, int device,
+            String action, String source, String target, double amount) {
+        return Polymer.edit(this, project, track, device, action, source, target, amount);
+    }
+
+    public Map<String, Object> polymerParameters(String project, int track, int device,
+            Map<String, ?> values, boolean display) {
+        return NativeDeviceParameters.execute(this, project, track, device, values, display, false, null, true);
     }
 
     public Map<String, Object> fm4Parameters(int track, int device, Map<String, Double> values, String projectName) {

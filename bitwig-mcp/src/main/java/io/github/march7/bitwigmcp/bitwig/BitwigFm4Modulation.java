@@ -140,7 +140,7 @@ final class BitwigFm4Modulation {
         return "CONTENTS/OP" + operator + "_MOD";
     }
 
-    private static Object route(Object source, Object target) throws ReflectiveOperationException {
+    static Object route(Object source, Object target) throws ReflectiveOperationException {
         for (Object mapping : asList(invoke(source, "fsT"))) {
             if (invoke(invoke(mapping, "sKf"), "Pc") == target) {
                 return mapping;

@@ -21,7 +21,12 @@ final class NativeDeviceParameters {
 
     static Map<String,Object> execute(BitwigArrangementReader reader,String projectName,int track,int index,
             Map<String,?> values,boolean display,boolean preview,String expectedName) {
-        return reader.readProject(OP, (project, noteType, group) -> {
+        return execute(reader,projectName,track,index,values,display,preview,expectedName,false);
+    }
+
+    static Map<String,Object> execute(BitwigArrangementReader reader,String projectName,int track,int index,
+            Map<String,?> values,boolean display,boolean preview,String expectedName,boolean polymer) {
+        return reader.readProject(polymer ? "polymer_parameters" : OP, (project, noteType, group) -> {
             BitwigFm4.requireProject(project, projectName, OP);
             List<Object> tracks = new ArrayList<>();
             collectArrangerTracks(invoke(project, "getTrackGroup"), group, tracks);
@@ -34,59 +39,77 @@ final class NativeDeviceParameters {
                 throw invalid("Expected a native Bitwig device");
             if(expectedName!=null && !expectedName.equalsIgnoreCase((String)invoke(device,"aG_")))
                 throw invalid("Device changed before write");
+            if (polymer && !Polymer.ID.equals(invoke(device, "DkT").toString()))
+                throw invalid("Expected a Polymer device");
             var parameters = parameters(device,loader);
-            var edits = new LinkedHashMap<String, Double>();
-            for (var entry : values.entrySet()) {
-                String key = entry.getKey();
-                var parameter = parameters.get(key);
-                if (parameter == null) throw invalid("Unknown native parameter: " + key);
-                if (automated(parameter.atom())) throw invalid("Automation exists on " + key);
-                double value;
-                if (entry.getValue() instanceof String raw) {
-                    if (parameter.toggle() || parameter.labels()!=null || raw.length()>64)
-                        throw invalid("Use a numeric choice for "+key);
-                    String current=String.valueOf(invoke(parameter.atom(),"Zab"));
-                    value=parseInput(loader,parameter.atom(),ParameterUnits.input(raw,current));
-                } else {
-                    value=MixSession.number(entry.getValue());
-                    if (display && !parameter.toggle() && parameter.labels() == null) {
-                        value = parseDisplay(loader, parameter.atom(), key, value);
-                    }
-                }
-                if (!parameter.accepts(value)) throw invalid("Value outside native range: " + key);
-                edits.put(key, value);
-            }
-            if (!preview && !edits.isEmpty()) {
-                Class<?> sourceType = loader.loadClass("com.bitwig.ramona.core.nFb");
-                Object source = loader.loadClass("GGv").getField("DkT").get(null);
-                modifyProject(project, () -> {
-                    for (var edit : edits.entrySet())
-                        parameters.get(edit.getKey()).set(edit.getValue(), sourceType, source);
-                    return null;
-                });
-            }
-            var rows = new ArrayList<Map<String, Object>>();
-            for (var entry : parameters.entrySet()) {
-                String key = entry.getKey();
-                if (!edits.isEmpty() && !edits.containsKey(key)) continue;
-                var parameter = entry.getValue();
-                var row = new LinkedHashMap<>(parameter.snapshot(key));
-                row.put("automated", automated(parameter.atom()));
-                if (edits.containsKey(key)) {
-                    row.put("requested",values.get(key));
-                    row.put("requested_native",edits.get(key));
-                }
-                if (!preview && edits.containsKey(key)) {
-                    double actual = parameter.value();
-                    if (!Double.isFinite(actual) || Math.abs(actual - edits.get(key)) > 1e-6)
-                        throw new BitwigApiException(ErrorCode.OPERATION_FAILED, OP,
-                            "Readback mismatch on " + key + ": " + actual + ". Inspect the device before retrying.");
-                }
-                rows.add(row);
-            }
-            return Map.of("track_index", track, "device_index", index, "device_name", invoke(device, "aG_"),
-                "device_uuid", invoke(device, "DkT").toString(), "parameters", rows, "verified", !preview && !edits.isEmpty());
+            var patch = polymer ? Polymer.read(device,loader,parameters) : null;
+            return apply(project,track,index,device,loader,parameters,patch,values,display,preview);
         });
+    }
+
+    static Map<String,Object> apply(Object project, int track, int index, Object device, ClassLoader loader,
+            Map<String,BitwigNativeParameter> parameters, Polymer.Patch patch, Map<String,?> values,
+            boolean display, boolean preview) throws ReflectiveOperationException {
+        var edits = new LinkedHashMap<String, Double>();
+        for (var entry : values.entrySet()) {
+            String key = entry.getKey();
+            var parameter = parameters.get(key);
+            if (parameter == null) throw invalid("Unknown native parameter: " + key);
+            if (automated(parameter.atom())) throw invalid("Automation exists on " + key);
+            double value;
+            if (patch != null && parameter.labels()!=null && entry.getValue() instanceof String label) {
+                value = choice(parameter.labels(),label);
+            } else if (entry.getValue() instanceof String raw) {
+                if (parameter.integer()) throw invalid("Use an integer for "+key);
+                if (parameter.toggle() || parameter.labels()!=null || raw.length()>64)
+                    throw invalid("Use a numeric choice for "+key);
+                String current=String.valueOf(invoke(parameter.atom(),"Zab"));
+                value=parseInput(loader,parameter.atom(),ParameterUnits.input(raw,current));
+            } else {
+                value=MixSession.number(entry.getValue());
+                if (display && !parameter.toggle() && parameter.labels() == null) {
+                    value = parseDisplay(loader, parameter.atom(), key, value);
+                }
+            }
+            if (!parameter.accepts(value)) throw invalid("Value outside native range: " + key);
+            edits.put(key, value);
+        }
+        if (!preview && !edits.isEmpty()) {
+            Class<?> sourceType = loader.loadClass("com.bitwig.ramona.core.nFb");
+            Object source = loader.loadClass("GGv").getField("DkT").get(null);
+            modifyProject(project, () -> {
+                for (var edit : edits.entrySet())
+                    parameters.get(edit.getKey()).set(edit.getValue(), sourceType, source);
+                return null;
+            });
+        }
+        var rows = new ArrayList<Map<String, Object>>();
+        for (var entry : parameters.entrySet()) {
+            String key = entry.getKey();
+            if (!edits.isEmpty() && !edits.containsKey(key)) continue;
+            var parameter = entry.getValue();
+            var row = new LinkedHashMap<>(parameter.snapshot(key));
+            row.put("automated", automated(parameter.atom()));
+            if (edits.containsKey(key)) {
+                row.put("requested",values.get(key));
+                row.put("requested_native",edits.get(key));
+            }
+            if (!preview && edits.containsKey(key)) {
+                double actual = parameter.value();
+                if (!Double.isFinite(actual) || Math.abs(actual - edits.get(key)) > 1e-6)
+                    throw new BitwigApiException(ErrorCode.OPERATION_FAILED, OP,
+                        "Readback mismatch on " + key + ": " + actual + ". Inspect the device before retrying.");
+            }
+            rows.add(row);
+        }
+        var response = new LinkedHashMap<String,Object>(Map.of("track_index", track, "device_index", index, "device_name", invoke(device, "aG_"),
+            "device_uuid", invoke(device, "DkT").toString(), "parameters", rows, "verified", !preview && !edits.isEmpty()));
+        if (patch != null && edits.isEmpty()) {
+            response.put("modules",patch.modules());
+            response.put("sources",patch.sources().keySet());
+            response.put("routes",patch.routes());
+        }
+        return response;
     }
 
     static Map<String,BitwigNativeParameter> parameters(Object device,ClassLoader loader) throws ReflectiveOperationException {
@@ -96,16 +119,27 @@ final class NativeDeviceParameters {
             if (parameters.containsKey(path)) continue;
             Object atom = invoke(device, "lmR", new Class<?>[]{String.class}, path);
             if (indexed.isInstance(atom)) {
-                // IDs need not be zero-based or consecutive (Delay-2 uses 1..16).
-                var labels = new TreeMap<Integer,String>();
-                for (Object choice : asList(invoke(invoke(atom, "apG"), "fab"))) {
-                    labels.put((Integer) invoke(choice, "DkT"), String.valueOf(invoke(choice, "gfE")));
-                }
-                if (!labels.isEmpty()) parameters.put(path, new BitwigNativeParameter(atom, false,
-                    labels.firstKey(), labels.lastKey(), labels));
+                var parameter = indexedParameter(atom);
+                if (parameter != null) parameters.put(path, parameter);
             }
         }
         return parameters;
+    }
+
+    static BitwigNativeParameter indexedParameter(Object atom) throws ReflectiveOperationException {
+        // IDs need not be zero-based or consecutive (Delay-2 uses 1..16).
+        var labels = new TreeMap<Integer,String>();
+        for (Object choice : asList(invoke(invoke(atom, "apG"), "fab"))) {
+            labels.put((Integer) invoke(choice, "DkT"), String.valueOf(invoke(choice, "gfE")));
+        }
+        return labels.isEmpty() ? null : new BitwigNativeParameter(atom, false,
+            labels.firstKey(), labels.lastKey(), labels);
+    }
+
+    static int choice(Map<Integer,String> labels,String label) {
+        var matches = labels.entrySet().stream().filter(e -> e.getValue().equalsIgnoreCase(label)).toList();
+        if (label.isBlank() || matches.size()!=1) throw invalid("Use a unique label or numeric choice ID");
+        return matches.getFirst().getKey();
     }
 
     static boolean automated(Object atom) throws ReflectiveOperationException {
