@@ -1192,7 +1192,9 @@ Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Sin
 
 ### Companion のピアノロール
 
-[編集画面](../X-TOUCH%20MINI%20Companion/README.md#選択した-midi-クリップの編集)では、`arrangement_selected_note_clips` に `editor: true` を渡します。単独選択した編集可能なクリップには `edit_revision` が返ります。`arrangement_edit_midi_notes` にその値を `expected_revision` として渡すと、選択・配置・ノート内容・トラックとクリップの番号を検査してから編集します。表示順ではなく、直近の取得結果の `note_index` を使い、編集後に再取得してください。
+[編集画面](../X-TOUCH%20MINI%20Companion/README.md#選択した-midi-クリップの編集)では、`arrangement_selected_note_clips` に `editor: true` を渡します。単独選択した編集可能なクリップには `edit_revision` が返ります。複数の MIDI クリップを選択すると `edit_options` に編集可能な対象ごとの `edit_track`、`edit_clip`、`edit_revision` が返ります。`arrangement_edit_midi_notes` にその値を `expected_revision` として渡すと、選択・配置・ノート内容・トラックとクリップの番号を検査してから編集します。表示順ではなく、直近の取得結果の `note_index` を使い、編集後に再取得してください。
+
+`edit_expression` が有効な対象では、`arrangement_event_expression` に `expected_revision` を指定し、`note_index` を `event_index` として渡します。読み取った `curve_revision` を `expected_curve` に指定して `points` を送ると、対象とカーブが一致する場合にだけ置換します。
 
 `arrangement_preview_note` は `expected_revision` と `midi_note` を受け取り、対象トラックと選択トラックの照合後に短く試聴します。空の引数で停止し、停止要求がない場合も450ミリ秒後にノートオフを送ります。
 

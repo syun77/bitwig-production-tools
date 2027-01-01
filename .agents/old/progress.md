@@ -1976,3 +1976,60 @@
 ## Companion ピアノロール Phase 4
 - 完了。App、CompareModel、CompareScale、CompareTransport、RollEditor、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。比較と監視処理を共通化し、独立接続の再生線、自動追従、主音とスケール背景を追加。実機でNew 1の空クリップ、C Major、再生中の9位置、停止後0拍、クリップ不変を確認。
 - 最終整理で追従位置を分離。中央から6拍へ進むと表示内のため追従せず、先頭から直接6拍へ移ると末尾で制限されることを確認。./swift-local build、swiftc代替11件、非表示AppKitの中央・末尾・追従オフ・色・ゴースト・編集、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。新版起動と61178待受確認。実機コントローラーとXCTestは未確認。
+
+## Companion ピアノロール Phase 5
+- 完了。ClipComparison、RollChanges、RollEditor、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。⌘B、内部コピー・切り取り・貼り付け、目盛り指定、矢印移動、左端伸縮、M、分割を実装。貼付の対象は取得可能な基本属性に限定。
+- 最終整理でコピー時の属性継承を簡素化し分割線・貼付位置を明示。./swift-local build、swiftcの代替アサーション13件、非表示AppKitのマウス・キーボード送信、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。新版起動と61178待受確認。Bitwigは選択先が4音のため読取のみ。実機残検証はPROGRESS.md。
+
+## Companion ピアノロール Phase 6
+- RollTransform、RollEditor、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。レガート、クオンタイズ、等分割、比例伸縮、時間・音程反転と確定前の表示を実装。実機の4音は6種の表示用データ作成と取消後に版・内容一致。実機書込は未実施。
+- 最終整理で選択変更時の破棄とスナップ変更時の再計算を追加。./swift-local build、swiftc代替15件、非表示AppKitで操作ロック・Esc・範囲外拒否・Return一括送信・既存操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。新版起動と61178待受確認。実機残検証はPROGRESS.md。
+
+## Companion ピアノロール Phase 7
+- 完了。RollTransform、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。ストラム、ヒューマナイズ、ベロシティ幅と増減、音長倍率と加減をプレビューに統合。実機は選択4音のプレビューと取消後に版と内容一致。初期設定でストラム、ベロシティは変化なし。書込なし。
+- 最終整理で強弱単独時の時間保持と状態案内を改善。./swift-local build、swiftc代替18件、非表示AppKitの4設定欄・Esc・強弱の一括送信・既存操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。新版起動と61178待受確認。残検証はPROGRESS.md。
+
+## Companion ピアノロール Phase 8
+- 完了。RollHarmony、RollEditor、RollChanges、RollTransform、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。音階スナップと選択音補正、11種の固定スタンプとダイアトニック2種、転回、コード表示を追加。実機はC Major、既存4音で補正プレビューと取消、版と内容一致。和音なしのため転回は無変更。書込なし。
+- 最終整理で試聴重複の削除、転回0の案内と入力中の和音名を調整。./swift-local build、swiftc代替20件、非表示AppKitでコード入力・補正・ドラッグ・既存操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。新版起動と61178待受を確認。残検証はPROGRESS.md。
+
+## Companion ピアノロール Phase 9
+- 完了。RollTimeline、RollEditor、PianoRoll、RollEditorTests、README、PIANO_ROLL更新。タイムバー、区間ループ、縦横・範囲ズーム、単音スクラブを実装。New 1の既存4音は無変更。実機で2回検証し、各回1〜2拍（0起点）の折返し、停止、元のループ無効・0〜8拍への復元、検証用seekで元の再生位置に戻したことを確認。
+- 最終整理で外部変更拒否・ズーム倍率・再生状態の型を調整。./swift-local build、swiftc代替23件、非表示AppKitの逆向き区間選択・スクラブ・ズーム・全体表示・従来操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。新版起動と61178待受確認。物理入力と音声の実測は未確認。
+
+## Companion ピアノロール Phase 10
+- 実装・導入完了。CompanionのApp、RollEditor、RollTimeline、PianoRoll、Peaks、Waveform、RollLayers、RollExpression、RollEditorTests、README、PIANO_ROLLを更新。複数ゴースト、音声背景、選択中の編集先切替と5種のノート表現。MCPのBitwigArrangementReader/Midi、BitwigArrangerExpression、ArrangementMidiEditTool、ArrangerExpressionTool、ArrangerExpressionRequest、SelectionTest、READMEに複数選択と表現の版照合を追加。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 176件合格。build/pre-phase10.EbwrcIへ退避、配置・cmp・再起動後に実機で同一トラックの2クリップをSwiftで切替。両方の5種を読み取り、許可された2番目のPanのみ+25%→読戻し→空へ復元。両方のPan、ノート情報一致。プロジェクト保存なし。
+- 最終整理で背景・表現ファイル分割、近傍1点の削除と参照以外の初期選択を追加。./swift-local build、XCTestなしのためswiftc代替24件、AppKitで合成ステレオ波形・ゴースト重複防止・既存操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。新版起動と61178待受確認。別トラック実機とPan以外の書き込みは未検証。
+
+## Companion ピアノロール Phase 11
+- 実装・導入完了。設計書の続きとして選択和音のアルペジエーターを追加。RollTransform、RollEditor、RollChanges、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。4方向、1〜4 oct、ゲート、スナップ、⌥A、元音不足・衝突時の適用停止を実装。
+- 最終整理で展開後の音域順、スナップ再計算とコード再解析の条件、音域警告を調整。./swift-local build、XCTestの代わりにswiftcで26件、非表示AppKitで⌥A・スナップ・Esc・Return・一括送信、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check合格。新版の61178待受確認。実機は各1音の2クリップで1/32・2 octの2音プレビューと元データ一致を確認。プロジェクト変更なし。
+
+## Companion ピアノロール Phase 12
+- 実装・導入完了。RollTransform、RollEditor、PianoRoll、RollEditorTests、README、PIANO_ROLL更新。選択ノートのスイング（⌥S）、基準点、25〜75%、プリセット、補助線、アルペジエーターのゲート連動。最終整理でペア計算をRollSwingに集約、キー判定を簡素化、範囲外テストを追加。
+- ./swift-local build、XCTest代替swiftc 29件、非表示AppKitで⌥S・スナップ・Esc・Return・一括送信と従来操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。実機の選択2件各1音で1/16・60%のプレビューと再取得一致を確認。書き込みなし。新版で61178待受を確認。
+
+## Companion ピアノロール Phase 13
+- 実装・導入完了。RollSelection、PianoRoll、RollEditorTests、README、PIANO_ROLL更新。鍵盤音域、⇧⌘の矩形・音域反転、⌘I、指定区間、同属性、最高・最低・偶数発音・ミュート・スケール外の選択を追加。
+- 最終整理で選択対象の共通化、音域の表示、選択ドラッグ中の不要な衝突検査省略。./swift-local build、XCTest代替swiftc 31件、非表示AppKitで選択・反転・取消・加工中のロック・書込と試聴なし・従来操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。実機で各1音の2クリップを読み取り、最高音と反転結果、再取得一致を確認。新版起動と61178待受確認。
+
+## Companion ピアノロール Phase 14
+- 数値編集を実装・導入。RollProperties、RollChanges、RollEditor、RollTransform、PianoRoll、RollEditorTests、README、PIANO_ROLL更新。⌥P・ダブルクリック、選択先頭と最低音を基準とする移動、長さ、強弱、リリース、チャンネル、ミュートを追加。既存拡張を使用。
+- 最終整理でキーと表示定義を統合し、入力欄を最新設定の個別フィールドに接続。./swift-local build、XCTest代替swiftc 34件、非表示AppKitで起動・複数欄の連続指定とクリア・無効値・取消・一括反映と既存操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。実機2件各1音の値とVEL/OFFプレビュー、再読取一致を確認。書き込みなし。新版起動、61178待受確認。
+
+## Companion ピアノロール Phase 15
+- 実装・導入完了。RollTransform、RollChanges、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。⌥G、隣接音の結合、許容間隔、先頭または最大VEL、末尾リリース、先頭の更新と後続削除を一括処理。最終整理で警告に削除数を表示し、レーン別判定・末尾リリース未取得時の先頭値維持を整理。
+- ./swift-local build、XCTest代替swiftc 38件、非表示AppKitで結合・取消・適用拒否・選択変更・一括送信と既存操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。実機の選択2クリップ各1音は結合不可で送信なし、再取得一致。新版起動と61178待受確認。実機での結合書込は未検証。
+
+## Companion ピアノロール Phase 16
+- 実装・導入完了。RollTransform、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。⌥Vで4種類の強弱カーブ、開始・終了、適用量、左右反転、VELのShiftドラッグ直線入力とガイド。最終整理で表示座標の共通化、描画用の範囲保持、従来の手描き補間を確認。
+- ./swift-local build、XCTest代替swiftc 41件、非表示AppKitで起動・取消・確定・逆方向・引き返し・選択と従来操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。実機では各1音の2クリップで適用不可の案内と再読取一致。書き込みなし。新版起動と61178待受確認。
+
+## Companion ピアノロール Phase 17
+- 実装・導入完了。RollTransform、RollEditor、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。⌥Rで1〜32回のフレーズ反復、フレーズ長・スナップ倍数・区間長、移調とVEL増減を追加。最終整理で⌘Bの間隔計算を共通化し、スナップ有効条件、追加数、上限超過時のコード解析を調整。
+- ./swift-local build、XCTest代替swiftc 44件、非表示AppKitで起動・スナップ・区間・取消・一括複製と従来操作、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。実機は各1音の2クリップで0.5拍ごとに3回、+2半音・VEL−8のプレビューと送信前のcopyのみの差分・再読取一致を確認。書き込みなし。新版起動と61178待受確認。
+
+## Companion ピアノロール Phase 18
+- キーボードのステップ入力を実装・導入。RollStep、RollEditor、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。最終整理で末尾の戻し、入力中のスタンプとコード再解析、送信準備失敗時の下書き保持を調整。
+- ./swift-local build、XCTest代替swiftc 47件、非表示AppKitと模擬MCPで和音・延長・休符・戻し・試聴停止・取消・一括適用、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。実機4音のクリップで2音追加の下書きを生成し再取得一致。新版起動と61178待受確認。実書込は未実施。

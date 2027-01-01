@@ -34,6 +34,7 @@ final class BitwigArrangementMidi {
             Map<String, Object> selection = Map.of();
             if (request.expectedRevision() != null) {
                 selection = BitwigArrangementReader.editorSelection(project, noteClipClass, groupClass);
+                selection = BitwigArrangementReader.editorTarget(selection, request.expectedRevision());
                 requireRevision(request, selection);
             }
             List<Object> tracks = new ArrayList<>();

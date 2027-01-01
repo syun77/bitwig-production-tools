@@ -219,3 +219,5 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - ピアノロールの一括編集は editor=true の edit_batch を確認する。batch 内の note_index は全て同じ版の元配列を使う。実機で三連符の和音を複製し、古い版の拒否と無変更を確認。三連符の開始位置は 1.333333015 などで戻るため、表示上の位置照合では浮動小数の完全一致を避ける。
 
 - ループ編集では、選択応答の loop がない場合はクリップの反復が無効。editor=true の edit_loop_start / edit_loop_length は丸め前の値。再生開始とループ開始が一致し、全音が1周期に収まる場合だけ編集できる。実機で4拍のクリップに2拍ループを設定し、4音が比較表示で8音に展開されることと境界超過の拒否を確認。
+
+- arrangement_selected_note_clips の editor=true で複数選択時は edit_options の各候補の版を使用。実機の2クリップで arrangement_event_expression の expected_revision と expected_curve を指定して Pan を+25%に置換、points=[]で空に戻し、他方とノートの不変を確認した。

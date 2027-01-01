@@ -20,6 +20,13 @@ final class BitwigArrangerExpression {
 
     static Map<String, Object> execute(BitwigArrangementReader reader, ArrangerExpressionRequest request) {
         return reader.readProject(OPERATION, (project, noteClipType, groupType) -> {
+            if (request.revision() != null) {
+                var target = BitwigArrangementReader.editorTarget(
+                    BitwigArrangementReader.editorSelection(project, noteClipType, groupType), request.revision());
+                if (!request.revision().equals(target.get("edit_revision"))
+                        || !Integer.valueOf(request.track()).equals(target.get("edit_track"))
+                        || !request.clip().equals(target.get("edit_clip"))) throw invalid("編集対象が変わりました");
+            }
             ClassLoader loader = project.getClass().getClassLoader();
             List<Object> tracks = new ArrayList<>();
             collectArrangerTracks(invoke(project, "getTrackGroup"), groupType, tracks);
@@ -38,6 +45,8 @@ final class BitwigArrangerExpression {
             Class<?> unitType = loader.loadClass(API + "parameter.Unit");
             Object unit = unitType.getField(request.kind().unit).get(null);
             if (request.replacement() != null) {
+                if (request.revision() != null && !curveRevision(readPoints(expression, unit, loader))
+                        .equals(request.curveRevision())) throw invalid("表現が変更されました。再取得してください");
                 double duration = doubleValue(invoke(event, "getDuration"));
                 for (Point point : request.replacement()) {
                     if (point.beat() > duration + 1e-6) {
@@ -56,10 +65,20 @@ final class BitwigArrangerExpression {
                     return null;
                 });
             }
-            return Map.of("track_index", request.track(), "event_index", request.eventIndex(),
+            var points = readPoints(expression, unit, loader);
+            return Map.of("curve_revision", curveRevision(points), "track_index", request.track(), "event_index", request.eventIndex(),
                 "expression", request.kind().name().toLowerCase(java.util.Locale.ROOT),
-                "unit", request.kind().unit, "points", readPoints(expression, unit, loader));
+                "unit", request.kind().unit, "points", points);
         });
+    }
+
+    private static String curveRevision(List<Map<String, Object>> points) {
+        var coordinates = java.nio.ByteBuffer.allocate(points.size() * 16);
+        for (var point : points) {
+            coordinates.putDouble(((Number) point.get("beat")).doubleValue());
+            coordinates.putDouble(((Number) point.get("value")).doubleValue());
+        }
+        return java.util.UUID.nameUUIDFromBytes(coordinates.array()).toString();
     }
 
     private static Object findClip(List<?> clips, Class<?> noteClip, ClassLoader loader, ArrangerExpressionRequest request)

@@ -68,6 +68,22 @@ class SelectionTest {
         org.junit.jupiter.api.Assertions.assertNull(linked.get("edit_revision"));
     }
 
+    @Test void resolvesOnlyTheRequestedSelectedClip() throws Exception {
+        var a = new Midi(new Object(), new Content(new Timeline(List.of())), 0);
+        var b = new Midi(new Object(), new Content(new Timeline(List.of())), 8);
+        var project = new Project(new Group(List.of(
+            new Track(new Timeline(List.of(a))), new Track(new Timeline(List.of(b))))));
+        var state = BitwigArrangementReader.mapSelection(project, Midi.class, Group.class,
+            List.of(b.getTarget(), a.getTarget()), "doc", false, true);
+        var options = (List<?>) state.get("edit_options");
+        assertEquals(2, options.size());
+        var second = (java.util.Map<?, ?>) options.get(1);
+        var target = BitwigArrangementReader.editorTarget(state, (String) second.get("edit_revision"));
+        assertEquals(1, target.get("edit_track"));
+        assertEquals(true, target.get("edit_expression"));
+        assertEquals(true, BitwigArrangementReader.editorTarget(state, "expired").isEmpty());
+    }
+
     @Test void matchesByIdentityAcrossTracksAndPreservesMidiIndices() throws Exception {
         var shared = new Content(new Timeline(List.of()));
         var first = new Midi(new String("same"), shared, 0);

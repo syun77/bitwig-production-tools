@@ -1,37 +1,58 @@
 import SwiftUI
 
 struct EditorNote: Equatable {
-  let index: Int?
+  var index: Int?
   var beat, length: Double
   var key: Int
-  let channel: Int
+  var channel: Int
   var muted = false
   var velocity = 0.8
+  var releaseVelocity: Double?
+  var copyFrom: Int?
   var end: Double { beat + length }
 }
 
 struct EditorClip: Equatable {
   let target, revision, title: String
+  var menuTitle: String { "\(track + 1).\(clip + 1)  \(title)" }
   let track, clip: Int
   let length, sourceStart, arrangementStart, arrangementLength: Double
   let document: String
   let contentRef: String?
   let looping: Bool
   let notes: [EditorNote]
-  let supportsBatch: Bool
+  let supportsBatch, supportsExpression: Bool
+
+  static func matches(_ data: Fields, revision: String) -> Bool {
+    (data["edit_options"] as? [Fields] ?? [data]).contains { $0["edit_revision"] as? String == revision }
+  }
+
+  static func choices(_ data: Fields) throws -> [EditorClip] {
+    guard let options = data["edit_options"] as? [Fields] else { return [try EditorClip(data)] }
+    let selection = try ClipSelection.decode(JSONSerialization.data(withJSONObject: data))
+    let choices = try options.map { try EditorClip($0, selection: selection) }
+    guard !choices.isEmpty else { throw MCPFailure(message: "編集可能な MIDI クリップを選択してください") }
+    return choices
+  }
 
   init(_ data: Fields) throws {
     let selection = try ClipSelection.decode(JSONSerialization.data(withJSONObject: data))
+    guard selection.tracks.count == 1, selection.tracks.first?.clips.count == 1
+    else { throw MCPFailure(message: "MIDI クリップを1つ選択してください。複数選択には拡張の更新が必要です") }
+    try self.init(data, selection: selection)
+  }
+
+  private init(_ data: Fields, selection: ClipSelection) throws {
     guard !selection.truncated, selection.excluded == 0, selection.unmatched == 0,
-      selection.tracks.count == 1, let row = selection.tracks.first,
-      row.clips.count == 1, let item = row.clips.first, item.notes.count == item.contentNoteCount
+      let row = selection.tracks.first(where: { $0.index == data["edit_track"] as? Int }),
+      let item = row.clips.first(where: { $0.index == data["edit_clip"] as? Int }), item.notes.count == item.contentNoteCount
     else { throw MCPFailure(message: "アレンジャーで MIDI クリップを1つ選択してください") }
     if let error = data["edit_error"] as? String { throw MCPFailure(message: error) }
     guard let token = data["edit_revision"] as? String, !token.isEmpty,
       let identity = data["edit_target"] as? String,
-      item.durationBeats > 0, item.durationBeats <= 32768,
-      data["edit_track"] as? Int == row.index, data["edit_clip"] as? Int == item.index
+      item.durationBeats > 0, item.durationBeats <= 32768
     else { throw MCPFailure(message: "編集対象を照合できません。Bitwig MCP の更新とクリップの範囲を確認してください") }
+    supportsExpression = data["edit_expression"] as? Bool == true
     supportsBatch = data["edit_batch"] as? Bool == true
     target = identity
     revision = token
@@ -62,7 +83,7 @@ struct EditorClip: Equatable {
         (0...15).contains(channel), (0...127).contains($0.midiNote), $0.durationBeats > 0
       else { throw MCPFailure(message: "ノート情報が不完全です") }
       return EditorNote(index: i, beat: $0.contentBeat - offset, length: $0.durationBeats,
-        key: $0.midiNote, channel: channel, muted: $0.muted == true, velocity: $0.velocity)
+        key: $0.midiNote, channel: channel, muted: $0.muted == true, velocity: $0.velocity, releaseVelocity: $0.releaseVelocity)
     }
     guard Set(notes.map(\.index)).count == notes.count else { throw MCPFailure(message: "ノート番号が重複しています") }
   }
@@ -103,14 +124,63 @@ enum RollSnap: String, CaseIterable {
     case .free: return 1.0 / 960
     }
   }
+  var patternStep: Double { self == .free ? RollSnap.sixteenth.step : step }
   func snap(_ beat: Double) -> Double { (beat / step).rounded() * step }
 }
 
 @MainActor
 final class RollEditor: ObservableObject {
-  @Published private(set) var clip: EditorClip?
+  @Published private(set) var clip: EditorClip? {
+    didSet {
+      if clip != oldValue {
+        previewEdit = nil
+        if steps != nil {
+          cancelSteps()
+          message = "クリップの変更によりステップ入力を取り消しました"
+        }
+      }
+    }
+  }
+  @Published private(set) var previewEdit: RollPreview?
+  @Published var steps: RollStep?
+  @Published var stepBase = 60
+  var editingLocked: Bool { busy || previewEdit != nil || steps != nil }
+
+  func beginTransform(_ tool: RollTransform) {
+    previewTransform(RollSettings(tool: tool, swing: tool == .swing ? 60 : 50))
+  }
+
+  func previewTransform(_ settings: RollSettings) {
+    guard let clip, steps == nil, !selected.isEmpty, !busy, !dragging, !waitingForTarget else { return }
+    var settings = settings
+    if settings.tool == .repeatPhrase {
+      settings.repeats.rangeLength = timeSelection.map { $0.upperBound - $0.lowerBound }
+    }
+    if settings.tool == .scaleSnap {
+      guard let scale else { message = "Bitwig のスケールを取得できません"; return }
+      settings.scale = scale
+    }
+    message = ""
+    previewEdit = RollPreview(clip: clip, selected: selected, settings: settings, snap: snap, chordMode: chordMode)
+  }
+
+  func cancelTransform() { previewEdit = nil }
+
+  func applyTransform() {
+    guard let previewEdit, previewEdit.issue == nil else { return }
+    cancelTransform()
+    commit(previewEdit.change, revision: previewEdit.revision)
+  }
   @Published private(set) var playback: CompareTransport?
-  @Published private(set) var scale: CompareScale?
+  @Published private(set) var scale: CompareScale? {
+    didSet {
+      if scale != oldValue, previewEdit?.settings.tool == .scaleSnap { cancelTransform() }
+    }
+  }
+  @Published var chordMode = ChordMode.simultaneous
+  @Published var snapPitch = false
+  @Published var stamp = RollStamp.major
+  var inputScale: CompareScale? { snapPitch ? scale : nil }
   @Published var following = true
   @Published var showScale = true
   private var monitor: Task<Void, Never>?
@@ -128,29 +198,104 @@ final class RollEditor: ObservableObject {
     if playback != value { playback = value }
   }
 
-  @Published var snap = RollSnap.sixteenth
-  @Published var zoom = 96.0
+  @Published var snap = RollSnap.sixteenth {
+    didSet {
+      if let settings = previewEdit?.settings, settings.usesSnap, oldValue != snap {
+        previewTransform(settings)
+      }
+    }
+  }
+  @Published var zoom = 96.0 { didSet { zoomRange = nil } }
+  @Published var rowHeight = 19.0
+  @Published var timeSelection: Range<Double>?
+  @Published private(set) var activeLoop: RollLoop?
+  @Published var zoomRange: Range<Double>?
+  @Published var fitRequest = 0
+  func fit(_ range: Range<Double>?) {
+    if range == nil { zoom = 0; rowHeight = 19 }
+    zoomRange = range
+    following = false
+    fitRequest += 1
+  }
+
+  func toggleLoop() {
+    guard let clip, !editingLocked, !dragging, !waitingForTarget,
+      activeLoop != nil || timeSelection != nil else { return }
+    message = ""
+    pending = .loop(clip, timeSelection, activeLoop)
+    submission = RollChanges()
+  }
   @Published var audition = true { didSet { if !audition { sound(nil) } } }
   @Published var message = ""
   @Published var previewError = ""
-  @Published var brush = false
-  @Published var selected = Set<Int>()
+  enum Tool { case pencil, brush, split, stamp }
+  @Published var tool = Tool.pencil
+  @Published var insertion: Double?
+  @Published private(set) var clipboard: [EditorNote] = []
+  @Published var selected = Set<Int>() {
+    didSet { if oldValue != selected { cancelTransform() } }
+  }
   @Published var dragging = false
   @Published private(set) var submission: RollChanges?
   var busy: Bool { submission != nil }
   @Published var lastLength: Double?
   @Published var inputVelocity = 102
-  @Published var ghost: RollGhost?
+  @Published private(set) var choices: [EditorClip] = []
+  func switchClip(_ option: EditorClip) {
+    guard !editingLocked, !dragging, choices.contains(option), clip?.target != option.target else { return }
+    sound(nil)
+    selected = []
+    resetPosition()
+    clip = option
+  }
+
+  private func resetPosition() {
+    timeSelection = nil
+    zoomRange = nil
+    insertion = nil
+    lastLength = nil
+    waveOffset = 0
+    message = ""
+    previewError = ""
+  }
+
+  @Published var waveform: RollWave?
+  @Published var waveOpacity = 0.24
+  @Published var waveOffset = 0.0
+  @Published var waveURL: URL?
+  @Published var ghosts: [RollGhost] = [] {
+    didSet { if waitingForTarget { cancelTransform(); cancelSteps() } }
+  }
   @Published var ghostOpacity = 0.36
   @Published var absoluteGhost = false
 
   var waitingForTarget: Bool {
-    guard let ghost, let clip else { return false }
-    return !ghost.available(for: clip)
+    guard let clip else { return false }
+    return ghosts.contains { !$0.available(for: clip) }
+  }
+
+  func addGhost(_ ghost: RollGhost) {
+    var layers = ghosts.filter {
+      $0.document == ghost.document && ($0.row.track != ghost.row.track || $0.row.index != ghost.row.index)
+    }
+    guard layers.count < RollGhost.colors.count else { message = "ゴーストは6件までです"; return }
+    layers.append(ghost)
+    ghosts = layers
+  }
+
+  func applyExpression(_ curve: RollCurve) {
+    guard let clip, clip.supportsExpression, clip.revision == curve.revision,
+      selected == [curve.index], !editingLocked, !dragging, !waitingForTarget,
+      let args = curve.replacement else { return }
+    message = ""
+    submission = RollChanges()
+    pending = .expression(args)
   }
 
   private enum Command {
+    case loop(EditorClip, Range<Double>?, RollLoop?)
     case write(Fields)
+    case expression(Fields)
     case history(undo: Bool, revision: String)
   }
   private var pending: Command?
@@ -167,7 +312,7 @@ final class RollEditor: ObservableObject {
   private var finishedAttack = 0
   private var generation = 0
   func turn(_ knob: Int, _ delta: Int) {
-    guard !dragging, !busy, delta != 0 else { return }
+    guard !dragging, !editingLocked, delta != 0 else { return }
     switch knob {
     case 3: zoom = min(320, max(0, zoom + Double(delta) * 8))
     case 4:
@@ -176,7 +321,7 @@ final class RollEditor: ObservableObject {
       snap = options[min(options.count - 1, max(0, index + delta))]
     case 5: inputVelocity = min(127, max(1, inputVelocity + delta))
     case 6:
-      let step = snap == .free ? 0.25 : snap.step
+      let step = snap.patternStep
       lastLength = min(clip?.length ?? 32, max(step, (lastLength ?? step) + Double(delta) * step))
     case 7: ghostOpacity = min(1, max(0, ghostOpacity + Double(delta) * 0.04))
     default: break
@@ -217,7 +362,8 @@ final class RollEditor: ObservableObject {
     worker?.cancel()
     worker = nil
     clip = nil
-    if clearGhost { ghost = nil }
+    choices = []
+    if clearGhost { ghosts = []; waveform = nil; waveURL = nil }
     selected = []
     dragging = false
     pending = nil
@@ -225,7 +371,7 @@ final class RollEditor: ObservableObject {
   }
 
   func commit(_ change: RollChanges, revision: String) {
-    guard !waitingForTarget, !busy, let clip, revision == clip.revision else { return }
+    guard !waitingForTarget, !editingLocked, let clip, revision == clip.revision else { return }
     guard let args = clip.request(change) else {
       if !clip.valid(change) { message = "範囲外、同音の重なり、または2万音の上限を確認してください" }
       return
@@ -240,7 +386,7 @@ final class RollEditor: ObservableObject {
   }
 
   func history(undo: Bool) {
-    guard !waitingForTarget, let clip, !busy, !dragging else { return }
+    guard !waitingForTarget, let clip, !editingLocked, !dragging else { return }
     message = ""
     submission = RollChanges()
     pending = .history(undo: undo, revision: clip.revision)
@@ -248,13 +394,29 @@ final class RollEditor: ObservableObject {
 
   private func execute(_ command: Command, session: MCPSession) async throws {
     switch command {
+    case .loop(let target, let range, let restore):
+      do {
+        let updated = try await RollLoop.perform(clip: target, selection: range, restoring: restore, call: session.call)
+        activeLoop = updated
+        message = updated == nil ? "停止し、元のループ設定に戻しました" : "Bitwig の区間ループを開始しました"
+      } catch RollLoop.Conflict.changed {
+        activeLoop = nil
+        message = "Bitwigで変更されたループ設定を維持しました"
+      } catch {
+        message = error.localizedDescription
+      }
+    case .expression(let args):
+      do {
+        _ = try await session.call("arrangement_event_expression", args)
+        message = "ノート表現を適用しました"
+      } catch { message = error.localizedDescription }
     case .write(let args):
       _ = try await session.call("arrangement_edit_midi_notes", args)
     case .history(let undo, let revision):
       let project = try await session.call("project_snapshot", [:])
       let current = try await session.call("arrangement_selected_note_clips", ["editor": true])
       guard let name = project["project_name"] as? String,
-        current["edit_revision"] as? String == revision, !Task.isCancelled
+        EditorClip.matches(current, revision: revision), !Task.isCancelled
       else { throw MCPFailure(message: "選択が変わったため履歴操作を中止しました") }
       let reply = try await session.call(undo ? "project_undo" : "project_redo", ["project_name": name])
       if reply["changed"] as? Bool != true { message = "利用できる履歴がありません" }
@@ -288,7 +450,10 @@ final class RollEditor: ObservableObject {
             guard epoch == generation else { return }
             if pending != nil { continue }
             do {
-              let current = try EditorClip(result)
+              let options = try EditorClip.choices(result)
+              let current = options.first { $0.target == clip?.target }
+                ?? options.first { option in ghosts.allSatisfy { $0.available(for: option) } }
+                ?? options[0]
               if let expected = initialSelection {
                 let selection = try ClipSelection.decode(JSONSerialization.data(withJSONObject: result))
                 guard expected.sameTargets(as: selection, byTrack: false) else {
@@ -296,7 +461,9 @@ final class RollEditor: ObservableObject {
                 }
                 initialSelection = nil
               }
-              if clip?.target != current.target { lastLength = nil; message = ""; previewError = "" }
+              if choices != options { choices = options }
+              if activeLoop?.document != current.document { activeLoop = nil }
+              if clip?.target != current.target { resetPosition() }
               if clip?.document != current.document {
                 playback = nil
                 scale = nil
@@ -312,6 +479,7 @@ final class RollEditor: ObservableObject {
               sound(nil)
               selected = []
               dragging = false
+              choices = []
               clip = nil
               message = error.localizedDescription
             }
@@ -327,6 +495,7 @@ final class RollEditor: ObservableObject {
         submission = nil
         selected = []
         dragging = false
+        choices = []
         clip = nil
         let reason = error.localizedDescription
         let oldExtension = reason.contains("editor") && reason.contains("validation")
@@ -380,5 +549,53 @@ final class RollEditor: ObservableObject {
         connected = false
       }
     }
+  }
+}
+
+extension RollEditor {
+  enum Edit {
+    case duplicate, copy, cut, paste, mute
+    case move(steps: Int, semitones: Int)
+  }
+
+  func editSelection(_ edit: Edit) {
+    guard let clip, !editingLocked, !dragging, !waitingForTarget else { return }
+    let group = clip.notes.filter { selected.contains($0.index!) }
+    if case .paste = edit {
+      guard !clipboard.isEmpty else { message = "先にノートをコピーしてください"; return }
+      let at = insertion ?? group.map(\.end).max() ?? 0
+      let pasted = clipboard.map { $0.shifted(by: at) }
+      commit(RollChanges(notes: pasted, selectResult: true), revision: clip.revision)
+      if busy { insertion = nil }
+      return
+    }
+    guard !group.isEmpty else {
+      message = "ノートを選択してください"
+      return
+    }
+    var change = RollChanges(selectResult: true)
+    switch edit {
+    case .copy, .cut:
+      let start = group.lazy.map(\.beat).min()!
+      clipboard = group.map { n in
+        var copy = n.shifted(by: -start)
+        copy.index = nil
+        return copy
+      }
+      if case .copy = edit { message = "\(group.count)音をコピーしました"; return }
+      change.deleted = selected
+      insertion = start
+    case .duplicate:
+      change.copying = true
+      change.notes = RollRepeat().copies(group, snap: snap)
+      guard !change.notes.isEmpty else { message = "編集後の上限は2万音です"; return }
+    case .move(let steps, let semitones):
+      change.notes = group.map { $0.shifted(by: Double(steps) * snap.step, semitones: semitones) }
+    case .mute:
+      let mute = group.contains { !$0.muted }
+      change.notes = group.map { var note = $0; note.muted = mute; return note }
+    case .paste: return
+    }
+    commit(change, revision: clip.revision)
   }
 }

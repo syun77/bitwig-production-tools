@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.mcp.tool;
 
+import io.github.march7.bitwigmcp.bitwig.BitwigArrangementReader;
 import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit.NotePatch;
@@ -36,7 +37,8 @@ public final class ArrangementMidiEditTool {
                 var args = request.arguments();
                 if (args == null || !args.containsKey("midi_note")) return api.previewRollNote(project, -1, "", -1);
                 int key = integer(args.get("midi_note"), "midi_note", 0, 127);
-                var current = controller.editorSelection();
+                var current = BitwigArrangementReader.editorTarget(controller.editorSelection(),
+                    String.valueOf(args.get("expected_revision")));
                 if (!(args.get("expected_revision") instanceof String token) || !token.equals(current.get("edit_revision")))
                     throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, op, "試聴対象が変わりました");
                 return api.previewRollNote(project, (int) current.get("edit_track"), (String) current.get("edit_track_name"), key);

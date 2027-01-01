@@ -129,7 +129,7 @@ public class BitwigArrangementReader {
 
     static Map<String, Object> mapSelection(Object project, Class<?> noteType, Class<?> groupType,
             List<?> selection, String document, boolean selectedTracks, boolean editor) throws ReflectiveOperationException {
-        Object selectedEvent = null;
+        var selectedEvents = new ArrayList<Object>();
         Set<Object> pending = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         pending.addAll(selection);
         var state = new MappingState(ArrangementNoteQuery.Detail.NOTES, 20000);
@@ -154,7 +154,7 @@ public class BitwigArrangementReader {
                                 "arrangement_selected_note_clips", "選択を128クリップ、合計20000音以内に減らしてください");
                         }
                         clips.add(clip);
-                        if (editor) selectedEvent = event;
+                        if (editor) selectedEvents.add(event);
                     } else {
                         excluded++;
                     }
@@ -172,55 +172,79 @@ public class BitwigArrangementReader {
         result.put("scope", selectedTracks ? "tracks" : "clips");
         result.put("excluded", excluded);
         result.put("unmatched", pending.size());
-        if (editor && selection.size() == 1 && selectedEvent != null && state.clipCount == 1) {
-            var track = state.tracks.getFirst();
-            var clip = track.clips().getFirst();
-            double start = clip.loopEnabled() ? clip.loopStartBeats() : 0;
-            double length = clip.loopEnabled() ? clip.loopDurationBeats() : clip.durationBeats();
-            if (!Double.isFinite(start + length) || start < 0 || length <= 0 || clip.durationBeats() <= 0
-                    || clip.playStartBeats() != start) {
-                result.put("edit_error", "クリップの再生開始位置と編集範囲の先頭が一致しません");
-            } else if (clip.loopEnabled() && clip.notes().stream().anyMatch(n ->
-                    n.contentTimeBeats() < start || n.contentTimeBeats() + n.durationBeats() > start + length + 1e-6)) {
-                result.put("edit_error", "ループ外または境界をまたぐノートがあります");
-            } else if (sharedContent(tracks, noteType, selectedEvent)) {
-                result.put("edit_error", "他のアレンジャークリップと内容を共有しています");
-            } else {
-                // ClipInfo contains unrounded times and original event indices, even after display sorting.
-                String identity = document + "/" + track.index() + "/" + System.identityHashCode(selection.getFirst())
-                    + "/" + System.identityHashCode(invoke(tracks.get(track.index()), "getTarget"));
-                String version = identity + "/" + clip;
-                result.put("edit_target", identity);
-                result.put("edit_batch", true);
-                if (clip.loopEnabled()) {
-                    result.put("edit_loop_start", start);
-                    result.put("edit_loop_length", length);
+        if (editor && !selection.isEmpty() && selection.size() == state.clipCount && pending.isEmpty()) {
+            var counts = new java.util.IdentityHashMap<Object, Integer>();
+            for (Object item : tracks) {
+                Object clips = invoke(invoke(item, "asTrack"), "clipTimeline");
+                for (Object event : asList(invoke(clips, "getEvents"))) {
+                    if (noteType.isInstance(event)) counts.merge(contentTarget(event), 1, Integer::sum);
                 }
-                result.put("edit_revision", java.util.UUID.nameUUIDFromBytes(
-                    version.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
-                result.put("edit_track", track.index());
-                result.put("edit_track_name", track.name());
-                result.put("edit_clip", clip.index());
             }
+            var options = new ArrayList<Map<String, Object>>();
+            var events = selectedEvents.iterator();
+            for (var track : state.tracks) {
+                for (var clip : track.clips()) {
+                    Object event = events.next();
+                    var option = editorOption(track, clip, event, document, tracks,
+                        counts.getOrDefault(contentTarget(event), 0) != 1);
+                    if (state.clipCount == 1) result.putAll(option);
+                    else if (!option.containsKey("edit_error")) options.add(option);
+                }
+            }
+            if (state.clipCount > 1) result.put("edit_options", options);
         }
         return result;
     }
 
-    private static boolean sharedContent(List<Object> tracks, Class<?> noteType, Object selected)
-            throws ReflectiveOperationException {
-        Object timeline = invoke(invoke(invoke(selected, "getContent"), "getEventTimeline"), "getTarget");
-        int matches = 0;
-        for (Object item : tracks) {
-            Object clips = invoke(invoke(item, "asTrack"), "clipTimeline");
-            for (Object event : asList(invoke(clips, "getEvents"))) {
-                if (noteType.isInstance(event)
-                        && invoke(invoke(invoke(event, "getContent"), "getEventTimeline"), "getTarget") == timeline) {
-                    matches++;
-                    if (matches > 1) return true;
-                }
+    private static Object contentTarget(Object event) throws ReflectiveOperationException {
+        return invoke(invoke(invoke(event, "getContent"), "getEventTimeline"), "getTarget");
+    }
+
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> editorTarget(Map<String, Object> selection, String revision) {
+        if (selection.get("edit_options") instanceof List<?> options) {
+            for (Object item : options) {
+                if (item instanceof Map<?, ?> row && revision.equals(row.get("edit_revision")))
+                    return (Map<String, Object>) row;
             }
+            return Map.of();
         }
-        return matches != 1;
+        return selection;
+    }
+
+    private static Map<String, Object> editorOption(ArrangementSnapshot.TrackInfo track,
+            ArrangementSnapshot.ClipInfo clip, Object event, String document, List<Object> tracks, boolean shared)
+            throws ReflectiveOperationException {
+        var result = new LinkedHashMap<String, Object>();
+        double start = clip.loopEnabled() ? clip.loopStartBeats() : 0;
+        double length = clip.loopEnabled() ? clip.loopDurationBeats() : clip.durationBeats();
+        if (!Double.isFinite(start + length) || start < 0 || length <= 0 || clip.durationBeats() <= 0
+                || clip.playStartBeats() != start) {
+            result.put("edit_error", "クリップの再生開始位置と編集範囲の先頭が一致しません");
+        } else if (clip.loopEnabled() && clip.notes().stream().anyMatch(n ->
+                n.contentTimeBeats() < start || n.contentTimeBeats() + n.durationBeats() > start + length + 1e-6)) {
+            result.put("edit_error", "ループ外または境界をまたぐノートがあります");
+        } else if (shared) {
+            result.put("edit_error", "他のアレンジャークリップと内容を共有しています");
+        } else {
+            // ClipInfo contains unrounded times and original event indices, even after display sorting.
+            String identity = document + "/" + track.index() + "/" + System.identityHashCode(invoke(event, "getTarget"))
+                + "/" + System.identityHashCode(invoke(tracks.get(track.index()), "getTarget"));
+            String version = identity + "/" + clip;
+            result.put("edit_target", identity);
+            result.put("edit_batch", true);
+            result.put("edit_expression", true);
+            if (clip.loopEnabled()) {
+                result.put("edit_loop_start", start);
+                result.put("edit_loop_length", length);
+            }
+            result.put("edit_revision", java.util.UUID.nameUUIDFromBytes(
+                version.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+            result.put("edit_track", track.index());
+            result.put("edit_track_name", track.name());
+            result.put("edit_clip", clip.index());
+        }
+        return result;
     }
 
     public ArrangementPianoRollSnapshot readPianoRoll(ArrangementPianoRollQuery query) {

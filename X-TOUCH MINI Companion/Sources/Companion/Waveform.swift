@@ -37,34 +37,11 @@ enum SampleTime {
   }
 }
 
-struct Peaks {
-  let values: [(Float, Float)]
-  let amplitude: Double
+extension Peaks {
   static func read(_ url: URL, _ item: Segment) throws -> Peaks {
     let file = try AVAudioFile(forReading: url)
     file.framePosition = item.startFrame
-    let frames = Int(item.endFrame - item.startFrame)
-    let columns = min(1440, frames)
-    var peaks = Array(repeating: (Float.zero, Float.zero), count: columns)
-    guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8192),
-      let data = buffer.floatChannelData
-    else { throw CocoaError(.fileReadCorruptFile) }
-    var base = 0
-    while base < frames {
-      try Task.checkCancellation()
-      try file.read(into: buffer, frameCount: UInt32(min(frames - base, 8192)))
-      guard buffer.frameLength > 0 else { throw CocoaError(.fileReadCorruptFile) }
-      for channel in 0..<Int(file.processingFormat.channelCount) {
-        for i in 0..<Int(buffer.frameLength) {
-          let j = (base + i) * columns / frames
-          let value = data[channel][i]
-          peaks[j] = (min(peaks[j].0, value), max(peaks[j].1, value))
-        }
-      }
-      base += Int(buffer.frameLength)
-    }
-    let peak = peaks.reduce(Float.zero) { max($0, abs($1.0), abs($1.1)) }
-    return Peaks(values: peaks, amplitude: Double(max(0.00001, peak)))
+    return try read(file, frames: Int(item.endFrame - item.startFrame), resolution: 1440)
   }
 }
 

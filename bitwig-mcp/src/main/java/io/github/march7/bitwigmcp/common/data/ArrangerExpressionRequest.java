@@ -3,7 +3,7 @@ package io.github.march7.bitwigmcp.common.data;
 import java.util.List;
 
 public record ArrangerExpressionRequest(int track, Integer clip, Double audioClipBeat, int eventIndex,
-                                         Kind kind, List<Point> replacement) {
+                                         Kind kind, List<Point> replacement, String revision, String curveRevision) {
     public static final String OPERATION = "arrangement_event_expression";
 
     public enum Kind {

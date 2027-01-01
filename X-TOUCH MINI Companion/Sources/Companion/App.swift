@@ -100,7 +100,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }, useGhost: { [weak self] source in
       guard let self else { return }
       self.piano.show()
-      self.piano.editor.ghost = source
+      self.piano.editor.addGhost(source)
       self.piano.editor.absoluteGhost = self.comparison.absolute
     }) { [weak self] in
       guard let self else { return }

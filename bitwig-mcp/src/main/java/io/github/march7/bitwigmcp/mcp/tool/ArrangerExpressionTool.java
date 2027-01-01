@@ -29,6 +29,8 @@ public final class ArrangerExpressionTool {
                   "track_index":{"type":"integer","minimum":0},
                   "clip_index":{"type":"integer","minimum":0,"description":"MIDI clip index from arrangement_get_note_clips"},
                   "audio_clip_start_beat":{"type":"number","minimum":0,"description":"Exact start of an audio clip for audio gain editing"},
+                  "expected_revision":{"type":"string","description":"Require this selected MIDI clip revision"},
+                  "expected_curve":{"type":"string","description":"Required curve_revision for guarded replacement"},
                   "event_index":{"type":"integer","minimum":0,"description":"note_index or event_index from the clip inventory"},
                   "expression":{"type":"string","enum":["gain","pan","transpose","timbre","pressure"]},
                   "points":{"type":"array","maxItems":4096,"items":{"type":"object","additionalProperties":false,
@@ -81,7 +83,11 @@ public final class ArrangerExpressionTool {
                 previous = beat;
             }
         }
-        return new ArrangerExpressionRequest(track, clip, audio, event, kind, replacement);
+        String revision = (String) args.get("expected_revision");
+        String curve = (String) args.get("expected_curve");
+        if (revision != null && (clip == null || revision.isBlank() || replacement != null && curve == null)
+                || curve != null && revision == null) throw invalid("Missing MIDI selection or curve revision");
+        return new ArrangerExpressionRequest(track, clip, audio, event, kind, replacement, revision, curve);
     }
 
     private static int index(Object value, String name) {

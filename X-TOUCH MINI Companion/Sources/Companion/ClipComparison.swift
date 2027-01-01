@@ -13,6 +13,7 @@ struct ClipSelection: Decodable {
       let contentBeat, durationBeats, velocity: Double
       let midiNote: Int
       let muted: Bool?
+      var releaseVelocity: Double? = nil
       var noteIndex: Int? = nil, channel: Int? = nil
     }
     let index: Int
