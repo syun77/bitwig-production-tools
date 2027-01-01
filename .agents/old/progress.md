@@ -1948,3 +1948,31 @@
 
 ## DENS8 コンパクトUI設計（2027-01-01 完了）
 - 内蔵VectorThemeとZoom、LABの拡縮を照合。vst/docs/dens8-compact.md と dens8-compact.svg に75/85%時の配置案、既存設定の扱い、検証条件を記録。NSImageで864×432を描画し目視、PythonでXML、矩形境界、相対リンク検査合格。設計のみ。製品コード・ユーザー設定は未変更。残作業なし。
+
+## Companion 選択クリップのピアノロール設計（2027-01-01）
+- 設計完了。X-TOUCH MINI Companion/PIANO_ROLL.md に操作、試聴、選択と版の照合、一括編集、試作条件を記載。ComparePanel、ClipSelection、BitwigArrangementMidi を照合し、対象変更・応答断の扱いを見直した。
+- Python で相対リンクと行末空白を検査、git diff --check 成功。設計のみ。実装時は空クリップ取得、試聴とUndoの実機確認から開始。
+
+## Companion ピアノロール Phase 1 実装（2027-01-01）
+- App・ComparePanel/Model・ClipComparison・RollEditor・PianoRoll・RollEditorTests と利用手順を更新。MCP の ArrangementReader、MidiEdit、ApiFacade、ツール登録・検証、SelectionTestを更新。単音編集、スナップ、選択と版照合、試聴停止を実装。最終整理で送信中の表示、旧版案内、スクロール、試聴セッションを見直した。
+- JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 172件成功。./swift-local build、./build.sh、codesign --verify --strict、単独Swift検証、模擬MCPとAppKitイベントによる追加・移動・伸縮・削除・取消・試聴送信、git diff --check 成功。./swift-local test はXCTestなしで未実行。旧拡張をbitwig-mcp/build/pre-piano-roll.UaYZigへ退避、配置後cmp一致。Companion新版起動、61178待受確認。Bitwig再起動後の実機確認はPROGRESS.mdに継続。
+
+## Companion ピアノロール Phase 1 実機確認（2027-01-01）
+- Bitwig完全終了後に新版3項目の登録を確認。New 1の空トラックに一時FM-4と合成1音を挿入。選択した非ループ4拍クリップを空にし、Companion実ソースのSwift検証で追加、移動、伸縮、削除、古い版と選択消失後の拒否、Undo/Redoを読み戻した。編集から確認まで73〜95ms。試聴応答38.3〜57.4msは通信往復で実発音遅延ではない。
+- 常駐メニューの自動取得はタイムアウト。PianoWindowを同じソースから単独起動し、FM-4・Masterの試聴メーター反応と停止を確認。ドラッグ終端で試聴対象が変わったと出る競合を再現。RollEditor.swiftで最後の発音照合後に編集し、途中の古い試聴は省く。PianoRoll.swiftの描画を範囲内に制限。最終整理後に実機で左入力、16分スナップ、連続3回の音程移動・伸縮、右削除を再検証しエラーなし。
+- ./swift-local build、./build.sh、codesign --verify --strict、単独Swift検証とAppKit合成操作、git diff --check 成功。テスト素材とFM-4を除去し0クリップ、Inst 1の空チェーンと停止を確認。保存なし。検証用プロセス終了、修正版Companionを起動し61178待受確認。実発音遅延とXCTest全体は未測定・未実行。
+
+## Companion ピアノロール Phase 2（2027-01-01）
+- 完了。PianoRoll.swift、RollChanges.swift、RollEditor.swift とテスト、README、PIANO_ROLL.mdを更新。ブラシ、軌跡消去、矩形選択、グループ移動・伸縮・複製、VEL、⌥ホイール、Bitwig全体のUndo／Redoを実装。
+- Bitwig MCP の ArrangementMidiEdit、ArrangementMidiEditTool、BitwigArrangementMidi、BitwigArrangementReader とテスト、READMEを更新。版付きbatchとcopyを導入。JDK21 Gradle offline テスト174件成功。前版をbitwig-mcp/build/pre-piano-roll.9aAU7jに退避し拡張更新・再起動後のedit_batchを確認。
+- ./swift-local build と ./build.sh、codesign --verify --strict 成功。新版Companion起動と61178待受確認。XCTestのない環境でswiftcの代替アサーションによりRollEditorTestsの6件を実行。非表示AppKitで単音操作・取消、ブラシ4音、2音選択・複製・移動・伸縮・強弱・消去の送信内容を確認。960×500、2音のオフスクリーン描画100回で中央値1.56ms、95パーセンタイル1.99ms。実画面のfpsとは区別する。
+- 実機New 1の合成1音クリップでSwiftモデルから4音入力、移動、伸縮、複製、強弱、8音消去、Undo 1回とRedoの読み戻しを2周確認。MCPで三連符和音の複製、旧版拒否と無変更を確認。元の版を照合して検証クリップを削除、MIDIクリップ0件。保存なし。残検証はPROGRESS.md。
+
+## Companion ピアノロール Phase 3（2027-01-01）
+- 完了。CompanionのApp、CompareModel/Panel、RollEditor/Changes、PianoRoll、テスト、各説明書とBitwig MCPのBitwigArrangementReader/Midi、SelectionTest、READMEを更新。比較B／単体のゴースト、ループ元1周期、比較モードのノブ4〜8を実装。既存のコントローラースクリプトをそのまま利用。
+- Gradle test bwextension 175件成功、旧版はbitwig-mcp/build/pre-piano-roll.foFH4Sに退避し配置cmp一致。Bitwig再起動後、New 1の検証用空4拍クリップで2拍ループの境界超過拒否、4音→反復8音、複製・消去・Undo/Redoを確認。空4拍・ループ無効に戻し検証前の版と一致。保存なし。
+- 最終整理で参照元と別プロジェクトの入力・履歴保護を共通化し、比較の終了とピアノロール終了を分離。./swift-local build、swiftc代替チェック9件と比較2件、node Tests/controller.cjs、非表示AppKitの描画位置・濃さ・保護・ジェスチャ、./build.sh、codesign --verify --strict、git diff --check成功。新版Companionの61178待受確認。物理ノブとXCTestはPROGRESS.mdに残す。
+
+## Companion ピアノロール Phase 4
+- 完了。App、CompareModel、CompareScale、CompareTransport、RollEditor、PianoRoll、RollEditorTests、README、PIANO_ROLLを更新。比較と監視処理を共通化し、独立接続の再生線、自動追従、主音とスケール背景を追加。実機でNew 1の空クリップ、C Major、再生中の9位置、停止後0拍、クリップ不変を確認。
+- 最終整理で追従位置を分離。中央から6拍へ進むと表示内のため追従せず、先頭から直接6拍へ移ると末尾で制限されることを確認。./swift-local build、swiftc代替11件、非表示AppKitの中央・末尾・追従オフ・色・ゴースト・編集、node Tests/controller.cjs、./build.sh、codesign --verify --strict、git diff --check成功。新版起動と61178待受確認。実機コントローラーとXCTestは未確認。

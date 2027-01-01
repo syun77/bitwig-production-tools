@@ -5577,6 +5577,52 @@ public class BitwigApiFacade {
     }
 
     // Controller thread only. A single cursor meter avoids subscribing to every track.
+    private String rollChannel;
+    private int rollKey;
+    private long rollGeneration;
+
+    private void releaseRollNote() {
+        if (rollChannel == null) return;
+        for (int i = 0; i < trackBank.getSizeOfBank(); i++) {
+            Track row = trackBank.getItemAt(i);
+            if (row.exists().get() && rollChannel.equals(row.channelId().get())) {
+                row.stopNote(rollKey, 0);
+                break;
+            }
+        }
+        rollChannel = null;
+    }
+
+    public Map<String, Object> previewRollNote(String project, int index, String title, int key) {
+        String op = "arrangement_preview_note";
+        return onActiveProject(project, op, ignored -> {
+            releaseRollNote();
+            if (key < 0) return Map.of("released", true);
+            SynthEdits.require(op, isAudioEngineActive() && !transport.isArrangerRecordEnabled().get()
+                && auditionChannel == null && index >= 0 && index < trackBank.getSizeOfBank()
+                && cursorTrack.exists().get() && cursorTrack.position().get() == index,
+                "録音を解除し、対象トラックを選択してください");
+            Track track = trackBank.getItemAt(index);
+            String channel = track.channelId().get();
+            SynthEdits.require(op, track.exists().get() && channel != null && !channel.isBlank()
+                && channel.equals(cursorTrack.channelId().get()) && title.equals(track.name().get())
+                && track.isActivated().get() && !track.mute().get(), "試聴先のトラックを確認できません");
+            long generation = ++rollGeneration;
+            rollChannel = channel;
+            rollKey = key;
+            try {
+                track.startNote(key, 96);
+                host.scheduleTask(() -> {
+                    if (rollGeneration == generation) releaseRollNote();
+                }, 450);
+            } catch (RuntimeException failure) {
+                releaseRollNote();
+                throw failure;
+            }
+            return Map.of("midi_note", key);
+        });
+    }
+
     private String auditionChannel;
     private int auditionPeak;
 

@@ -4,12 +4,14 @@ private func beats(_ ticks: Int) -> String {
   (Double(ticks) / 960).formatted(.number.precision(.fractionLength(0...3)))
 }
 
-private func pitch(_ key: Int) -> String {
+func pitch(_ key: Int) -> String {
   ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][key % 12] + String(key / 12 - 1)
 }
 
 struct ComparePanel: View {
   @ObservedObject var model: CompareModel
+  let edit: (ClipSelection) -> Void
+  let useGhost: (RollGhost) -> Void
   let close: () -> Void
   @State private var hoverFraction: Double?
   private let rootRow = Color(.sRGB, red: 64.0 / 255, green: 62.0 / 255, blue: 44.0 / 255, opacity: 1)
@@ -27,6 +29,13 @@ struct ComparePanel: View {
       HStack {
         Image(systemName: "pianokeys").foregroundStyle(blue)
         Text("MIDI 比較").font(.title3.bold())
+        if let selection = model.editableSelection {
+          Button("編集") { edit(selection) }
+        }
+        if let source = model.ghostSource {
+          Button(model.comparing ? "Bをゴーストに" : "ゴーストに") { useGhost(source) }
+            .help("表示中の音を固定します。Bitwigで編集先を1つ選んでください")
+        }
         Picker(
           "表示対象",
           selection: Binding(

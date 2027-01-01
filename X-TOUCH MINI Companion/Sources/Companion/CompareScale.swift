@@ -1,6 +1,7 @@
 import Foundation
 
 struct CompareScale: Equatable {
+  let title: String
   private let rootPitchClass: Int
   private let pitches: Set<Int>
 
@@ -11,6 +12,7 @@ struct CompareScale: Equatable {
       let root = scale["root_note"] as? String,
       let key = Self.pitchClass(root)
     else { return nil }
+    title = "\(root) \(name)"
     rootPitchClass = key
     pitches = Set(intervals.map { ($0 + key) % 12 })
   }

@@ -1,5 +1,6 @@
 package io.github.march7.bitwigmcp.mcp.tool;
 
+import io.github.march7.bitwigmcp.bitwig.BitwigApiFacade;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit.NotePatch;
 import io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit.Range;
@@ -13,18 +14,48 @@ import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 
 import java.util.Map;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.Set;
 
 import static io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit.OPERATION;
 
 public final class ArrangementMidiEditTool {
+    public static McpServerFeatures.SyncToolSpecification preview(
+            ArrangementController controller, BitwigApiFacade api, StructuredLogger logger) {
+        String op = "arrangement_preview_note";
+        var tool = McpSchema.Tool.builder().name(op)
+            .description("Preview one key on the selected arranger track for up to 450 ms. Omit midi_note to release.")
+            .inputSchema(McpJson.MAPPER, """
+                {"type":"object","additionalProperties":false,"properties":{
+                  "expected_revision":{"type":"string"},"midi_note":{"type":"integer","minimum":0,"maximum":127}}}
+                """).build();
+        return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
+            .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(op, logger, () -> {
+                String project = api.getProjectName();
+                var args = request.arguments();
+                if (args == null || !args.containsKey("midi_note")) return api.previewRollNote(project, -1, "", -1);
+                int key = integer(args.get("midi_note"), "midi_note", 0, 127);
+                var current = controller.editorSelection();
+                if (!(args.get("expected_revision") instanceof String token) || !token.equals(current.get("edit_revision")))
+                    throw new BitwigApiException(ErrorCode.INVALID_PARAMETER, op, "試聴対象が変わりました");
+                return api.previewRollNote(project, (int) current.get("edit_track"), (String) current.get("edit_track_name"), key);
+            })).build();
+    }
+
     public static McpServerFeatures.SyncToolSpecification specification(
             ArrangementController controller, StructuredLogger logger) {
         String schema = """
             {"type":"object","additionalProperties":false,"properties":{
+              "expected_revision":{"type":"string","minLength":1,"description":"Require the single selected clip and exact revision returned by arrangement_selected_note_clips with editor=true."},
               "track_index":{"type":"integer","minimum":0},
               "clip_index":{"type":"integer","minimum":0},
-              "action":{"type":"string","enum":["add","delete","update","quantize","transpose"]},
+              "action":{"type":"string","enum":["add","delete","update","quantize","transpose","batch"]},
+              "edits":{"type":"array","minItems":1,"maxItems":20000,"items":{
+                "type":"object","additionalProperties":false,"required":["action"],"properties":{
+                  "action":{"type":"string","enum":["add","update","delete","copy"]},
+                  "note_index":{"type":"integer","minimum":0},"note":{"type":"object"}
+                }},"description":"Batch actions use original note indices. Copy clones the source and applies a note patch. Requires expected_revision."},
               "note_index":{"type":"integer","minimum":0,"description":"Current note_index from arrangement_get_note_clips. Used by update and delete."},
               "note":{"type":"object","additionalProperties":false,"properties":{
                 "content_beat":{"type":"number","description":"Beat relative to clip content, before any loop or trim projection"},
@@ -52,24 +83,31 @@ public final class ArrangementMidiEditTool {
             .build();
     }
 
-    private static ArrangementMidiEdit validate(Map<String, Object> arguments, String operation) {
+    static ArrangementMidiEdit validate(Map<String, Object> arguments, String operation) {
         int track = integer(arguments.get("track_index"), "track_index", 0, Integer.MAX_VALUE);
         int clip = integer(arguments.get("clip_index"), "clip_index", 0, Integer.MAX_VALUE);
         if (!(arguments.get("action") instanceof String action)) {
             throw invalid("action is required");
         }
         ArrangementMidiEdit.Action edit = switch (action) {
-            case "add" -> {
-                fields(arguments, "note");
-                yield new ArrangementMidiEdit.Add(patch(arguments.get("note"), true));
+            case "add", "delete", "update" -> {
+                fields(arguments, "note", "note_index");
+                var single = new java.util.HashMap<>(arguments);
+                single.keySet().removeAll(Set.of("track_index", "clip_index", "expected_revision"));
+                yield single(single);
             }
-            case "delete" -> {
-                fields(arguments, "note_index");
-                yield new ArrangementMidiEdit.Delete(noteIndex(arguments));
-            }
-            case "update" -> {
-                fields(arguments, "note_index", "note");
-                yield new ArrangementMidiEdit.Update(noteIndex(arguments), patch(arguments.get("note"), false));
+            case "batch" -> {
+                fields(arguments, "edits");
+                if (!arguments.containsKey("expected_revision") || !(arguments.get("edits") instanceof List<?> items)
+                        || items.isEmpty() || items.size() > 20000) {
+                    throw invalid("Batch requires expected_revision and 1–20000 edits");
+                }
+                var edits = new ArrayList<ArrangementMidiEdit.Single>();
+                for (Object item : items) {
+                    if (!(item instanceof Map<?, ?> entry)) throw invalid("Expected a note edit");
+                    edits.add(single(entry));
+                }
+                yield new ArrangementMidiEdit.Batch(edits);
             }
             case "quantize" -> {
                 fields(arguments, "range_start_beat", "range_end_beat", "grid_beats");
@@ -86,11 +124,15 @@ public final class ArrangementMidiEditTool {
             }
             default -> throw invalid("Unknown MIDI edit action");
         };
-        return new ArrangementMidiEdit(track, clip, edit);
+        if (arguments.containsKey("expected_revision")
+                && (!(arguments.get("expected_revision") instanceof String token) || token.isBlank())) {
+            throw invalid("expected_revision must be a nonempty string");
+        }
+        return new ArrangementMidiEdit(track, clip, edit, (String) arguments.get("expected_revision"));
     }
 
     private static void fields(Map<String, Object> args, String... extras) {
-        Set<String> common = Set.of("track_index", "clip_index", "action");
+        Set<String> common = Set.of("track_index", "clip_index", "action", "expected_revision");
         Set<String> specific = Set.of(extras);
         for (String name : args.keySet()) {
             if (!common.contains(name) && !specific.contains(name)) {
@@ -99,8 +141,21 @@ public final class ArrangementMidiEditTool {
         }
     }
 
-    private static int noteIndex(Map<String, Object> arguments) {
-        return integer(arguments.get("note_index"), "note_index", 0, Integer.MAX_VALUE);
+    private static ArrangementMidiEdit.Single single(Map<?, ?> entry) {
+        if (!(entry.get("action") instanceof String action)) throw invalid("Missing note action");
+        boolean add = action.equals("add");
+        boolean delete = action.equals("delete");
+        var keys = add ? Set.of("action", "note") : delete ? Set.of("action", "note_index")
+            : Set.of("action", "note_index", "note");
+        if (!entry.keySet().equals(keys)) throw invalid("Invalid fields for " + action);
+        if (add) return new ArrangementMidiEdit.Add(patch(entry.get("note"), true));
+        int index = integer(entry.get("note_index"), "note_index", 0, Integer.MAX_VALUE);
+        return switch (action) {
+            case "delete" -> new ArrangementMidiEdit.Delete(index);
+            case "update" -> new ArrangementMidiEdit.Update(index, patch(entry.get("note"), false));
+            case "copy" -> new ArrangementMidiEdit.Copy(index, patch(entry.get("note"), false));
+            default -> throw invalid("Unknown batch action");
+        };
     }
 
     private static Range range(Map<String, Object> arguments) {

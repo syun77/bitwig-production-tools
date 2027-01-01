@@ -13,17 +13,59 @@ class SelectionTest {
         public String getTitle() { return "Keys"; }
         public boolean isActive() { return true; }
     }
-    public record Timeline(List<?> getEvents) {}
+    public record Timeline(List<?> getEvents) {
+        public Object getTarget() { return this; }
+    }
     public record Audio(Object getTarget) {}
     public record Content(Timeline getEventTimeline) {}
-    public record Midi(Object getTarget, Content getContent, double getTime) {
+    public record Midi(Object getTarget, Content getContent, double getTime,
+                       boolean isLoopEnabled, double getPlayStartOffset, double getLoopStart, double getLoopDuration) {
+        Midi(Object target, Content content, double time) { this(target, content, time, false, 0, 0, 4); }
         public String getTitle() { return "Same"; }
         public double getDuration() { return 4; }
-        public double getPlayStartOffset() { return 0; }
-        public boolean isLoopEnabled() { return false; }
-        public double getLoopStart() { return 0; }
-        public double getLoopDuration() { return 4; }
         public boolean isMuted() { return false; }
+    }
+
+    @Test void editorExposesOnlyAlignedLoopSource() throws Exception {
+        var content = new Content(new Timeline(List.of()));
+        Object id = new Object();
+        for (double offset : List.of(0.0, 1.0)) {
+            var clip = new Midi(id, content, 0, true, offset, 1, 2);
+            var project = new Project(new Group(List.of(new Track(new Timeline(List.of(clip))))));
+            var state = BitwigArrangementReader.mapSelection(project, Midi.class, Group.class,
+                List.of(id), "doc", false, true);
+            assertEquals(offset == 1, state.containsKey("edit_revision"));
+            if (offset == 1) {
+                assertEquals(1.0, state.get("edit_loop_start"));
+                assertEquals(2.0, state.get("edit_loop_length"));
+            }
+        }
+    }
+
+    @Test void editorBindsEmptyClipToSelectionContentAndOriginalSlot() throws Exception {
+        var shared = new Content(new Timeline(List.of()));
+        var first = new Midi(new Object(), shared, 0);
+        var second = new Midi(new Object(), shared, 4);
+        var events = new java.util.ArrayList<Midi>();
+        events.add(first);
+        var project = new Project(new Group(List.of(new Track(new Timeline(events)))));
+        var selected = List.of(first.getTarget());
+        var state = BitwigArrangementReader.mapSelection(project, Midi.class, Group.class, selected, "doc", false, true);
+        String token = (String) state.get("edit_revision");
+        org.junit.jupiter.api.Assertions.assertNotNull(token);
+        var request = new io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit(0, 0,
+            new io.github.march7.bitwigmcp.common.data.ArrangementMidiEdit.Delete(0), token);
+        BitwigArrangementMidi.requireRevision(request, state);
+        state.put("edit_clip", 1);
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+            () -> BitwigArrangementMidi.requireRevision(request, state));
+        events.set(0, new Midi(first.getTarget(), shared, 2));
+        var moved = BitwigArrangementReader.mapSelection(project, Midi.class, Group.class, selected, "doc", false, true);
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+            () -> BitwigArrangementMidi.requireRevision(request, moved));
+        events.add(second);
+        var linked = BitwigArrangementReader.mapSelection(project, Midi.class, Group.class, selected, "doc", false, true);
+        org.junit.jupiter.api.Assertions.assertNull(linked.get("edit_revision"));
     }
 
     @Test void matchesByIdentityAcrossTracksAndPreservesMidiIndices() throws Exception {

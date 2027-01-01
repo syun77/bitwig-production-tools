@@ -15,6 +15,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
   let review = Review()
   let navigationPanel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 390, height: 500),
     styleMask: [.nonactivatingPanel, .titled, .resizable], backing: .buffered, defer: false)
+  let piano = PianoWindow()
   let comparison = CompareModel()
   let comparePanel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 980, height: 700),
     styleMask: [.nonactivatingPanel, .titled, .resizable], backing: .buffered, defer: false)
@@ -34,6 +35,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
       systemSymbolName: "slider.horizontal.3", accessibilityDescription: "X-TOUCH MINI Companion")
     let menu = NSMenu()
     menu.addItem(withTitle: "評価パネルを表示", action: #selector(show), keyEquivalent: "")
+    menu.addItem(withTitle: "ピアノロール", action: #selector(showPiano), keyEquivalent: "")
     menu.addItem(withTitle: "MIDI クリップ比較", action: #selector(showComparison), keyEquivalent: "")
     menu.addItem(withTitle: "試聴一覧を開く…", action: #selector(open), keyEquivalent: "o")
     menu.addItem(withTitle: "パネルを隠す", action: #selector(hide), keyEquivalent: "")
@@ -93,8 +95,16 @@ final class Delegate: NSObject, NSApplicationDelegate {
         self.navigationPanel.orderOut(nil)
       }
     }
-    comparePanel.contentView = NSHostingView(rootView: ComparePanel(model: comparison) { [weak self] in
-      self?.hide()
+    comparePanel.contentView = NSHostingView(rootView: ComparePanel(model: comparison, edit: { [weak self] in
+      self?.piano.show(matching: $0)
+    }, useGhost: { [weak self] source in
+      guard let self else { return }
+      self.piano.show()
+      self.piano.editor.ghost = source
+      self.piano.editor.absoluteGhost = self.comparison.absolute
+    }) { [weak self] in
+      guard let self else { return }
+      if self.bridge.comparing { self.bridge.end() } else { self.hideComparison() }
     })
     comparePanel.center()
     comparePanel.setFrameAutosaveName("MIDICompare")
@@ -104,9 +114,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
     bridge.compareCommand = { [weak self] command in
       if command.count == 3, command[0] == 5 {
+        self?.piano.editor.receiveTransport(playing: command[1] == 1, tick: command[2])
         self?.comparison.receiveTransport(playing: command[1] == 1, tick: command[2])
       }
-      if command.count == 3, command[0] == 2 { self?.comparison.turn(command[1], command[2]) }
+      if command.count == 3, command[0] == 2 {
+        if command[1] >= 3 { self?.piano.turn(command[1], command[2]) }
+        else { self?.comparison.turn(command[1], command[2]) }
+      }
       if command.count == 2, command[0] == 3 { self?.comparison.press(command[1]) }
     }
     bridge.visibility = { [weak self] visible in
@@ -128,6 +142,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     review.pendingLoad = nil
     panel.orderOut(nil)
   }
+  @objc func showPiano() { piano.show() }
   @objc func showComparison() {
     if review.linked || bridge.navigating { bridge.end() }
     hideReview()
@@ -147,6 +162,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     panel.orderFrontRegardless()
   }
   @objc func hide() {
+    piano.hide()
     hideComparison()
     review.clearDestination()
     review.pendingLoad = nil

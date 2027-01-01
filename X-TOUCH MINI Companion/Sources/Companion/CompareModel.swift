@@ -34,6 +34,16 @@ final class CompareModel: ObservableObject {
   private var jump: Task<Void, Never>?
   @Published private(set) var stale = false
   private var selection: ClipSelection?
+  var editableSelection: ClipSelection? {
+    !trackMode && !stale && rows.count == 1 ? selection : nil
+  }
+  var ghostSource: RollGhost? {
+    guard !trackMode, !stale, ready, let selection else { return nil }
+    let row = rows[comparing ? b : a]
+    guard let track = selection.tracks.first(where: { $0.index == row.track }),
+      let clip = track.clips.first(where: { $0.index == row.index }) else { return nil }
+    return RollGhost(document: selection.document, contentRef: clip.contentRef, row: row)
+  }
   private var generation = 0
   private var document: String? { selection?.document }
   private var watcher: Task<Void, Never>?
@@ -90,34 +100,8 @@ final class CompareModel: ObservableObject {
   }
 
   private func observeTransport() async {
-    while !Task.isCancelled {
-      do {
-        if document == nil {
-          try await Task.sleep(nanoseconds: 300_000_000)
-          continue
-        }
-        let session = MCPSession()
-        defer { session.close() }
-        try await session.connect()
-        while !Task.isCancelled, let id = document {
-          let snapshot = try await session.call("project_snapshot", [:])
-          guard !Task.isCancelled, id == document else { break }
-          let current = CompareScale(snapshot: snapshot)
-          if current != scale { scale = current }
-          if controllerLive {
-            try await Task.sleep(nanoseconds: 750_000_000)
-            continue
-          }
-          let position = try CompareTransport(snapshot: snapshot)
-          updatePosition(position)
-          try await Task.sleep(nanoseconds: position.playing ? 100_000_000 : 300_000_000)
-        }
-      } catch {
-        guard !Task.isCancelled else { return }
-        if !controllerLive { updatePosition(nil) }
-        try? await Task.sleep(nanoseconds: 1_000_000_000)
-      }
-    }
+    await CompareTransport.observe(document: { self.document }, controllerLive: { self.controllerLive },
+      scale: { if self.scale != $0 { self.scale = $0 } }, position: updatePosition)
   }
 
   func jumpTarget(_ index: Int) -> Int? {

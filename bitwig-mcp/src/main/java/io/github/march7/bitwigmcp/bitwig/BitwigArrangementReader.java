@@ -108,9 +108,28 @@ public class BitwigArrangementReader {
         });
     }
 
+    public Map<String, Object> editorSelection() {
+        return readProject("arrangement_selected_note_clips", BitwigArrangementReader::editorSelection);
+    }
+
+    static Map<String, Object> editorSelection(Object project, Class<?> noteType, Class<?> groupType)
+            throws ReflectiveOperationException {
+        Object document = invoke(project, "getTarget");
+        Object editor = invoke(invoke(document, "yQw"), "aMd");
+        List<?> selection = asList(invoke(invoke(editor, "fsT"), "gDu"));
+        return mapSelection(project, noteType, groupType, selection,
+            Integer.toHexString(System.identityHashCode(document)), false, true);
+    }
+
     // Selection and timeline wrappers point to the same events, even for linked clips.
     static Map<String, Object> mapSelection(Object project, Class<?> noteType, Class<?> groupType,
             List<?> selection, String document, boolean selectedTracks) throws ReflectiveOperationException {
+        return mapSelection(project, noteType, groupType, selection, document, selectedTracks, false);
+    }
+
+    static Map<String, Object> mapSelection(Object project, Class<?> noteType, Class<?> groupType,
+            List<?> selection, String document, boolean selectedTracks, boolean editor) throws ReflectiveOperationException {
+        Object selectedEvent = null;
         Set<Object> pending = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         pending.addAll(selection);
         var state = new MappingState(ArrangementNoteQuery.Detail.NOTES, 20000);
@@ -135,6 +154,7 @@ public class BitwigArrangementReader {
                                 "arrangement_selected_note_clips", "選択を128クリップ、合計20000音以内に減らしてください");
                         }
                         clips.add(clip);
+                        if (editor) selectedEvent = event;
                     } else {
                         excluded++;
                     }
@@ -152,7 +172,55 @@ public class BitwigArrangementReader {
         result.put("scope", selectedTracks ? "tracks" : "clips");
         result.put("excluded", excluded);
         result.put("unmatched", pending.size());
+        if (editor && selection.size() == 1 && selectedEvent != null && state.clipCount == 1) {
+            var track = state.tracks.getFirst();
+            var clip = track.clips().getFirst();
+            double start = clip.loopEnabled() ? clip.loopStartBeats() : 0;
+            double length = clip.loopEnabled() ? clip.loopDurationBeats() : clip.durationBeats();
+            if (!Double.isFinite(start + length) || start < 0 || length <= 0 || clip.durationBeats() <= 0
+                    || clip.playStartBeats() != start) {
+                result.put("edit_error", "クリップの再生開始位置と編集範囲の先頭が一致しません");
+            } else if (clip.loopEnabled() && clip.notes().stream().anyMatch(n ->
+                    n.contentTimeBeats() < start || n.contentTimeBeats() + n.durationBeats() > start + length + 1e-6)) {
+                result.put("edit_error", "ループ外または境界をまたぐノートがあります");
+            } else if (sharedContent(tracks, noteType, selectedEvent)) {
+                result.put("edit_error", "他のアレンジャークリップと内容を共有しています");
+            } else {
+                // ClipInfo contains unrounded times and original event indices, even after display sorting.
+                String identity = document + "/" + track.index() + "/" + System.identityHashCode(selection.getFirst())
+                    + "/" + System.identityHashCode(invoke(tracks.get(track.index()), "getTarget"));
+                String version = identity + "/" + clip;
+                result.put("edit_target", identity);
+                result.put("edit_batch", true);
+                if (clip.loopEnabled()) {
+                    result.put("edit_loop_start", start);
+                    result.put("edit_loop_length", length);
+                }
+                result.put("edit_revision", java.util.UUID.nameUUIDFromBytes(
+                    version.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+                result.put("edit_track", track.index());
+                result.put("edit_track_name", track.name());
+                result.put("edit_clip", clip.index());
+            }
+        }
         return result;
+    }
+
+    private static boolean sharedContent(List<Object> tracks, Class<?> noteType, Object selected)
+            throws ReflectiveOperationException {
+        Object timeline = invoke(invoke(invoke(selected, "getContent"), "getEventTimeline"), "getTarget");
+        int matches = 0;
+        for (Object item : tracks) {
+            Object clips = invoke(invoke(item, "asTrack"), "clipTimeline");
+            for (Object event : asList(invoke(clips, "getEvents"))) {
+                if (noteType.isInstance(event)
+                        && invoke(invoke(invoke(event, "getContent"), "getEventTimeline"), "getTarget") == timeline) {
+                    matches++;
+                    if (matches > 1) return true;
+                }
+            }
+        }
+        return matches != 1;
     }
 
     public ArrangementPianoRollSnapshot readPianoRoll(ArrangementPianoRollQuery query) {

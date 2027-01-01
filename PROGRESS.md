@@ -64,3 +64,12 @@
 
 ## sync_rhythm 実機確認
 - 実装・試験・配置は完了。起動中は list --schema で旧引数を確認。実行中の試験なし。作業保存後のBitwig再起動時にsynthv_copy_lyricsのsync_rhythm、Receiver v7を確認し、midi-copy/docs/manual-test.md の譜割りの同期を検証用コピーで確認する。
+
+## Companion ピアノロールの追加計測
+- [Phase 1 実機確認と試聴競合の修正](.agents/old/progress.md)は完了。残りは実出力での押下から発音までの遅延測定（試聴要求の応答は38.3〜57.4ms）と、XCTestのある環境での ./swift-local test。現環境のCommand Line ToolsにはXCTestなし。
+- [Phase 2 実装・実機編集往復](.agents/old/progress.md)は完了。残検証は高密度クリップでの実画面60fps、実マウスの⌥ホイールと履歴ショートカット、ドラッグ中の別クリップ切替、表現付き素材の複製。合成データで比較する。
+- [Phase 3 実装・ループ実機確認](.agents/old/progress.md)は完了。最終整理で参照元の保護を共通化し、Swift代替チェック11件、AppKit描画・操作、controller.cjs、署名と起動を再確認。残りは物理X-TOUCH MINIで比較モードを開き、ピアノロール表示中のノブ4〜8の操作感を確認すること。
+- [Phase 4 再生追従とスケール表示](.agents/old/progress.md)完了。最終整理で追従位置を分離し、swiftc代替11件・AppKit描画・controller.cjs・署名・起動を再確認。残りは実機X-TOUCH MINIの比較モードで再生位置の通知と切断後の自動切替を確認すること。
+
+## Companion ピアノロール Phase 5
+- 既存差分を保持し、連続複製、コピー・切り取り・貼り付け、矢印移動、左端伸縮、ミュート、分割を実装。単一操作ごとの衝突・版検査、選択維持、既存操作を検証する。

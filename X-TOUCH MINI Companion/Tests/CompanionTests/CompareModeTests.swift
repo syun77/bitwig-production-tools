@@ -62,3 +62,18 @@ final class CompareModeTests: XCTestCase {
     } catch is MCPFailure {}
   }
 }
+
+extension CompareModeTests {
+  @MainActor func testGhostCapturesCurrentB() throws {
+    let model = CompareModel()
+    let pair = selection([.init(index: 3, name: "Keys", clips: [clip(0, 0), clip(1, 4)])])
+    try model.apply(pair, preserving: false)
+    let snapshot = try XCTUnwrap(model.ghostSource)
+    XCTAssertEqual(snapshot.row.index, 1)
+    model.press(32)
+    XCTAssertEqual(model.ghostSource?.row.index, 0)
+    XCTAssertEqual(snapshot.row.start, 3840)
+    model.close()
+    XCTAssertNil(model.ghostSource)
+  }
+}

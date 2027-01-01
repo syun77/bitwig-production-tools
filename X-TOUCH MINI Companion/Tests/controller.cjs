@@ -32,6 +32,11 @@ assert.deepEqual(sends.splice(0),["@4\n","@5,0,0\n"]);
 socket.receive(Buffer.from("0,0,0,0,0,0,0,0,0,0,0,0,0"));
 assert.equal(context.reviewLink.active,true);
 assert.equal(context.isPressedShift,false);
+for (let knob = 3; knob < 8; knob++) {
+  midi(176, 16 + knob, 2);
+  midi(176, 16 + knob, 65);
+  assert.deepEqual(sends.splice(0), [`@2,${knob},2\n`, `@2,${knob},-1\n`]);
+}
 for (const pinned of [1,0]) {
   socket.receive(Buffer.from(`0,0,0,0,0,0,0,0,${pinned},0,0,0,0`));
   assert.deepEqual(leds.filter(x=>x[1]===89).at(-1),[144,89,pinned*127]);

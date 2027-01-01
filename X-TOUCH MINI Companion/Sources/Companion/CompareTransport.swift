@@ -66,3 +66,39 @@ struct RollViewport {
       + width / 2
   }
 }
+
+extension CompareTransport {
+  @MainActor static func observe(
+    document: () -> String?, controllerLive: () -> Bool,
+    scale: (CompareScale?) -> Void, position: (CompareTransport?) -> Void
+  ) async {
+    while !Task.isCancelled {
+      do {
+        if document() == nil {
+          try await Task.sleep(nanoseconds: 300_000_000)
+          continue
+        }
+        let session = MCPSession()
+        defer { session.close() }
+        try await session.connect()
+        while !Task.isCancelled, let id = document() {
+          let snapshot = try await session.call("project_snapshot", [:])
+          guard !Task.isCancelled, id == document() else { break }
+          scale(CompareScale(snapshot: snapshot))
+          if controllerLive() {
+            try await Task.sleep(nanoseconds: 750_000_000)
+            continue
+          }
+          let transport = try CompareTransport(snapshot: snapshot)
+          position(transport)
+          try await Task.sleep(nanoseconds: transport.playing ? 100_000_000 : 300_000_000)
+        }
+      } catch {
+        guard !Task.isCancelled else { return }
+        scale(nil)
+        if !controllerLive() { position(nil) }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+      }
+    }
+  }
+}

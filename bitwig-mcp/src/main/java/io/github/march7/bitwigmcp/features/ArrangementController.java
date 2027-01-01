@@ -53,6 +53,10 @@ public class ArrangementController {
         return arrangementReader.readPianoRoll(query).tracks().getFirst();
     }
 
+    public Map<String, Object> editorSelection() {
+        return arrangementReader.editorSelection();
+    }
+
     public Map<String, Object> selectedNoteClips(boolean identityOnly, boolean selectedTracks) {
         return arrangementReader.selectedNoteClips(identityOnly, selectedTracks);
     }

@@ -213,3 +213,9 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - DENS8 v0.6 の実機検証では、LAB の Cutoff をドラッグして plugin_parameters の Filter Cutoff と照合する。M1 深さ+40%・ノブ50%で BASE 258.5 Hz、NOW 1.0 kHz を確認。経路は公開108値に含まれないため、再ドロップの Update と MACROS の Target / Depth を別に確認する。試験後は経路を Clear してから元の公開値と比較する。
 
 - DENS8 v0.6.1 は MCP 拡張の更新のみ。include_macros が true の場合だけ M1〜4 を macros に出し、変更計画は最大16項目。PHAZ6 は整数0〜100、DENS8 は連続0〜1。共通の tools/check_synth.py は既定で読み取りのみ。--round-trip と --audition は検証用の停止中トラックで使用する。plugin_set_checked は plugin_status でパスを指定した際の1回限りの対象 ID と未丸めの from が必要。登録と実機での挙動は再起動後に確認する。
+
+- Companion のピアノロールは arrangement_selected_note_clips の editor=true で選択を取得し、edit_revision を expected_revision として送る。ノート配列は時刻・音高順なので更新・削除には note_index を使用する。拡張の配置後も旧版が editor 引数を拒否する場合は、作業を保存してBitwigを再起動し、list --schema で arrangement_preview_note と expected_revision を確認する。
+
+- ピアノロールの一括編集は editor=true の edit_batch を確認する。batch 内の note_index は全て同じ版の元配列を使う。実機で三連符の和音を複製し、古い版の拒否と無変更を確認。三連符の開始位置は 1.333333015 などで戻るため、表示上の位置照合では浮動小数の完全一致を避ける。
+
+- ループ編集では、選択応答の loop がない場合はクリップの反復が無効。editor=true の edit_loop_start / edit_loop_length は丸め前の値。再生開始とループ開始が一致し、全音が1周期に収まる場合だけ編集できる。実機で4拍のクリップに2拍ループを設定し、4音が比較表示で8音に展開されることと境界超過の拒否を確認。

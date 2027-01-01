@@ -25,12 +25,17 @@ final class BitwigArrangementMidi {
         int lane() { return channel * 128 + key; }
     }
 
-    private record Change(Object original, Note before, Note after) {}
+    private record Change(Object original, Note before, Note after, boolean duplicate) {}
     private record Span(Note note, boolean edited) {}
     private record Replacement(Object original, Object sourceLane, Object copy, Note after) {}
 
     static Map<String, Object> edit(BitwigArrangementReader reader, ArrangementMidiEdit request) {
         return reader.readProject(OPERATION, (project, noteClipClass, groupClass) -> {
+            Map<String, Object> selection = Map.of();
+            if (request.expectedRevision() != null) {
+                selection = BitwigArrangementReader.editorSelection(project, noteClipClass, groupClass);
+                requireRevision(request, selection);
+            }
             List<Object> tracks = new ArrayList<>();
             collectArrangerTracks(invoke(project, "getTrackGroup"), groupClass, tracks);
             if (request.trackIndex() >= tracks.size()) {
@@ -47,6 +52,14 @@ final class BitwigArrangementMidi {
             List<?> events = List.copyOf(asList(invoke(timeline, "getEvents")));
             NativeTimeline nativeTimeline = new NativeTimeline(project, timeline);
             List<Change> changes = plan(request.action(), events, nativeTimeline);
+            if (request.expectedRevision() != null) {
+                double start = (double) selection.getOrDefault("edit_loop_start", 0.0);
+                double length = (double) selection.getOrDefault("edit_loop_length", doubleValue(invoke(clip, "getDuration")));
+                for (Change change : changes) {
+                    if (change.after() != null && (change.after().beat() < start || change.after().end() > start + length + 1e-6))
+                        throw invalid("ノートがクリップの範囲を超えています");
+                }
+            }
             if (!changes.isEmpty()) {
                 BitwigArrangementReader.modifyProject(project, () -> {
                     nativeTimeline.apply(changes);
@@ -58,44 +71,77 @@ final class BitwigArrangementMidi {
         });
     }
 
+    static void requireRevision(ArrangementMidiEdit request, Map<String, Object> current) {
+        if (!request.expectedRevision().equals(current.get("edit_revision"))
+                || !Integer.valueOf(request.trackIndex()).equals(current.get("edit_track"))
+                || !Integer.valueOf(request.clipIndex()).equals(current.get("edit_clip"))) {
+            throw invalid("選択または内容が変わったため編集を中止しました");
+        }
+    }
+
+    private static List<ArrangementMidiEdit.Single> singles(ArrangementMidiEdit.Action action) {
+        if (action instanceof ArrangementMidiEdit.Batch batch) return batch.edits();
+        return action instanceof ArrangementMidiEdit.Single single ? List.of(single) : List.of();
+    }
+
+    static Map<Integer, ArrangementMidiEdit.Action> indexedEdits(ArrangementMidiEdit.Action action, int count) {
+        var indexed = new java.util.HashMap<Integer, ArrangementMidiEdit.Action>();
+        for (var edit : singles(action)) {
+            if (edit instanceof ArrangementMidiEdit.Add) continue;
+            int index = switch (edit) {
+                case ArrangementMidiEdit.Delete d -> d.noteIndex();
+                case ArrangementMidiEdit.Update u -> u.noteIndex();
+                case ArrangementMidiEdit.Copy c -> c.noteIndex();
+                default -> throw invalid("Invalid indexed edit");
+            };
+            if (index < 0 || index >= count) throw invalid("note_index is outside the original clip");
+            if (!(edit instanceof ArrangementMidiEdit.Copy) && indexed.putIfAbsent(index, edit) != null)
+                throw invalid("A note can only be changed once in a batch");
+        }
+        return indexed;
+    }
+
     private static List<Change> plan(ArrangementMidiEdit.Action action, List<?> events, NativeTimeline timeline)
             throws ReflectiveOperationException {
-        int target = switch (action) {
-            case ArrangementMidiEdit.Delete delete -> delete.noteIndex();
-            case ArrangementMidiEdit.Update update -> update.noteIndex();
-            default -> -1;
-        };
-        if (target >= events.size()) {
-            throw invalid("note_index is outside the clip's note list. Read its current notes again.");
-        }
+        var edits = indexedEdits(action, events.size());
         List<Change> changes = new ArrayList<>();
         List<Span> spans = new ArrayList<>();
         for (int i = 0; i < events.size(); i++) {
             Object event = events.get(i);
             Note before = read(event);
-            Note after = switch (action) {
-                case ArrangementMidiEdit.Delete ignored -> i == target ? null : before;
-                case ArrangementMidiEdit.Update update -> i == target ? patched(before, update.note(), timeline) : before;
+            Note after = switch (edits.getOrDefault(i, action instanceof ArrangementMidiEdit.Single ? null : action)) {
+                case ArrangementMidiEdit.Delete ignored -> null;
+                case ArrangementMidiEdit.Update update -> patched(before, update.note(), timeline);
                 case ArrangementMidiEdit.Quantize quantize -> quantize.range().contains(before.beat())
                     ? patched(before, new NotePatch(Math.round(before.beat() / quantize.gridBeats())
                         * quantize.gridBeats(), null, null, null, null, null, null), timeline) : before;
                 case ArrangementMidiEdit.Transpose transpose -> transpose.range().contains(before.beat())
                     ? patched(before, new NotePatch(null, null, before.key() + transpose.semitones(),
                         null, null, null, null), timeline) : before;
-                case ArrangementMidiEdit.Add ignored -> before;
+                case null, default -> before;
             };
             if (!before.equals(after)) {
-                changes.add(new Change(event, before, after));
+                changes.add(new Change(event, before, after, false));
             }
             if (after != null) {
                 spans.add(new Span(after, !sameGeometry(before, after)));
             }
         }
-        if (action instanceof ArrangementMidiEdit.Add add) {
-            Note added = patched(new Note(0, 1, 60, 0, 0.8, 0.5, false), add.note(), timeline);
-            changes.add(new Change(null, null, added));
-            spans.add(new Span(added, true));
+        for (var edit : singles(action)) {
+            if (edit instanceof ArrangementMidiEdit.Add add) {
+                Note added = patched(new Note(0, 1, 60, 0, 0.8, 0.5, false), add.note(), timeline);
+                changes.add(new Change(null, null, added, false));
+                spans.add(new Span(added, true));
+            } else if (edit instanceof ArrangementMidiEdit.Copy copy) {
+                Object event = events.get(copy.noteIndex());
+                Note source = read(event);
+                Note added = patched(source, copy.note(), timeline);
+                changes.add(new Change(event, source, added, true));
+                spans.add(new Span(added, true));
+            }
         }
+        if (action instanceof ArrangementMidiEdit.Batch && spans.size() > 20000)
+            throw invalid("編集後のノート数が20000音を超えます");
         rejectCollisions(spans);
         return changes;
     }
@@ -182,7 +228,7 @@ final class BitwigArrangementMidi {
         void apply(List<Change> changes) throws ReflectiveOperationException {
             List<Replacement> replacements = new ArrayList<>();
             for (Change change : changes) {
-                if (change.original() != null && (change.after() == null || !sameGeometry(change.before(), change.after()))) {
+                if (change.original() != null && (change.duplicate() || change.after() == null || !sameGeometry(change.before(), change.after()))) {
                     Object original = invoke(change.original(), "getTarget");
                     Object lane = invoke(original, "G3y");
                     Object copy = change.after() == null ? null : invoke(original, "clone");
@@ -192,11 +238,11 @@ final class BitwigArrangementMidi {
                         setDouble(copy, "CX", after.beat());
                         setDouble(copy, "MFM", after.duration());
                     }
-                    replacements.add(new Replacement(original, lane, copy, change.after()));
+                    replacements.add(new Replacement(change.duplicate() ? null : original, lane, copy, change.after()));
                 }
             }
             for (Replacement replacement : replacements) {
-                remove.invoke(replacement.sourceLane(), replacement.original());
+                if (replacement.original() != null) remove.invoke(replacement.sourceLane(), replacement.original());
             }
             for (Replacement replacement : replacements) {
                 if (replacement.copy() != null) {
@@ -209,7 +255,7 @@ final class BitwigArrangementMidi {
             for (Change change : changes) {
                 if (change.original() == null) {
                     add(change.after());
-                } else if (change.after() != null && sameGeometry(change.before(), change.after())) {
+                } else if (!change.duplicate() && change.after() != null && sameGeometry(change.before(), change.after())) {
                     applyValues(change.original(), change.after());
                 }
             }

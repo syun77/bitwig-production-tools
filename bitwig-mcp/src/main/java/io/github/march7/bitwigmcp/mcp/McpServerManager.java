@@ -322,6 +322,7 @@ public class McpServerManager {
                 ArrangementTool.selected(arrangementController, structuredLogger),
                 ArrangementTool.specification(arrangementController, structuredLogger),
                 ArrangementImportMidiTool.specification(arrangementController, structuredLogger),
+                ArrangementMidiEditTool.preview(arrangementController, bitwigApiFacade, structuredLogger),
                 ArrangementMidiEditTool.specification(arrangementController, structuredLogger),
                 ArrangementAudioTool.split(arrangementController, structuredLogger),
                 ArrangementAudioTool.bounce(arrangementController, structuredLogger),

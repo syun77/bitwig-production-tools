@@ -30,11 +30,12 @@ public class ArrangementTool {
             .description("Read selected Arranger MIDI clips with original notes and loop bounds. "
                 + "Set selected_tracks to read all MIDI clips on each selected arranger track. identity_only returns just the current document token.")
             .inputSchema(io.github.march7.bitwigmcp.mcp.McpJson.MAPPER, """
-                {"type":"object","properties":{"identity_only":{"type":"boolean"},"selected_tracks":{"type":"boolean"}},"additionalProperties":false}
+                {"type":"object","properties":{"editor":{"type":"boolean","description":"Check single clip eligibility and return edit_revision for guarded edits"},"identity_only":{"type":"boolean"},"selected_tracks":{"type":"boolean"}},"additionalProperties":false}
                 """).build();
         return McpServerFeatures.SyncToolSpecification.builder().tool(tool)
             .callHandler((exchange, request) -> McpErrorHandler.executeWithErrorHandling(name, logger,
-                () -> controller.selectedNoteClips(request.arguments() != null
+                () -> request.arguments() != null && Boolean.TRUE.equals(request.arguments().get("editor"))
+                    ? controller.editorSelection() : controller.selectedNoteClips(request.arguments() != null
                     && Boolean.TRUE.equals(request.arguments().get("identity_only")),
                     request.arguments() != null && Boolean.TRUE.equals(request.arguments().get("selected_tracks"))))).build();
     }

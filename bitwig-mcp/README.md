@@ -1188,3 +1188,14 @@ Bitwig の平均ピッチも使う場合は、その素材を読み込んだ Sin
 ```
 
 トップレベルの Sampler と素材を絶対パスで照合します。検出値は `bitwig_pitch_hz`、`bitwig_midi_note`、`bitwig_tags` に保存され、例えば MIDI ノート69は `midi69` で検索できます。Bitwig 由来の平均ピッチ登録は指定した Sampler の素材が対象です。結果の `absolute_path` は既存の `device_manage/load_resource` に渡せます。
+
+
+### Companion のピアノロール
+
+[編集画面](../X-TOUCH%20MINI%20Companion/README.md#選択した-midi-クリップの編集)では、`arrangement_selected_note_clips` に `editor: true` を渡します。単独選択した編集可能なクリップには `edit_revision` が返ります。`arrangement_edit_midi_notes` にその値を `expected_revision` として渡すと、選択・配置・ノート内容・トラックとクリップの番号を検査してから編集します。表示順ではなく、直近の取得結果の `note_index` を使い、編集後に再取得してください。
+
+`arrangement_preview_note` は `expected_revision` と `midi_note` を受け取り、対象トラックと選択トラックの照合後に短く試聴します。空の引数で停止し、停止要求がない場合も450ミリ秒後にノートオフを送ります。
+
+一括編集は選択応答の `edit_batch: true` を確認し、`arrangement_edit_midi_notes` に `action: "batch"`、`track_index`、`clip_index`、`expected_revision`、`edits`（1〜20,000件）を渡します。各要素は `action` が `add`、`update`、`delete`、`copy` のいずれかです。追加以外には変更前の `note_index`、削除以外には `note` を指定します。複製では元イベントの属性を引き継いで指定値を適用します。変更後の配置をまとめて検査し、1回のプロジェクト操作で反映します。
+
+ループクリップの編集では、選択応答の `edit_loop_start` と `edit_loop_length` が丸め前の編集範囲です。`content_beat` はループ開始を含めたコンテンツ上の拍です。再生開始とループ開始がずれたクリップや、範囲外・境界をまたぐノートを含む場合は編集用の版を発行しません。編集は全反復に反映されます。
