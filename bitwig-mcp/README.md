@@ -1290,3 +1290,42 @@ python3 bitwig-mcp/tools/bitwig-mcp.py call device_insert '{"project_name":"Test
 - style は必須検索語、genre・bpm・key は候補の優先条件です。roles を省略すると上の順で MIDI 36、38、39、42、46、49、51 に割り当てます。folder で登録フォルダーを絞れます。確定済みのファイルは `sample_paths` に役割名をキーとして WAV の絶対パスを渡します。
 - 配置時は `dry_run:false` と project_name、track_index を加え、必要なら track_name、device_index を指定します。空トラックには Drum Machine を挿入します。既存デバイスでは指定パッドがすべて空であることを確認します。停止中に実行してください。
 - Ogg を格納した WAV は FFmpeg で `~/.bitwig-mcp/kit-samples` に変換します。プロジェクトが参照しているコピーは保持してください。配置後は Sampler のパスと音量を照合します。途中で失敗すると挿入済みのデバイスやパッドは残るため、エラーの requested pads と実際の配置を確認してください。
+
+## サイドチェインとミックス支援
+
+停止中にオーディオエンジンを有効にし、アレンジャーのトラック番号とデバイス番号を0始まりで指定します。グループ自体は対象外です。以下はリポジトリ直下からの例です。
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call mix_analyze '{"project_name":"Test","tracks":[1,2],"start_beat":0,"end_beat":16}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call mix_balance '{"project_name":"Test","tracks":[1,2],"start_beat":0,"end_beat":16,"target_lufs":-20}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call sidechain_configure '{"project_name":"Test","track_index":1,"device_index":0,"source_track_index":2,"pre_fader":true}'
+```
+
+- `mix_analyze` は同一区間を各トラック別にレンダーし、4帯域のエネルギー比の小さい方を帯域ごとに合計します。合計が0.55以上、かつ1帯域以上で0.25以上のペアを `possible_masking` に返します。時間的な重なりや聴感は判定しません。無音と同時発音の少ない素材では解釈に注意してください。
+- `mix_balance` は同じ解析と音量提案を返します。既定は各トラック −20 LUFS、通常の増減幅は −12〜+6 dB、個別ピークの目安は −1 dBFS で、フェーダーを −100〜+6 dB に制限します。測定不能なトラックは変更しません。合計のマスター出力は別途確認してください。提案だけでは変更されません。下記の `batch_apply` で適用できます。
+- `spectrum_analyze` と `stereo_analyze` は `{"wav_path":"/tmp/lead.wav"}` で同じ音響指標を返します。`estimated_fundamental_hz` は2048点FFTからの単音向け推定で、明瞭なピークがない場合は null です。複数音や倍音の強い音では誤差が出ます。
+- `sidechain_configure` は挿入済みの内蔵デバイスの外部入力を設定します。例ではトラック2のキックをトラック1の先頭の Dynamics または Compressor+ に送ります。既定の dry_run では `verified` は現在の接続が指定と一致するかを表します。経路を変更する場合は `"dry_run":false` を追加します。ポストフェーダーは `"pre_fader":false`、解除は source_track_index を省き `"disconnect":true` とします。元の入力経路は自動保存されません。スレッショルドや比率は別途設定します。Dynamics の初期比率は1対1です。
+
+## バッチ操作、A/B、状態復元
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call track_snapshot '{"project_name":"Test","tracks":[1,2]}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call batch_plan '{"project_name":"Test","changes":[{"track_index":1,"values":{"volume_db":-5,"pan":0.2,"device/0/CONTENTS/HIGH_THRESHOLD":-22,"device/0/CONTENTS/HIGH_RATIO":0.75}},{"track_index":2,"values":{"mute":0}}]}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call batch_ab '{"plan_id":"発行されたID","start_beat":0,"end_beat":16,"output_directory":"/tmp"}'
+```
+
+1. `track_snapshot` でトラック名、音量、パン、ミュート、ソロ、録音アーム、メインチェーンの公開値、有効状態、再生位置を取得します。保存した構成で `track_restore` に `snapshot_id` を渡すと復元用の差分案が返ります。差分がなければ unchanged です。
+2. `batch_plan` では取得したキーを使います。pan は −1〜1、mute・solo・arm と device/N/enabled は0か1です。外部プラグインは正規化値、内蔵デバイスは内部値です。上の例は Dynamics の上側の圧縮開始レベル（HIGH_THRESHOLD）を −22 dB、比率を1対4に設定します。入力のないオーディオトラックなど、Bitwig が録音アームを受け付けない場合があります。
+3. 差分確認後、5分以内に `batch_apply` に `plan_id` を渡すか、同じ計画を `batch_ab` で試します。A/B は既存ディレクトリにマスターの A.wav・B.wav を書き出し、変更を自動復元します。新規ファイルのみ作成します。聴き比べ用の音量補正は行いません。計画を再利用するには再作成してください。
+4. `batch_apply` の verified 後は `batch_revert` に `change_id` を渡すと今回変更した値だけが戻ります。途中で失敗した場合は逆順で復元を試みます。rolled_back は適用失敗後の復元完了、rollback_incomplete は未復元ありです。別の操作で値が変わった場合は上書きせず、unrestored と現在値を確認します。A/B では render_error も確認してください。
+
+各IDは拡張のセッション中のみ有効で、種類ごとに最新64件を保持します。バッチは上記のコントロール専用です。デバイス構成の変更、接続先、オートメーション曲線、クリップの編集はバッチ対象外です。実行中は手動編集を避けてください。
+
+### デバイスチェーンの保存と複製
+
+```sh
+python3 bitwig-mcp/tools/bitwig-mcp.py call device_chain_save '{"project_name":"Test","track_index":1,"directory":"/tmp/lead-chain"}'
+python3 bitwig-mcp/tools/bitwig-mcp.py call device_chain_restore '{"project_name":"Test","track_index":4,"directory":"/tmp/lead-chain"}'
+```
+
+保存は新規ディレクトリに1〜64台分の .bwpreset と順序・表示名・有効状態を記録する chain.json を作成します。復元には自分で保存した信頼できるディレクトリを使い、空トラックを指定してください。既存チェーンは置き換えません。復元失敗時は対象が変わっていない場合のみ今回追加したデバイスを取り除きます。外部プラグインと必要な音源ライブラリは別途必要です。トラック間の経路やオートメーションは複製後に確認してください。

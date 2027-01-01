@@ -2107,3 +2107,15 @@
 
 ## ルート README のプラグイン案内（2027-01-01）
 - README.md に DENS8・PHAZ6・Prism XT の用途、macOS 向け CLAP 形式とビルド手順へのリンクを追加。python3 で追加リンク11件のパス・見出しを照合し、git diff --check -- README.md も成功。残作業・障害なし。
+
+## Bitwig MCP 制作機能9〜10
+- 元ロードマップの9 サイドチェイン・ミックス支援、10 バッチ操作・状態復元を実装。競合検出、音量提案・適用、キック入力、変更前保存・復元、失敗時復旧とA/Bを検証し制約を記録する。既存差分は維持。まず経路と保存方法を調査。
+- BitwigのSidechainComponent.setSourceと実機のDynamics／Compressor+のパラメーターを確認。専用MixCheck910を作成。チェーンは.bwpreset列として退避し、空トラックに復元する方針。
+- MixModel、MixSession、MixToolなどに13ツールを接続。スペクトル基音推定、チェーン退避と空トラック復元、A/Bと競合回避付き復元を実装。ビルド開始。
+- 別件CLAP変更の新しいreadExternal引数に対応。ビルド・導入（退避VbOJYE）と手動再起動後157件確認。DynamicsとCompressor+の経路、低域競合・−20 LUFS、A/Bと復元、DENS8、solo/mute、楽器arm、再生位置、音声arm失敗時の復元を確認。チェーン復元は順番・37項目一致も名前が連番となるため修正する。
+- chain.jsonに表示名・有効状態を保存し復元時に照合。MixSessionTest追加。失敗注入・重複・競合・基音・音量制限とスキーマを検証する。
+- 完了。BitwigApiFacade、BitwigPresetExport、NativeDeviceParameters、TrackMeter、PresetWavMeasurements、McpServerManager、CLI、READMEも変更。並行作業の781851bに実装が含まれた。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 全200件成功。修正版退避先 before-device-tools.pJoAiZ、導入cmp一致、再起動後157件。git diff --checkとREADME例8件のJSON確認成功。
+- 実機でDynamicsとCompressor+の39項目・DENS8の110項目と表示名が復元後に一致。使用済みトラック拒否、Dynamicsの実音変化、2トラック目の失敗時に1件目を復元、パン競合保護、ミュート・ソロ・再生位置一括復元を確認。検証プロジェクト保存後に閉じNew 1を確認。残作業なし。再検証はREADMEの例を専用プロジェクトで実行。
+
+## MORPH の音源候補調査
+- FigBug/Wavetable（841805a）、Vaporizer2、Surge XT、Vital を公式 README で比較。curl で前2件の CMakeLists.txt に CLAP ターゲット、GitHub API で FigBug の発音・画面ソースを確認。2 OSC＋Sub＋Noise の FigBug を第一候補とした。調査完了。ビルド・導入は対象外。

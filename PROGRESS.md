@@ -2,6 +2,11 @@
 
 完了済みの記録は [アーカイブ](.agents/old/progress.md) を参照。
 
+## MORPH CLAP と MCP
+- ./build.sh と CLAP_LIST_PARAMS=1 vst/common/test-clap.sh morph 成功。公開101項目、44.1/48 kHzで発音。通常GradleはNyxがGitルートを認識できず、ローカル設定に切り替えてテストする。
+- 固定版841805aと依存を取得。上流の旧設定移行・報告アプリ起動を除き、波形をバンドル化。SynthEdits に5ツールを接続中。Release ビルドへ。
+- vst/morph に FigBug/Wavetable 固定版を使い独立した CLAP 専用音源を作成。発音、MCP の取得・計画・適用・復元と試聴のテスト、導入文書までを確認する。
+
 ## `vst` の `.gitignore` 候補調査（2027-01-01）
 - 状態：調査完了。`vst` 配下の未追跡・無視済みファイル、生成物らしい拡張子、既存の除外規則を確認した。
 - 結果：未除外の明らかなビルド生成物は見つからなかった。`vst/phaz6/build*`・依存ライブラリ・`tests/__pycache__`、`vst/dens8/ignore`・依存ライブラリ・`BUILD_VERSION`、`.DS_Store` は既存規則で除外済み。
@@ -89,10 +94,3 @@
 ## Prism XT の残る検証
 - [負荷調査に基づく改善候補](vst/prism%20xt/PLAN.md#負荷の原因調査) は GUI の不透明指定・部分更新、声ループの削減、96 kHz 再計測の順。製品への適用は未実施。
 - 旧版状態、倍率別表示、テンポ変更時の追従、連続操作ノイズは別途。
-
-## Bitwig MCP 制作機能9〜10
-- 元ロードマップの9 サイドチェイン・ミックス支援、10 バッチ操作・状態復元を実装。競合検出、音量提案・適用、キック入力、変更前保存・復元、失敗時復旧とA/Bを検証し制約を記録する。既存差分は維持。まず経路と保存方法を調査。
-- BitwigのSidechainComponent.setSourceと実機のDynamics／Compressor+のパラメーターを確認。専用MixCheck910を作成。チェーンは.bwpreset列として退避し、空トラックに復元する方針。
-- MixModel、MixSession、MixToolなどに13ツールを接続。スペクトル基音推定、チェーン退避と空トラック復元、A/Bと競合回避付き復元を実装。ビルド開始。
-- 別件CLAP変更の新しいreadExternal引数に対応。ビルド・導入（退避VbOJYE）と手動再起動後157件確認。DynamicsとCompressor+の経路、低域競合・−20 LUFS、A/Bと復元、DENS8、solo/mute、楽器arm、再生位置、音声arm失敗時の復元を確認。チェーン復元は順番・37項目一致も名前が連番となるため修正する。
-- chain.jsonに表示名・有効状態を保存し復元時に照合。MixSessionTest追加。失敗注入・重複・競合・基音・音量制限とスキーマを検証する。

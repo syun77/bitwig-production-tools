@@ -74,6 +74,7 @@ public final class DeviceInventory {
                 String id = switch (file) {
                     case "DENS8.vst3" -> SynthPlugin.DENS8.vst3.substring(5);
                     case "DENS8.clap" -> SynthPlugin.DENS8.clapId;
+                    case "MORPH.clap" -> SynthPlugin.MORPH.clapId;
                     case "PHAZ6.clap" -> SynthPlugin.PHAZ6.clapId;
                     default -> "";
                 };

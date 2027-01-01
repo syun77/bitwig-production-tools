@@ -41,6 +41,7 @@ import io.github.march7.bitwigmcp.mcp.tool.ExternalDeviceTool;
 import io.github.march7.bitwigmcp.mcp.tool.Phaz6Tool;
 import io.github.march7.bitwigmcp.bitwig.BitwigPhaz6;
 import io.github.march7.bitwigmcp.bitwig.BitwigDens8;
+import io.github.march7.bitwigmcp.bitwig.BitwigMorph;
 import io.github.march7.bitwigmcp.bitwig.PluginGuard;
 import io.github.march7.bitwigmcp.mcp.tool.SynthTool;
 import io.github.march7.bitwigmcp.bitwig.Phaz6Session;
@@ -128,6 +129,7 @@ public class McpServerManager {
     private ArrangementController arrangementController;
     private Phaz6Session phaz6;
     private BitwigDens8 dens8;
+    private BitwigMorph morph;
     private PluginGuard pluginGuard;
     private MixSession mixSession;
     private BitwigPresetExport presetExport;
@@ -211,6 +213,7 @@ public class McpServerManager {
             mixSession = new MixSession(arrangementReader,bitwigApiFacade,presetExport);
             phaz6 = new Phaz6Session(new BitwigPhaz6(arrangementReader, bitwigApiFacade, presetExport));
             dens8 = new BitwigDens8(arrangementReader, bitwigApiFacade);
+            morph = new BitwigMorph(arrangementReader, bitwigApiFacade);
             pluginGuard = new PluginGuard(arrangementReader, bitwigApiFacade);
             presetAudition = new BitwigPresetAudition(arrangementReader, presetExport, bitwigApiFacade);
         } else {
@@ -307,6 +310,11 @@ public class McpServerManager {
                 ExternalDeviceTool.parameters(arrangementController, structuredLogger),
                 ExternalDeviceTool.status(pluginGuard, structuredLogger),
                 ExternalDeviceTool.checkedSet(pluginGuard, structuredLogger),
+                SynthTool.morph(morph, structuredLogger),
+                SynthTool.plan(morph, structuredLogger),
+                SynthTool.apply(morph, structuredLogger),
+                SynthTool.audition(morph, structuredLogger),
+                SynthTool.revert(morph, structuredLogger),
                 SynthTool.preset(dens8, structuredLogger),
                 SynthTool.dens8(dens8, structuredLogger),
                 SynthTool.getView(dens8, structuredLogger),

@@ -41,7 +41,7 @@ record SynthParameters(Object project, Object track, Object device, Map<String, 
         if (!BitwigPluginParameters.isPlugin(loader, device)) throw invalid(op, "Expected external plug-in");
         String id = Objects.toString(invoke(device, "OBw"), "");
         String pluginId = product == null ? id : product.identify(id);
-        if (pluginId == null) throw invalid(op, "Expected the " + product + " CLAP or VST3 ID");
+        if (pluginId == null) throw invalid(op, "Expected the " + product + (product.vst3 == null ? " CLAP ID" : " CLAP or VST3 ID"));
 
         var atomType = loader.loadClass("com.bitwig.flt.document.core.master.device.VLT");
         var constructor = loader.loadClass("com.bitwig.flt.document.api.document.ApiPluginDeviceParameterAtom")

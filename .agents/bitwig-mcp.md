@@ -243,3 +243,7 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 - 空の楽器トラックでは挿入後に名前が Drum Machine に変化した。device_chain_list に出現していてもコントローラーバンクの参照が DEVICE_NOT_FOUND となることがある。再試行するのは読み取りに限定し、挿入やロードを繰り返さない。
 - Prism XT の PX Easy Output は plugin_parameters の名前から求めたパスを arrangement_track_automation の list_parameters と照合して操作可能。hold と linear の再生値、track_render の無音とフェード、再読込後の点を確認。project_snapshot とパラメーター読取は別時刻なので、補間の確認には書き出しも使う。
 - 修正版で空の Inst 1 に track_name を明示しても、Drum Machine への自動改名後に1回で909の7音が配置された。新規プロジェクトでは project_snapshot の audio_engine_active を確認し、必要なら対象名を照合して project_manage の activate_engine を実行する。
+
+### ミックス支援と復元
+- Dynamics と Compressor+ の入力は SidechainComponent.setSource を使い、実機では qZ.xMX().JN() と preFader/postFader のターゲットを照合できた。Dynamics の HIGH_RATIO は初期値0で1対1、0.75で1対4。接続だけでは初期設定の Dynamics は圧縮しない。
+- device_chain_restore は空のチェーンの先頭へ逆順に挿入する。番号付き .bwpreset だけでは表示名も連番になるため chain.json とセットで保持する。録音アームを受け付けないトラックでは batch_apply が rolled_back を返すことを確認した。rollback_incomplete の場合は unrestored の対象を再取得する。

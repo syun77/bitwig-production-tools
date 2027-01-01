@@ -1,6 +1,7 @@
 package io.github.march7.bitwigmcp.mcp.tool;
 
 import io.github.march7.bitwigmcp.bitwig.BitwigDens8;
+import io.github.march7.bitwigmcp.bitwig.BitwigMorph;
 import io.github.march7.bitwigmcp.common.error.BitwigApiException;
 import io.github.march7.bitwigmcp.common.error.ErrorCode;
 import io.github.march7.bitwigmcp.common.logging.StructuredLogger;
@@ -12,6 +13,35 @@ import java.util.*;
 import java.util.function.Function;
 
 public final class SynthTool {
+    public static SyncToolSpecification morph(BitwigMorph synth, StructuredLogger logger) {
+        return inspectTool("morph_inspect", logger, "Read MORPH CLAP oscillator, filter, amplifier and LFO controls. Indices start at zero.",
+            synth::inspect);
+    }
+
+    public static SyncToolSpecification plan(BitwigMorph session, StructuredLogger logger) {
+        return tool("morph_plan", logger,
+            "Preview MORPH changes. Use normalized from/to (0..1), not display units. No writes.",
+            Map.of("target_id", STRING, "revision", STRING, "changes", """
+                {"type":"array","minItems":1,"maxItems":31,"items":{"type":"object","additionalProperties":false,
+                 "required":["key","from","to"],"properties":{"key":{"type":"string","minLength":1},
+                 "from":{"type":"number","minimum":0,"maximum":1},"to":{"type":"number","minimum":0,"maximum":1}}}}
+                """), a -> session.plan((String) a.get("target_id"), (String) a.get("revision"), (List<?>) a.get("changes")));
+    }
+
+    public static SyncToolSpecification apply(BitwigMorph session, StructuredLogger logger) {
+        return tool("morph_apply", logger, "Apply a MORPH plan while stopped. Verify status, retain change_id and use the returned revision.",
+            Map.of("plan_id", STRING), a -> session.apply((String) a.get("plan_id")));
+    }
+
+    public static SyncToolSpecification revert(BitwigMorph session, StructuredLogger logger) {
+        return tool("morph_revert", logger, "Revert a MORPH change while stopped. Check conflicts and unrestored, then inspect again.",
+            Map.of("change_id", STRING), a -> session.revert((String) a.get("change_id")));
+    }
+
+    public static SyncToolSpecification audition(BitwigMorph session, StructuredLogger logger) {
+        return auditionTool("morph_audition", "MORPH", logger, session::audition);
+    }
+
     public static SyncToolSpecification dens8(BitwigDens8 synth, StructuredLogger logger) {
         return tool("dens8_inspect", logger,
             "Set all_parameters=true for all synth controls. Default reads 12 DENS8 controls and Dens8Edge on v0.7. Set include_macros=true to also inspect and edit M1-M4 levels. Includes routes and effective values when available.",
@@ -109,7 +139,7 @@ public final class SynthTool {
     }
 
     static BitwigApiException invalid(String op) {
-        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, op, "Invalid " + (op.startsWith("dens8_") ? "DENS8" : "PHAZ6") + " arguments. Check the tool schema.");
+        return new BitwigApiException(ErrorCode.INVALID_PARAMETER, op, "Invalid " + op.split("_", 2)[0].toUpperCase(Locale.ROOT) + " arguments. Check the tool schema.");
     }
 
     interface Inspector {

@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 cd "$(dirname "$0")/.."
+extensions="${1:-}/libs/clap-juce-extensions"
 case "${1:-}" in
+    morph) name=MORPH; id=audio.phaz6.morph; build=morph/build; target=MORPH; root="$build"
+           extensions=morph/upstream/modules/clap-juce-extensions ;;
     phaz6) name=PHAZ6; id=audio.phaz6.synth; build=phaz6/build; target=PHAZ6; root="$build/source" ;;
     dens8) name=DENS8; id=audio.phaz6.dens8; build=dens8/ignore/dens8; target=OB-Xf; root="$build" ;;
-    *) echo "Usage: $0 phaz6|dens8" >&2; exit 2 ;;
+    *) echo "Usage: $0 phaz6|dens8|morph" >&2; exit 2 ;;
 esac
 
 targets="$build/CMakeFiles/TargetDirectories.txt"
@@ -22,6 +25,6 @@ fi
 
 host="$PWD/$build/clap-test"
 mkdir -p "$host/home"
-clang++ -std=c++17 -I"$1/libs/clap-juce-extensions/clap-libs/clap/include" common/clap-smoke.cpp -o "$host/check"
+clang++ -std=c++17 -I"$extensions/clap-libs/clap/include" common/clap-smoke.cpp -o "$host/check"
 HOME="$host/home" CFFIXED_USER_HOME="$host/home" DENS8_DOCUMENT_FOLDER="$host/home" \
     "$host/check" "$bundle" "$name" "$id"

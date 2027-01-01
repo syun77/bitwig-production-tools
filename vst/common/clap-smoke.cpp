@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
 #include <string>
@@ -75,6 +76,13 @@ int main(int argc, char **argv)
     auto params = static_cast<const clap_plugin_params_t *>(plugin->get_extension(plugin, CLAP_EXT_PARAMS));
     assert(params && params->count(plugin) > 0);
     std::printf("%s, %u parameters\n", desc->id, params->count(plugin));
+    if (std::getenv("CLAP_LIST_PARAMS"))
+        for (uint32_t i = 0; i < params->count(plugin); ++i)
+        {
+            clap_param_info_t info{};
+            assert(params->get_info(plugin, i, &info));
+            std::printf("param: %s\n", info.name);
+        }
     render(plugin, 44100, 512);
     render(plugin, 48000, 128);
     plugin->destroy(plugin);
