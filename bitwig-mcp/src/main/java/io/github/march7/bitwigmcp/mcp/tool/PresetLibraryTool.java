@@ -27,7 +27,7 @@ public final class PresetLibraryTool {
     public static List<McpServerFeatures.SyncToolSpecification> specifications(StructuredLogger logger, PresetIndex index,
             PresetMidiTarget target) {
         var refresh = McpSchema.Tool.builder().name("preset_index")
-            .description("Refresh or inspect native Serum 2, Hive, Spire, Sylenth1, VPS Avenger, ZENOLOGY, KORG M1 and .bwpreset indexes for Serum, Serum 2, Spire, VPS Avenger, Hive, ZENOLOGY, Sylenth1 and Xpand!2. Does not change presets.")
+            .description("Refresh or inspect native Serum 2, Hive, Spire, Sylenth1, VPS Avenger, ZENOLOGY, KORG M1 and .bwpreset indexes for Polymer, Serum, Serum 2, Spire, VPS Avenger, Hive, ZENOLOGY, Sylenth1 and Xpand!2. Does not change presets.")
             .inputSchema(McpJson.MAPPER, """
                 {"type":"object","additionalProperties":false,"properties":{
                   "action":{"type":"string","enum":["refresh","status"],"default":"status"}
@@ -42,7 +42,7 @@ public final class PresetLibraryTool {
                   "preset_id":{"type":"string","minLength":1,"description":"Retrieve one preset by its search result id. Omit previous search filters."},
                   "search_mode":{"type":"string","enum":["auto","semantic","keyword"],"default":"auto","description":"auto interprets Japanese and recognized timbre requests. semantic enables the local dictionary for English too. keyword requires all literal words."},
                   "query":{"type":"string","description":"Japanese or English genre, mood, scene, tone and keywords, e.g. 夜の都会のパッド. search_tags show sources, tag_score ranks matches, genre_fit estimates acoustic suitability."},
-                  "plugins":{"type":"array","items":{"type":"string"},"description":"Any of Serum, Serum 2, Spire, Avenger, Hive, ZENOLOGY, Xpand!2, Sylenth1, KORG M1"},
+                  "plugins":{"type":"array","items":{"type":"string"},"description":"Any of Polymer, Serum, Serum 2, Spire, Avenger, Hive, ZENOLOGY, Xpand!2, Sylenth1, KORG M1"},
                   "category":{"type":"string","description":"Exact preset category with aliases, e.g. Pad or パッド"},
                   "bank":{"type":"string","description":"Substring of bank or folder"},
                   "format":{"type":"string","enum":["all","bwpreset","native","serumpreset","spire","h2p","fxb","zenology","avenger","m1"],"default":"all"},

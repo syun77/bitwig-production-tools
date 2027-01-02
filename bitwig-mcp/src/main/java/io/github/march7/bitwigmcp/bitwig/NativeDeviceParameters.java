@@ -42,6 +42,10 @@ final class NativeDeviceParameters {
             if (polymer && !Polymer.ID.equals(invoke(device, "DkT").toString()))
                 throw invalid("Expected a Polymer device");
             var parameters = parameters(device,loader);
+            if (track == -1) {
+                Object enabled = invoke(invoke(devices.get(index), "getEnabled"), "getTarget");
+                parameters.put("DEVICE/ENABLED", new BitwigNativeParameter(enabled, true, 0, 1));
+            }
             var patch = polymer ? Polymer.read(device,loader,parameters) : null;
             return apply(project,track,index,device,loader,parameters,patch,values,display,preview);
         });

@@ -253,12 +253,16 @@ final class BitwigSamplerSlices {
         return grid;
     }
 
-    static Object drumPadChain(Object device, int note) throws ReflectiveOperationException {
+    static Object padModel(Object device, int note) throws ReflectiveOperationException {
         Object grid = drumGrid(device);
-        if (grid == null) return null;
-        ClassLoader loader = device.getClass().getClassLoader();
+        if (grid == null || note < 0 || note > 127) return null;
         Object pad = invoke(grid, "DkT", new Class<?>[]{int.class}, note);
-        Object chainModel = invoke(pad, "gDu");
+        return invoke(pad, "gDu");
+    }
+
+    static Object drumPadChain(Object device, int note) throws ReflectiveOperationException {
+        Object chainModel = padModel(device, note);
+        ClassLoader loader = device.getClass().getClassLoader();
         Class<?> nativeChain = loader.loadClass("com.bitwig.flt.document.core.master.device.TjD");
         return chainModel == null ? null
             : loader.loadClass("com.bitwig.flt.document.api.document.ApiNestedDeviceChain")

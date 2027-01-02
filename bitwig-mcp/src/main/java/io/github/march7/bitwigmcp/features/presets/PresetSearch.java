@@ -48,6 +48,7 @@ public record PresetSearch(String query, String category, List<String> plugins, 
             case "serum2" -> "Serum 2";
             case "avenger", "vpsavenger", "アベンジャー" -> "VPS Avenger";
             case "xpand", "xpand!", "xpand2", "xpand!2" -> "Xpand!2";
+            case "polymer", "ポリマー" -> "Polymer";
             case "spire" -> "Spire";
             case "m1", "korgm1", "コルグm1" -> "KORG M1";
             case "hive" -> "Hive";
@@ -182,7 +183,8 @@ public record PresetSearch(String query, String category, List<String> plugins, 
                 fields.put("library", fold(info.library()));
             }
 
-            if (!intent.labels.isEmpty()) fields.put("plugin",fold(entry.plugin()));
+            if (entry.plugin().equals("Polymer")) fields.put("plugin","polymer ポリマー");
+            else if (!intent.labels.isEmpty()) fields.put("plugin",fold(entry.plugin()));
             var matches = new LinkedHashMap<String, String>();
             int score = relevance;
             for (String term : terms) score += match(term, fields, matches);
@@ -218,7 +220,7 @@ public record PresetSearch(String query, String category, List<String> plugins, 
                 item.put("folder", folder);
                 item.put("format", entry.format());
                 if (info == null) {
-                    item.put("preset_path", library.resolve(entry.relative()).toString());
+                    item.put("preset_path", entry.file(library).toString());
                     item.put("device_id", meta.deviceId());
                     item.put("category_source", meta.category().isBlank() ? "" : "metadata");
                 } else {

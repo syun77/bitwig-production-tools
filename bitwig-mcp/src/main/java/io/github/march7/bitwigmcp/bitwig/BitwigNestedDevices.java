@@ -139,7 +139,15 @@ final class BitwigNestedDevices {
         collectArrangerTracks(invoke(project, "getTrackGroup"), groupType, tracks);
         Object trackApi = at(tracks, track, ErrorCode.TRACK_NOT_FOUND, operation);
         List<?> devices = asList(invoke(invoke(trackApi, "deviceChain"), "getDevices"));
-        Object device = invoke(at(devices, parent, ErrorCode.DEVICE_NOT_FOUND, operation), "getTarget");
+        Object parentDevice = at(devices, parent, ErrorCode.DEVICE_NOT_FOUND, operation);
+        if (component.matches("PAD/[0-9]{1,3}")) {
+            int note = Integer.parseInt(component.substring(4));
+            Object pad = BitwigSamplerSlices.padModel(parentDevice, note);
+            if (pad == null || invoke(pad, "Hcz") == null)
+                throw invalid(operation, "Expected a populated drum pad at PAD/0 through PAD/127");
+            return invoke(pad, "Hcz");
+        }
+        Object device = invoke(parentDevice, "getTarget");
         if (component.matches("LAYER/[0-9]{1,2}")) {
             Object layers = PhasePatch.layers(device,project.getClass().getClassLoader());
             return invoke(at(asList(invoke(layers,"JN")),Integer.parseInt(component.substring(6)),

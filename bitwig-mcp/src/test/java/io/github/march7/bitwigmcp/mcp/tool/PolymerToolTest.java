@@ -128,4 +128,21 @@ class PolymerToolTest {
         assertTrue(layerFailed(Map.of("action","modulator","project_name","Test","layer_index",0,"source","adsr")));
         verifyNoInteractions(arranger);
     }
+
+    @Test
+    void arbitraryPresetNamesAndScopedSearch() {
+        var search=UtilityDeviceTool.nativePresetSearch(arranger,logger);
+        for (Map<String,Object> args : java.util.List.<Map<String,Object>>of(Map.of(),Map.of("device_uuid","invalid"),
+                Map.of("query","Pad","limit",101))) {
+            assertTrue(search.callHandler().apply(null,new McpSchema.CallToolRequest("native_preset_search",args,null)).isError());
+        }
+        verifyNoInteractions(arranger);
+        search.callHandler().apply(null,new McpSchema.CallToolRequest("native_preset_search",Map.of("query","Pad"),null));
+        verify(arranger).nativePresetSearch("Pad",null,0,20);
+        var insert=UtilityDeviceTool.nestedInsert(arranger,logger);
+        insert.callHandler().apply(null,new McpSchema.CallToolRequest("device_nested_insert",Map.of(
+            "project_name","Lab","track_index",2,"parent_device_index",0,"device_uuid",Polymer.ID,
+            "component","LAYER/0","position","end","preset","Additive Pad"),null));
+        verify(arranger).insertNestedDevice("Lab",2,0,"LAYER/0",java.util.UUID.fromString(Polymer.ID),false,"Additive Pad");
+    }
 }

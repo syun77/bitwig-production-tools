@@ -172,7 +172,7 @@ public final class PresetRecommender {
             evidence.put("search_tags", auto);
             tagBonus = .15 * match;
         }
-        var path=library.resolve(entry.relative());
+        var path=entry.file(library);
         String file=path.getFileName().toString();
         return new Candidate(entry.id(),entry.plugin(),file.substring(0,file.lastIndexOf('.')),category,path,
                 score,tagBonus,evidence,PresetTone.from(m).tags());

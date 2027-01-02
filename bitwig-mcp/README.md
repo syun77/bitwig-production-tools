@@ -2,6 +2,8 @@
 
 Bitwig Studio で開いているプロジェクトを、MCP クライアントから読み取ったり編集したりするコントローラー拡張です。[March7-code の Bitwig MCP 0.20.0](https://github.com/March7-code/Bitwig-mcp/releases/tag/0.20.0) をベースに、アレンジャーのオーディオ編集、MIDI ファイルからのノート挿入・差し替えとノート編集、プロジェクトの保存と履歴操作を組み込んでいます。拡張のソースはこのディレクトリの `src/` にあります。
 
+[0.26.0 の標準シンセ、MIDI展開、ミックス、マスター、版管理とCompanion試聴](tools/STUDIO_TOOLS.md)
+
 [0.25.0 のシンセ初期化と検査、8音色の再利用、曲の展開、ミックス、A/B試聴](tools/PRODUCTION_ACTIONS.md)
 
 [0.23.0 のマスキング分析、マスター比較、音色バンク、ドラム、構成図](tools/PRODUCTION_SUITE.md)
@@ -228,7 +230,8 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `sample_audition_batch` | 検索条件または順序付きの登録済み素材から、音量を揃えた試聴 WAV と区間別の JSON を作る。 |
 | `sample_index_search` | 楽器、素材種別、BPM、キー、長さ、音響タグで絞り込み、類似度、選定理由、絶対パスを返す。 |
 | `browser_search` | トラックの挿入ブラウザーで検索し、カテゴリ・作者・タグで絞り込む。絞り込み候補も取得できる。 |
-| `device_nested_insert` | 選択状態に依存せず、親デバイスの単一 FX チェーンへ標準デバイスを UUID で挿入して照合する。 |
+| `native_preset_search` | Bitwig 標準デバイスのプリセットを名前の一部やデバイス UUID で検索する。 |
+| `device_nested_insert` | 親の FX チェーンや Instrument Layer に標準デバイスを挿入する。プリセット名または検索結果のキーを指定できる。 |
 | `device_nested_parameters` | 指定したネスト済み標準デバイスの基準値を一覧・一括設定し、実際に保存される値を読み戻す。 |
 | `device_chain_list` | アレンジャートラックのメインチェーンと、Bitwig内蔵コンテナ配下のチェーン・デバイスを再帰的に取得する。 |
 | `get_device_details`、`device_set_remote_controls` | デバイスの情報を読み、公開リモートコントロールを設定する。 |
@@ -265,7 +268,7 @@ python3 tools/bitwig-mcp.py call arrangement_transcribe_to_midi '{
 | `drum_pad_sample` | Drum Machine パッドの既存 Single Sampler が参照する素材の取得と差し替え。 |
 | `plugin_preset_export` | 指定フォルダ以下の外部プリセットを Bitwig の `.bwpreset` に一括保存する。 |
 | `device_preset_save` | アレンジャートラックのメインチェーンにあるデバイスを、サンプルを埋め込んだ新規 `.bwpreset` に保存する。 |
-| `preset_index` | 8音源の .bwpreset と Serum 2・Spire・Hive・Sylenth1 のネイティブ索引を差分更新し、音源別の件数と警告を確認する。 |
+| `preset_index` | Polymer など9音源の .bwpreset と Serum 2・Spire・Hive・Sylenth1 のネイティブ索引を差分更新し、音源別の件数と警告を確認する。 |
 | `preset_recommend` | ジャンル・役割・BPM・質感から測定済みの保存版を順位付けし、候補 ID と根拠を返す。 |
 | `preset_audition_batch` | 推薦条件または候補 ID から音量を揃えた連続試聴 WAV と区間別の比較用 JSON を生成する。 |
 | `preset_rate` | 試聴後の評価・採否・理由を保存し、履歴を照会する。推薦順位に自動反映。 |
@@ -599,10 +602,22 @@ python3 tools/bitwig-mcp.py call polymer_curve '{"action":"set","project_name":"
 
 各点は `[位相,振幅,曲率]` です。曲率は省略すると0（直線）。振幅と曲率は−1〜1。位相は0から始め、1まで昇順に2〜256点を指定します。途中で同じ位相を2回続けると垂直な段差になります。上の例は[Wikiの波形図](https://w.atwiki.jp/bitwig/pages/241.html)の中央で上端から下端へ落ちる形です。
 
-`device_nested_insert` の任意引数 `preset` は上記3プリセットに対応し、デバイスUUIDとプリセット名を照合します。省略すると従来通り初期設定を使います。例は空の共有FXチェーンに1台追加します。
+##### 標準デバイスのプリセットを名前で読み込む
+
+`native_preset_search` は macOS の `~/Library/Application Support/Bitwig/Bitwig Studio/installed-packages` と `~/Documents/Bitwig Studio/Library/Presets` にある `.bwpreset` を検索します。Bitwig からネイティブデバイスの UUID を取得できるものが対象です。外部プラグインの音色は従来の `preset_search` を使います。
 
 ```sh
-python3 tools/bitwig-mcp.py call device_nested_insert '{"project_name":"Test","track_index":0,"parent_device_index":0,"component":"FX","position":"end","device_uuid":"5a1cb339-1c4a-4cc7-9cae-bd7a2058153d","preset":"Smooth Verb"}'
+python3 tools/bitwig-mcp.py call native_preset_search '{"query":"Additive","limit":10}'
+python3 tools/bitwig-mcp.py call native_preset_search '{"device_uuid":"8f58138b-03aa-4e9d-83bd-a038c99a4ed5","offset":0,"limit":20}'
+```
+
+`query` はファイル名の部分一致です。`device_uuid` だけでも、両方を組み合わせても検索できます。`total` が総件数で、`limit` は1〜100件、既定20件です。挿入時は `device_nested_insert` に検索結果の `device_uuid` と、完全な名前 `name` または識別キー `preset` を渡します。大文字・小文字、拡張子の有無は問いません。同じデバイスに同名の候補が複数ある場合は識別キーを使います。名前の省略時はデバイスの初期設定を使います。
+
+次の例は、空のレイヤー0と共有FXを持つ Instrument Layer がトラック0の先頭にある場合です。既存の同一デバイスは置き換えません。
+
+```sh
+python3 tools/bitwig-mcp.py call device_nested_insert '{"project_name":"Test","track_index":0,"parent_device_index":0,"component":"LAYER/0","position":"end","device_uuid":"8f58138b-03aa-4e9d-83bd-a038c99a4ed5","preset":"Additive Pad"}'
+python3 tools/bitwig-mcp.py call device_nested_insert '{"project_name":"Test","track_index":0,"parent_device_index":0,"component":"FX","position":"end","device_uuid":"5a1cb339-1c4a-4cc7-9cae-bd7a2058153d","preset":"Amphitheatre"}'
 ```
 
 ##### Poly Grid で Sawtooth を重ねる
@@ -777,6 +792,33 @@ Sampler 素材の平均ピッチは `sampler_get_average_pitch` にアレンジ�
 `phase` は Bitwig のカーブ内の位相、`value` は0〜1、`curvature` は −1〜1 です。編集後はポイント番号を取り直してください。内部の `CONTENTS/CURVE` が対象で、ネストされたデバイスと Grid 内部、保持点・ループ範囲、カーブプリセットの入出力は未対応です。実機でのポイント編集と Undo は未検証です。
 
 ## プリセットの検索と試聴
+
+### Polymer を Companion で試聴する
+
+試聴音声を登録済みなら、リポジトリ直下から次のように実行します。既定は10件です。
+
+```sh
+./audition preset Polymer
+./audition preset "Polymerの明るいパッド" -n 5
+./audition preset "Bass" --options '{"plugins":["Polymer"]}' --search-only
+```
+
+`preset_index` の `refresh` で、インストール済みパッケージとユーザーライブラリの両方から Polymer のデバイスUUIDを持つ音色を登録します。パッケージのファイルはコピーせず元の場所から読み込みます。試聴音声はローカルに保存します。
+
+新しい音色を追加した場合は `bitwig-mcp/` で以下を実行します。検索は100件ずつで、`offset` で続きを取得できます。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_index '{"action":"refresh"}'
+python3 tools/bitwig-mcp.py call preset_search '{"plugins":["Polymer"],"has_preview":false,"limit":100,"match_midi":false}'
+```
+
+未登録分の `id` を使い、[試聴用の単音プロジェクト](#検索結果の試聴と日本語説明)で `preset_preview` の `start` を実行します。既存の試聴条件は専用インストゥルメント1本、140 BPM、MIDI 60、ベロシティ80、先頭から4拍、トラック音量−12 dBです。完了後は元のプロジェクトで試聴できます。
+
+```sh
+python3 tools/bitwig-mcp.py call preset_preview '{"action":"start","preset_ids":["検索結果のID"],"project_name":"Polymer Preview C4","render_revision":"polymer-c4-v80-140bpm-minus12-v1","start_beat":0,"end_beat":12,"note_off_seconds":1.7142857142857142}'
+python3 tools/bitwig-mcp.py call preset_preview '{"action":"status","job_id":"返されたジョブID"}'
+python3 tools/bitwig-mcp.py call preset_audition_batch '{"preset_ids":["検索結果のID"]}' --open-companion
+```
 
 ### 外部音源の横断プリセット検索
 

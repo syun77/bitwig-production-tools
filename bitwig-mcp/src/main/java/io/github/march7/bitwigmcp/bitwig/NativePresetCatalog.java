@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.*;
 
-final class NativePresetCatalog {
+public final class NativePresetCatalog {
     static final String SEARCH = "native_preset_search";
     private static final String INSERT = "device_nested_insert";
     private static final String EXT = ".bwpreset";
@@ -32,15 +32,33 @@ final class NativePresetCatalog {
         this.metadata=metadata;
     }
 
+    public static Path packages() {
+        return Path.of(System.getProperty("user.home"),"Library/Application Support/Bitwig/Bitwig Studio/installed-packages");
+    }
+
+    public static Map<String,PresetMetadata> polymer(ClassLoader loader) throws IOException {
+        var entries=new LinkedHashMap<String,PresetMetadata>();
+        try {
+            var format=new BitwigPresetDescription.Format(loader);
+            for (var item:local(loader).find("",UUID.fromString(Polymer.ID),false)) {
+                Map<?,?> data=format.read(item.file());
+                entries.put(item.key(),new PresetMetadata(Objects.toString(data.get("preset_category"),""),
+                    Objects.toString(data.get("tags"),""),Objects.toString(data.get("comment"),""),Polymer.ID,""));
+            }
+        } catch (ReflectiveOperationException | BitwigApiException error) {
+            throw new IOException("Could not read Polymer metadata",error);
+        }
+        return entries;
+    }
+
     static NativePresetCatalog local(ClassLoader loader) {
         Path home=Path.of(System.getProperty("user.home"));
         try {
             var format=new BitwigPresetDescription.Format(loader);
             var uuid=loader.loadClass("com.bitwig.flt.file.format.Eu1").getMethod("acJ",Map.class);
             return new NativePresetCatalog(Map.of(
-                "packages",home.resolve("Library/Application Support/Bitwig/Bitwig Studio/installed-packages"),
-                "library",home.resolve("Documents/Bitwig Studio/Library/Presets"),
-                "factory",Path.of("/Applications/Bitwig Studio.app/Contents/Resources/Library/presets")),
+                "packages",packages(),
+                "library",home.resolve("Documents/Bitwig Studio/Library/Presets")),
                 file -> (UUID)uuid.invoke(null,format.read(file)));
         } catch (ReflectiveOperationException error) {
             throw new BitwigApiException(ErrorCode.BITWIG_API_ERROR,SEARCH,"Bitwig preset metadata reader unavailable");

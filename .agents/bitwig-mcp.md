@@ -19,9 +19,15 @@ Spire のプリセット一覧・試聴・説明更新・Favorites 同期は [Bi
 
 ## 蓄積した知見
 
+- [0.26.0 制作ツール](../bitwig-mcp/tools/STUDIO_TOOLS.md) はCLIと `python3 bitwig-mcp/tools/bitwig-mcp.py stdio` で既存の拡張に51件を追加する。拡張HTTPの登録件数とは別。0.25.0で251件＋51件、既存midi_humanizeのスキーマ保持と両方の呼び出しを確認した。doctorのworkflow_count、tool_count、running_versionを個別に照合する。
+- PolymerではADSRのモジュール番号とRemoteスロット順が一致するとは限らない。GRID/1/ADSRのcontrolsでアンプ側を解決する。PolysynthとFM-4には％表示のエンベロープがある。Nativeの初期化でも既存の自動化を保護する。
+- 低音の同時発音検査ではDrum Machineを除外する。ノート時間はコンテンツ基準。オフセット、ループ、意図的なレイヤーがある場合は検査結果だけで修正しない。
+
 - [Polysynth の音色作成](../bitwig-mcp/README.md#polysynth-の音色作成)。実機 UUID a9ffacb5-33e9-4fc7-8621-b1af31e410ef。OSC1OCT と OSC2OCT は 0/1/2/3/4 が 32′/16′/8′/4′/2′。OSC1_UNISON_VOICES と OSC2_UNISON_VOICES は TJI の整数制御。内部 FX は挿入時 EFFECT_CHAIN、polysynth_patch の読取パスは FX/番号/UUID/CONTENTS/項目。Classic LFO の RATE_BEAT は 3 が 1/4、4 が 1/8。ADSR→F1FREQ 深度29の保存再読込を確認。
 
 - [Polymer の操作例](../bitwig-mcp/README.md#polymer-の挿入と音色編集)。実機 UUID 8f58138b-03aa-4e9d-83bd-a038c99a4ed5。Yy1 の5項目と SoY→RXB→frz→xFN の割当先に、BQx（Grid）と BcB（モジュレーター）の RXB→TJI を追加。重複は同一オブジェクトで判定し、現在の modules.controls からパスを引く。実機で Wavetable＋XP＋Macro＋Random は95項目、Notch は11。Random の時間単位 Hertz、RATE 内部値−0.5 は表示0.32。Macro→Random Amount→PhaseMod と Index を確認。PID の Poly Grid アクションと変換後の UUID 照合、Undo で Polymer に戻ることを確認。
+- [Polymer の Companion 試聴](../bitwig-mcp/README.md#polymer-を-companion-で試聴する)。preset_index refresh のキーは Polymer/packages/… と Polymer/library/…。実ファイルは PresetIndex.Entry.file で解決。preset_preview に単音専用プロジェクトで MIDI60、velocity80、140 BPM、4拍、12拍まで、トラック−12 dB、revision polymer-c4-v80-140bpm-minus12-v1 を使い233件成功。リポジトリ直下の ./audition preset Polymer で10件表示、切替とMCP同期済みを確認。
+- [ネイティブプリセット名指定](../bitwig-mcp/README.md#標準デバイスのプリセットを名前で読み込む)。native_preset_search は BitwigPresetDescription.Format.read と Eu1.acJ で device_uuid / device_id を照合する。インストール済みパッケージと標準ユーザーライブラリの .bwpreset が対象。device_nested_insert の preset は名前か返却キーを使う。同一デバイス内で同名ならキーを指定する。
 - Scrawl の CrA.xxZ().FU() で独立したカーブを作り、Ik.DkT(位相,(振幅+1)/2,曲率) で点を並べて CrA.DkT(QsY) で反映。点は VbI の gDu、DkT、gfE。中央の同位相2点と正負の曲率を実測。共有FX挿入は BitwigNestedDevices でファイルを選び、UUIDとaG_の名前を確認。Delay+ PATTERN 2 は Ping L、Smooth Verb の REVERB_TIME は log10(秒)。
 - Instrument Layerに複数のPolymerがある場合は polymer_layer の layer_index で先頭の子を指定する。Scrawlはリモートページがなく、Low-pass MGのCutoffがREMOTE/2、WavetableではREMOTE/3。必ずswap後にmodules.controlsで解決する。LFOは16th note＋SyncでRATEにlog10(0.25)を渡すと表示0.25。tools/polymer_lead.py --fx は2台の子と親FXを構築する。
 - Polymer の Wavetable は unison_model と phase_mode を波形の列挙値から取得。Unison の有効IDは 1/3/5/7/16。Low-pass LD の Slope はラベル "12"/"18"/"24" と数値ID 2/3/4 を区別する。POST_FX の Distortion は FX/番号/UUID/CONTENTS/DRIVE。変換前にフィルターのモジュールパスを控え、Poly Grid 変換後の grid_add_oscillator で Bitwig の Alt 挿入を使う。元信号と Sawtooth → Mixer → IN の接続を実機照合済み。

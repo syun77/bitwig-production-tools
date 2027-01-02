@@ -217,7 +217,7 @@ public class McpServerManager {
             arrangementController = new ArrangementController(arrangementReader, logger);
             presetExport = new BitwigPresetExport(arrangementReader);
             mixSession = new MixSession(arrangementReader,bitwigApiFacade,presetExport);
-            production = new io.github.march7.bitwigmcp.bitwig.Production(arrangementReader,bitwigApiFacade,PresetIndex.local(),presetExport);
+            production = new io.github.march7.bitwigmcp.bitwig.Production(arrangementReader,bitwigApiFacade,PresetIndex.local(getHost().getClass().getClassLoader()),presetExport);
             composition = new Composition(arrangementReader,bitwigApiFacade,mixSession);
             phaz6 = new Phaz6Session(new BitwigPhaz6(arrangementReader, bitwigApiFacade, presetExport));
             dens8 = new BitwigDens8(arrangementReader, bitwigApiFacade);
@@ -232,7 +232,7 @@ public class McpServerManager {
         StructuredLogger structuredLogger = new StructuredLogger(logger, "MCP-Tools");
 
         var sampleIndex = SampleIndex.local();
-        var presetIndex = PresetIndex.local();
+        var presetIndex = PresetIndex.local(getHost().getClass().getClassLoader());
         var midiTarget = new PresetMidiTarget(bitwigApiFacade::selectedInstrumentIndex, arrangementController::presetNotes);
         auditionServlet = new ServletHolder(new AuditionServlet(bitwigApiFacade, presetIndex, getHost().getClass().getClassLoader()));
         var server = McpServer.sync(this.transportProvider)

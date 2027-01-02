@@ -38,7 +38,7 @@ record PresetVoicing(String plugin, String path, String stamp, String mode, Inte
             boolean matchingPath = switch (entry.format()) {
                 case "m1" -> file.startsWith(library.resolve("KORG M1"));
                 case "h2p" -> file.equals(entry.nativePath());
-                case "bwpreset" -> file.equals(library.resolve(entry.relative()));
+                case "bwpreset" -> file.equals(entry.file(library));
                 default -> false;
             };
             if (!matchingPath) return false;

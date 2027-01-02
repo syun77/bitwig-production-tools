@@ -12,6 +12,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     app.setActivationPolicy(.accessory)
     withExtendedLifetime(delegate) { app.run() }
   }
+  let production = ProductionPanel()
   let review = Review()
   let navigationPanel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 390, height: 500),
     styleMask: [.nonactivatingPanel, .titled, .resizable], backing: .buffered, defer: false)
@@ -154,6 +155,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     comparePanel.orderOut(nil)
   }
   @objc func show() {
+    production.hide()
     if bridge.comparing || bridge.navigating { bridge.end() }
     hideComparison()
     if !panel.isVisible { PanelPosition.restore(panel) }
@@ -162,6 +164,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     panel.orderFrontRegardless()
   }
   @objc func hide() {
+    production.hide()
     piano.hide()
     hideComparison()
     review.clearDestination()
@@ -173,7 +176,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
   @objc func open() {
     let dialog = NSOpenPanel()
     dialog.allowedContentTypes = [.json]
-    dialog.message = "試聴フォルダの manifest.json を選択"
+    dialog.message = "manifest.json または制作比較の production.json を選択"
     dialog.level = .modalPanel
     dialog.begin { [weak self] result in
       if result == .OK, let url = dialog.url { self?.load(url) }
@@ -184,6 +187,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
   }
   func load(_ url: URL) {
     guard !review.inserting else { return }
+    if url.lastPathComponent == "production.json" {
+      do {
+        try production.open(url)
+        review.stop()
+      } catch { NSAlert(error: error).runModal() }
+      return
+    }
     do {
       try review.load(url)
       review.inspectVoices()

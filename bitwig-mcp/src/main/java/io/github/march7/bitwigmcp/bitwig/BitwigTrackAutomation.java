@@ -47,7 +47,19 @@ final class BitwigTrackAutomation {
                 Class<?> toggle = loader.loadClass("uRE");
                 Class<?> indexed = loader.loadClass("FSb");
                 boolean isPlugin = BitwigPluginParameters.isPlugin(loader, device);
-                if (request.action().equals("list_parameters")) {
+                var extra = new java.util.LinkedHashMap<String,BitwigNativeParameter>();
+                boolean listing = request.action().equals("list_parameters");
+                String key = request.parameter();
+                if ((listing || key.startsWith("REMOTE/") || key.startsWith("GRID/"))
+                        && loader.loadClass("com.bitwig.flt.document.core.master.device.ahC").isInstance(device)
+                        && Polymer.ID.equals(invoke(device, "DkT").toString())) {
+                    var controls = NativeDeviceParameters.parameters(device, loader);
+                    Polymer.read(device, loader, controls);
+                    controls.forEach((path,p) -> {
+                        if (path.startsWith("REMOTE/") || path.startsWith("GRID/")) extra.put(path,p);
+                    });
+                }
+                if (listing) {
                     List<String> parameters = new ArrayList<>();
                     for (String path : (String[]) invoke(device, "Yy1")) {
                         Object parameter = invoke(device, "lmR", new Class<?>[]{String.class}, path);
@@ -56,6 +68,7 @@ final class BitwigTrackAutomation {
                             parameters.add(path);
                         }
                     }
+                    parameters.addAll(extra.keySet());
                     if (isPlugin) {
                         for (String path : BitwigPluginParameters.paths(device)) {
                             if (!parameters.contains(path) && pluginParameter.isInstance(BitwigPluginParameters.parameter(device, path))) {
@@ -66,7 +79,8 @@ final class BitwigTrackAutomation {
                     return Map.of("track_index", request.track(), "device_index", request.deviceIndex(),
                         "parameters", parameters);
                 }
-                atom = invoke(device, "lmR", new Class<?>[]{String.class}, request.parameter());
+                atom = extra.containsKey(key) ? extra.get(key).atom()
+                    : invoke(device, "lmR", new Class<?>[]{String.class}, key);
                 if (atom == null && isPlugin) {
                     atom = BitwigPluginParameters.parameter(device, request.parameter());
                     if(atom==null && batch!=null) {

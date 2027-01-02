@@ -36,7 +36,7 @@ public final class DrumMachineTool {
                   "note":{"type":"integer","minimum":0,"maximum":127,"description":"MIDI note. Omit for list to see all occupied pads."},
                   "sample_path":{"type":"string","minLength":1,"description":"Absolute path to an audio file"},
                   "device_uuid":{"type":"string","format":"uuid","description":"UUID of a native Bitwig device to insert on an empty pad"},
-                  "control":{"type":"string","enum":["name","mute","solo","active","volume","pan"]},
+                  "control":{"type":"string","pattern":"^(name|mute|solo|active|volume|pan|send/[0-7])$"},
                   "value":{"type":["string","boolean","number"],"description":"Name, boolean switch or normalized volume/pan (0–1)"}
                 },"required":["action","track_index"]}
                 """).build();
@@ -79,7 +79,7 @@ public final class DrumMachineTool {
     }
 
     private static Object value(Object input, String control) {
-        return switch (control) {
+        return switch (control.matches("send/[0-7]") ? "volume" : control) {
             case "name" -> {
                 if (!(input instanceof String name) || name.isBlank()) throw invalid("Provide a non-empty pad name");
                 yield name;

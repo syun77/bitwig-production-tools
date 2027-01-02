@@ -16,6 +16,8 @@
 
 ## Learned repository knowledge
 
+- 楽曲比較のproduction.jsonは通常の試聴用manifest.jsonと区別する。合成音で `production_audition` を実行後、Companionディレクトリで `swiftc -module-cache-path .build/modules Sources/Companion/ProductionPanel.swift Tools/ProductionSmoke.swift -o .build/ProductionSmoke`、続けて `.build/ProductionSmoke /absolute/path/production.json` で区間長、WAVの読込、一覧外のパス拒否をXCTestなしでも検証できる。
+
 - 通常時の下段1＋上段8（87＋45）は TCP 127.0.0.1:61179 に @midi_copy_to_clipboard と改行を送り、長さ付きの ASCII 応答を受け取る。Companion の Tests/controller.cjs に標準版・導入版のパスを渡して確認する。評価中の下段1は反復、ブラウザーでは決定を優先。
 
 - 導入版と標準版の上段8は host.connectToRemoteHost で 127.0.0.1:61178 に接続する。手元の ControllerHost / Host の公開 API に OS プロセス起動メソッドはない。

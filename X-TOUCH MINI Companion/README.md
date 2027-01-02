@@ -245,6 +245,8 @@ OFF でも試聴、INSERT、見送り候補の表示切替、実機からの評�
 
 [サンプル・ループの波形と INSERT の詳細](SAMPLE_INSERT.md)
 
+[楽曲比較](../bitwig-mcp/tools/STUDIO_TOOLS.md) は、`production_audition` が作成する `production.json` を「試聴一覧を開く」で指定します。区間を選び、ループ再生中にA/Bを切り替えます。ステレオ比較にステムを追加した場合は、試聴画面でソロ・ミュートできます。Bitwigのミキサー値は変更しません。
+
 [Bitwig MCP](../bitwig-mcp/README.md) の `preset_audition_batch` または `sample_audition_batch` が返した `manifest_path` を「試聴一覧を開く」で指定します。隣にある `audition.wav` をフレーム単位で区切って再生します。前回の一覧は次回起動時に復元します。外部から渡す場合は次のように開けます。
 
 ```sh

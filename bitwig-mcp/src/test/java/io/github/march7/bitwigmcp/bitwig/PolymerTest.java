@@ -79,12 +79,4 @@ class PolymerTest {
             assertThrows(BitwigApiException.class,()->ScrawlCurve.validate(List.of(List.of(0,0),bad)));
         assertThrows(BitwigApiException.class,()->ScrawlCurve.validate(List.of(List.of(0,0),List.of(.9,0),List.of(.7,1))));
     }
-
-    @Test
-    void matchesPackagePresetsToNativeDevices() {
-        var reverb=java.util.UUID.fromString("5a1cb339-1c4a-4cc7-9cae-bd7a2058153d");
-        assertEquals("Smooth Verb.bwpreset",BitwigNestedDevices.packagePreset(reverb,"Smooth Verb").getName());
-        assertThrows(BitwigApiException.class,()->BitwigNestedDevices.packagePreset(reverb,"Hi Distortion"));
-        assertThrows(BitwigApiException.class,()->BitwigNestedDevices.packagePreset(reverb,"../Smooth Verb"));
-    }
 }

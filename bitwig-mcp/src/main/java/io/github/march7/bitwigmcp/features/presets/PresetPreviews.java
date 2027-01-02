@@ -38,7 +38,7 @@ public final class PresetPreviews {
             if (!requested.contains(entry.id())) continue;
             if (entry.info() != null) throw invalid("Rendering requires bwpreset. Use analyze for a known native WAV");
             entry.checkFile(index.library());
-            targets.put(index.library().resolve(entry.relative()), entry);
+            targets.put(entry.file(index.library()), entry);
         }
         if (targets.size() != ids.size()) throw invalid("Unknown, unavailable or repeated preset_id");
         Map<String, Path> paths = new HashMap<>();
@@ -76,14 +76,16 @@ public final class PresetPreviews {
         var snapshot = index.snapshot();
         Map<PresetIndex.Entry, PresetPreview> verified = new LinkedHashMap<>();
         Map<String, String> errors = new TreeMap<>();
+        var sources=new HashMap<Path,PresetIndex.Entry>();
+        for (var entry:snapshot.entries().values())
+            if (entry.info()==null) sources.put(entry.file(index.library()),entry);
         int reused = 0;
         try (var paths = Files.list(directory.toRealPath())) {
             for (var record : paths.filter(p -> p.getFileName().toString().matches("[0-9a-f]{64}\\.json"))
                     .sorted().toList()) {
                 try {
                     Path source = PresetPreview.source(record);
-                    if (!source.startsWith(index.library())) throw new IOException("Outside My Library");
-                    var entry = snapshot.entries().get(index.library().relativize(source).toString());
+                    var entry = sources.get(source);
                     if (entry == null || entry.info() != null) throw new IOException("Source not indexed");
                     entry.checkFile(index.library());
                     var preview = PresetPreview.verified(record, source);

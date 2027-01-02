@@ -2,6 +2,13 @@
 
 ## Bitwig Production Tools
 
+### Bitwig MCP 0.26.0 90年代Trance制作改善 Phase 1〜7（2027-01-02）
+- 拡張のBitwigTrackAutomation、BitwigDrumPads、DrumMachineTool、BitwigNestedDevices、BitwigSamplerSlices、NativeDeviceParametersとSampleDestinationTest、gradle.propertiesを更新。CLI、tools/studio の8モジュール、test_studio.py、STUDIO_TOOLS.md、READMEを追加・更新。標準シンセとバンク、レーン、役割別展開、ミックス、マスター、チェックポイントと納品、stdioが対象。
+- X-TOUCH MINI Companion のApp.swift、ProductionPanel.swift、Tools/ProductionSmoke.swift、READMEを更新。最終整理で音声準備・切替を分離、旧プレーヤーの停止、長さ照合、CLIの既存ツール優先と復元時の競合検査を実施。
+- JDK 21、./gradlew --offline --settings-file local.settings.gradle.kts test bwextension で286件成功。python3 -B -m unittest discover -s tools は51件成功。/usr/bin/python3 -B -m unittest test_studio はtoolsで29件成功。Ruff --target-version py39 --ignore FA100、git diff --check 成功。Swiftは ./swift-local test でXCTestなし。単独試験、build.shリリースとcodesign --verify --strict は成功。
+- 0.25.0稼働中にstdioで302件、4機種初期化のdry-run、MIDI展開とレーン複製の計画、108クリップ・11,182音の読み取り、版一覧・依存検証、納品プレビューを確認。合成WAVで単音検査・2モードA/B・ステム一覧の検証成功。曲を変更していない。
+- 旧拡張とリポジトリ内のCompanion配布版を ~/.bitwig-mcp/extension-backups/before-0260.G8oIHG に退避後に配置。cmp一致、doctorは稼働版0.25.0と配置0.26.0の差のため終了値1。再起動・新機能の実機書き込みはPROGRESS.mdに残した。既存のプリセット作業差分を保持。
+
 ### Polysynth MCP と XNB 3音色（2027-01-02）
 - Polymer 完了後、PhasePatch、Fm4Patch、Polymer、UtilityDeviceTool、McpServerManager、CLI、README、PolysynthPatchToolTest、polysynth_trio.py、test_polysynth_trio.py と知見を更新。初回退避 before-polysynth.4L4qfO。並行ビルド中の一時的なクラス欠落を再試験で解消。
 - JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 成功。tools で python3 -B -m unittest test_polysynth_trio test_fm4_voices test_polymer_bass 9件成功。doctor は missing 空、running_features_match true、配置 cmp 成功。
@@ -2297,3 +2304,18 @@
 - 初回ビルド成功。track 6でScrawl 4点を別呼出しでも確認。指定3プリセットは実際の名前とUUID一致。Mix 15%、Delay+ PATTERN=2 Ping L、Reverb log10(2)で2.00sを確認。プリセット名照合とカーブ曲率に対応する。
 - ScrawlCurve、Polymer、BitwigNestedDevices、BitwigArrangementReader、ArrangementController、UtilityDeviceTool、McpServerManager、PolymerTest、bitwig-mcp.py、polymer_lead.pyと対応テスト、READMEを更新。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 280件、tools/ python3 -B -m unittest discover 22件、git diff --check成功。拡張退避後配置。doctor missing空、配置と機能一致。
 - Polymer Tutorial Lab のtrack 6で曲率0.4/-0.2を往復後に鋸波へ復元。track 8に --fx 一括生成し、4点、名前とUUID、設定を照合。68拍の単音をtrack_render＋track_analyzeで確認、ピーク−5.82dBFS。検証用コピーは未保存。再検証はREADMEの空トラック手順。残作業なし。
+
+## 任意のネイティブプリセット名指定（完了）
+- device_nested_insert の3件制限を撤廃し、デバイス照合・同名保護・新規プリセットの実機挿入・回帰試験まで確認する。
+- 既存PresetIndexはプラグイン中心。BitwigのFloatDeviceContentsFileFormatとEu1.acJを使ってメタデータを照合し、パッケージとユーザーライブラリを名前検索する。
+- 初回ビルド・配置、既存3種とAmphitheatre、Additive PadのUUID照合成功。UUID検索でアプリ内部の波形取込用テンプレートも見えたため、対象を通常のインストール済みパッケージとユーザープリセットに限定。
+- NativePresetCatalog、BitwigNestedDevices、BitwigArrangementReader、ArrangementController、UtilityDeviceTool、McpServerManager、NativePresetCatalogTest、PolymerTest、PolymerToolTest、bitwig-mcp.py、READMEを変更。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 282件、tools/ python3 -B -m unittest discover 22件、git diff --check成功。退避・配置後doctorでmissing空、配置・機能一致。
+- Polymer Tutorial Lab の追加track 9で異種UUID拒否、additive pad.bwpreset・Chorus Widener 1のキー・Amphitheatreを照合。Polymer 233候補と挿入後117項目確認。コピーは未保存。ユーザー領域のネイティブ同名候補は合成テストで検証。再検証はREADMEの空レイヤー例。残作業なし。
+
+## Polymer Companion試聴（完了）
+- Polymerを検索し、Companionで複数の音色を試聴できるようにする。実機のWAV・マニフェストと既存経路の回帰を確認。
+- 試聴用インデックス未作成。新規タブ Polymer Preview C4 を /private/tmp/PolymerPreview-31extfa3 に作成。空Audioトラックを除き、140 BPM、MIDI60/80、4拍、-12dBを保存。既存のpreset_previewとpreset_audition_batchを共用する。
+- NativePresetCatalog、PresetIndex、検索・音声・ロード各経路にPolymerの安定キーと実パス変換を追加。ビルド・配置・refreshで233件。Additive Pad/Bite Back Bass/Celestial の3件成功。全件レンダー開始。
+- 5件連結WAVとmanifestの生成を確認。初回全テスト285件中PresetSimilarityTestで相対ルート「.」の照合失敗。パス検証をキー自体に集約し再実行。
+- 最終整理で実ファイルの解決・相対パス検証をEntry.fileに統一。NativePresetCatalog、PresetIndex、PresetPreviews、PresetRecommender、PresetSearch、PresetVoicing、McpServerManager、PresetLibraryTool、preset-language.json、PolymerPreviewTest、READMEを変更。JDK21 ./gradlew --offline --settings-file local.settings.gradle.kts test bwextension 285件、tools/ python3 -B -m unittest discover 22件成功。配置後doctor一致、git diff --check成功。
+- 追加230件を含む233件全てのWAVとハッシュ一致。refresh後も233件、has_preview=false 0件、preset_load dry_run、試聴トラック空を確認。Polymer Tutorial Lab に復帰し ./audition preset Polymer で10件・55.929秒、全区間に音声、実パネルMCP同期済みと2/10への切替を確認。評価・音源挿入なし。再生成はREADME参照。残作業なし。

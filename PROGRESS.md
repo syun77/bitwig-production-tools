@@ -106,6 +106,8 @@
 - 保存と本体再起動後に python3 bitwig-mcp/tools/bitwig-mcp.py doctor で0.25.0、missing空、running_features_match=true を確認。上記旧版分もまとめて検証。
 - [操作例](bitwig-mcp/tools/PRODUCTION_ACTIONS.md) に沿って検証用コピーで8トラック作成、4音源の初期化・復元、単音測定、保存再読込、変奏、オートメーション、パッド・EQ・Dynamicsの読戻し、ブラウザーでの試聴位置引継ぎを確認する。
 
-## 任意のネイティブプリセット名指定
-- device_nested_insert の3件制限を撤廃し、デバイス照合・同名保護・新規プリセットの実機挿入・回帰試験まで確認する。
-- 既存PresetIndexはプラグイン中心。BitwigのFloatDeviceContentsFileFormatとEu1.acJを使ってメタデータを照合し、パッケージとユーザーライブラリを名前検索する。
+## Bitwig MCP 0.26.0 Phase 1〜7 再起動後の実機検証
+- [実装・試験・配置記録](.agents/old/progress.md)。最終リファクタリングでCompanionの音声準備・再生切替を分離し、既存MCPツールとの名前衝突を解消。再検証はJava 286件、Python 51件、Swift単独試験・リリースビルド・署名が成功。XCTestは未導入のため通常のSwiftテストは保留。
+- 現時点の稼働版は0.25.0で既存251件とstdioの51件を照合済み。配置版0.26.0とビルドは一致。未保存タブを保護し、両アプリを再起動していない。次回起動後に doctor の稼働版、配置一致、missingを確認する。
+- [操作ガイド](bitwig-mcp/tools/STUDIO_TOOLS.md) に沿って検証用コピーでPolymerのRemoteとGridレーン書込み、パッド内EQとDynamics・公開send、マスターのDEVICE/ENABLEDの実復元を優先確認する。新しい複合操作の実書込み、バンク往復・一括納品、Companion実再生・手動切替、XCTest環境でのswift-local testは未確認。
+- 低音同時発音はドラムを除外した後102箇所が検査候補。実曲の変更は行っていない。Dynamicsの実ゲインリダクション取得と単音以外の自動音色判定は未対応。

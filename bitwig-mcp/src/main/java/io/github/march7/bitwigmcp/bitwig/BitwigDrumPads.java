@@ -2,6 +2,7 @@ package io.github.march7.bitwigmcp.bitwig;
 
 import com.bitwig.extension.controller.api.DeviceBank;
 import com.bitwig.extension.controller.api.DrumPad;
+import com.bitwig.extension.controller.api.Send;
 import com.bitwig.extension.controller.api.DrumPadBank;
 import com.bitwig.extension.controller.api.PinnableCursorDevice;
 import io.github.march7.bitwigmcp.common.data.DrumMachineRequest;
@@ -22,6 +23,7 @@ final class BitwigDrumPads {
     private static final int MIDI_NOTES = 128;
 
     private final DrumPadBank bank;
+    private final List<List<Send>> sends = new ArrayList<>();
     private final List<DeviceBank> padDevices = new ArrayList<>(MIDI_NOTES);
 
     BitwigDrumPads(PinnableCursorDevice cursor) {
@@ -43,7 +45,26 @@ final class BitwigDrumPads {
             devices.getItemAt(0).exists().markInterested();
             devices.getItemAt(0).name().markInterested();
             padDevices.add(devices);
+            sends.add(observeSends(pad));
         }
+    }
+
+    private static List<Send> observeSends(DrumPad pad) {
+        var available = new ArrayList<Send>();
+        try {
+            var bank = pad.sendBank();
+            if (bank == null) return List.of();
+            for (int i = 0; i < Math.min(8, bank.getSizeOfBank()); i++) {
+                Send send = bank.getItemAt(i);
+                send.exists().markInterested();
+                send.value().markInterested();
+                available.add(send);
+            }
+        } catch (UnsupportedOperationException | IllegalStateException unavailable) {
+            // Some drum pad banks have no send proxies.
+            return List.of();
+        }
+        return available;
     }
 
     void alignToNoteZero() {
@@ -97,7 +118,14 @@ final class BitwigDrumPads {
                     case "active" -> pad.isActivated().set((Boolean) set.value());
                     case "volume" -> pad.volume().setImmediately((Double) set.value());
                     case "pan" -> pad.pan().setImmediately((Double) set.value());
-                    default -> throw invalid("Unsupported pad control");
+                    default -> {
+                        if (!set.control().matches("send/[0-7]")) throw invalid("Unsupported pad control");
+                        int index = Integer.parseInt(set.control().substring(5));
+                        var bankSends = sends.get(note);
+                        if (index >= bankSends.size() || !bankSends.get(index).exists().get())
+                            throw invalid("Pad send is not exposed by this bank");
+                        bankSends.get(index).value().setImmediately((Double) set.value());
+                    }
                 }
             }
             default -> throw invalid("Unsupported drum pad action");
@@ -123,6 +151,10 @@ final class BitwigDrumPads {
             result.put("active", pad.isActivated().get());
             result.put("volume", pad.volume().value().get());
             result.put("pan", pad.pan().value().get());
+            for (int i=0;i<sends.get(note).size();i++) {
+                var send = sends.get(note).get(i);
+                if (send.exists().get()) result.put("send/"+i,send.value().get());
+            }
         }
         return result;
     }

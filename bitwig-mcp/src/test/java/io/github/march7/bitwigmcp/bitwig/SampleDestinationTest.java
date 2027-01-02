@@ -34,6 +34,23 @@ class SampleDestinationTest {
         verify(pad.insertionPoint()).insertFile("/a.wav");
     }
 
+    @Test void padSendRequiresAnExposedDestination() {
+        var cursor = mock(PinnableCursorDevice.class, RETURNS_DEEP_STUBS);
+        var pad = mock(DrumPad.class, RETURNS_DEEP_STUBS);
+        when(cursor.createDrumPadBank(128).getItemAt(anyInt())).thenReturn(pad);
+        when(pad.volume().exists().get()).thenReturn(true);
+        when(pad.sendBank().getSizeOfBank()).thenReturn(1);
+        var send = pad.sendBank().getItemAt(0);
+        var bank = new BitwigDrumPads(cursor);
+        var set = new DrumMachineRequest("Test", 0, 0, new DrumMachineRequest.SetPad(36, "send/0", .25));
+        assertThrows(BitwigApiException.class, () -> bank.execute(set));
+        when(send.exists().get()).thenReturn(true);
+        bank.execute(set);
+        verify(send.value()).setImmediately(.25);
+        assertThrows(BitwigApiException.class, () -> bank.execute(new DrumMachineRequest("Test", 0, 0,
+            new DrumMachineRequest.SetPad(36, "send/1", .25))));
+    }
+
     public static class Fixture {
         public Fixture getTarget() { return this; }
         public String wAo() { return "Test"; }

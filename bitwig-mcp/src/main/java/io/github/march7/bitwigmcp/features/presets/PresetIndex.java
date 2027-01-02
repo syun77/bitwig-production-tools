@@ -1,6 +1,7 @@
 package io.github.march7.bitwigmcp.features.presets;
 
 import io.github.march7.bitwigmcp.bitwig.PresetMetadata;
+import io.github.march7.bitwigmcp.bitwig.NativePresetCatalog;
 
 import io.github.march7.bitwigmcp.bitwig.PresetPreview;
 import java.nio.charset.StandardCharsets;
@@ -14,22 +15,33 @@ import java.sql.SQLException;
 import java.util.*;
 
 public final class PresetIndex {
-    public static final List<String> PLUGINS = List.of("Serum", "Serum 2", "Spire", "VPS Avenger", "Hive", "ZENOLOGY", "Xpand!2", "Sylenth1");
+    public static final List<String> PLUGINS = List.of("Serum", "Serum 2", "Spire", "VPS Avenger", "Hive", "ZENOLOGY", "Xpand!2", "Sylenth1", "Polymer");
     private final Path library;
     private final Path database;
     private final NativeIndex nativeIndex;
+    interface PolymerSource { Map<String,PresetMetadata> read() throws IOException; }
+    private final PolymerSource polymer;
 
     public PresetIndex(Path library, Path database) {
         this(library, database, null);
     }
 
     PresetIndex(Path library, Path database, NativeIndex nativeIndex) {
+        this(library,database,nativeIndex,null);
+    }
+
+    PresetIndex(Path library,Path database,NativeIndex nativeIndex,PolymerSource polymer) {
+        this.polymer=polymer;
         this.nativeIndex = nativeIndex;
         this.library = library.toAbsolutePath();
         this.database = database.toAbsolutePath();
     }
 
     public static PresetIndex local() {
+        return local(null);
+    }
+
+    public static PresetIndex local(ClassLoader loader) {
         Path home = Path.of(System.getProperty("user.home"));
         return new PresetIndex(home.resolve("Documents/Bitwig Studio/Library/Presets"),
             home.resolve(".bitwig-mcp/preset-index.sqlite3"),
@@ -37,7 +49,8 @@ public final class PresetIndex {
                 home.resolve("Library/Audio/Presets/u-he/Hive"), SpireWorkspace.SETTINGS,
                 home.resolve("Library/Application Support/LennarDigital/Sylenth1/SoundBanks"),
                 home.resolve(".bitwig-mcp").resolve(ZenologyCatalog.FILE),
-                home.resolve(".bitwig-mcp").resolve(AvengerCatalog.FILE), M1Catalog.RESOURCES));
+                home.resolve(".bitwig-mcp").resolve(AvengerCatalog.FILE), M1Catalog.RESOURCES),
+            loader==null ? null : () -> NativePresetCatalog.polymer(loader));
     }
 
     record Entry(String plugin, String relative, String stamp, PresetMetadata meta,
@@ -54,9 +67,25 @@ public final class PresetIndex {
             if (source.catalog()) return source.path();
             return source.path().resolve(format().equals("fxb") ? info.filename() : locator);
         }
+        // Companion IDs use stable logical keys even when the source lives in a package.
+        Path file(Path library) {
+            Path root = library;
+            Path key = Path.of(relative);
+            if (plugin.equals("Polymer") && key.getNameCount() > 2) {
+                if (key.startsWith("Polymer/packages")) {
+                    root = NativePresetCatalog.packages();
+                    key = key.subpath(2, key.getNameCount());
+                } else if (key.startsWith("Polymer/library")) {
+                    key = key.subpath(2, key.getNameCount());
+                }
+            }
+            key = key.normalize();
+            if (key.isAbsolute() || key.startsWith("..")) throw new IllegalArgumentException("Invalid preset path");
+            return root.resolve(key);
+        }
         void checkFile(Path library) throws IOException {
             if (format().equals("spire")) return;
-            Path file = source == null ? library.resolve(locator) : nativePath();
+            Path file = source == null ? file(library) : nativePath();
             if (!stamp.equals(PresetPreview.stamp(file))) throw new IOException("Source changed. Refresh preset_index");
         }
         String format() { return source == null ? "bwpreset" : source.format(); }
@@ -91,7 +120,7 @@ public final class PresetIndex {
 
     private Set<String> missingRoots(Connection db) throws SQLException {
         Set<String> missing = nativeIndex == null ? new TreeSet<>() : nativeIndex.offline(db);
-        for (String plugin : PLUGINS) if (!Files.isDirectory(library.resolve(plugin))) missing.add(plugin);
+        for (String plugin : PLUGINS) if (!plugin.equals("Polymer") && !Files.isDirectory(library.resolve(plugin))) missing.add(plugin);
         return missing;
     }
 
@@ -168,6 +197,17 @@ public final class PresetIndex {
     }
 
     private void scan(String plugin, Map<String, Entry> previous, Map<String, Entry> current) throws IOException {
+        if (plugin.equals("Polymer") && polymer!=null) {
+            for (var item:polymer.read().entrySet()) {
+                String relative=plugin+"/"+item.getKey();
+                var entry=new Entry(plugin,relative,"",item.getValue());
+                String stamp=PresetPreview.stamp(entry.file(library));
+                Entry old=previous.get(relative);
+                current.put(relative,old!=null && stamp.equals(old.stamp()) && item.getValue().equals(old.meta())
+                    ? old : new Entry(plugin,relative,stamp,item.getValue()));
+            }
+            return;
+        }
         Path directory = library.resolve(plugin).toRealPath();
         if (!Files.isDirectory(directory)) throw new IOException("Missing preset directory");
         Files.walkFileTree(directory, new SimpleFileVisitor<>() {
@@ -291,7 +331,10 @@ public final class PresetIndex {
 
     public record AuditionFile(String plugin, Path path, String stamp) {}
 
-    public String auditionLabel(AuditionFile file) { return library.relativize(file.path()).toString(); }
+    public String auditionLabel(AuditionFile file) {
+        Path root=file.path().startsWith(NativePresetCatalog.packages()) ? NativePresetCatalog.packages() : library;
+        return root.relativize(file.path()).toString();
+    }
 
     public AuditionFile auditionFile(String id, String wavHash) throws SQLException, IOException {
         var file = auditionFiles(Map.of(id, wavHash)).get(id);
@@ -315,8 +358,8 @@ public final class PresetIndex {
             if (file == null) throw new IOException("No matching Bitwig export for this preset");
             return new AuditionFile(entry.plugin(), file, PresetPreview.stamp(file));
         }
-        Path file = library.resolve(entry.relative()).normalize();
-        if (!file.startsWith(library) || !file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bwpreset"))
+        Path file = entry.file(library);
+        if (!file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bwpreset"))
             throw new IOException("Invalid preset path");
         entry.checkFile(library);
         return new AuditionFile(entry.plugin(), file, entry.stamp());
